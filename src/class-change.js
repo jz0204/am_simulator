@@ -36,6 +36,15 @@ export const classes = routes.map(
     ],
 );
 export function nextTransfer(index, history, random = Math.random) {
+  if (index == null) {
+    // Draw a fresh route, while changing the starting station when possible.
+    const recent = history.slice(-Math.min(8, history.length));
+    const previous = routes[history.at(-1)]?.origin;
+    const choices = routes
+      .map((_, i) => i)
+      .filter((i) => routes[i].origin !== previous && !recent.includes(i));
+    return choices[Math.floor(random() * choices.length)];
+  }
   const candidates = routes
     .map((route, i) => ({ route, i }))
     .filter(({ route }) => route.origin === routes[index].destination);
@@ -54,6 +63,14 @@ export function classTrip(index) {
       ([x, z, phase], i) =>
         (length[phase] += Math.hypot(x - points[i][0], z - points[i][1])),
     );
+  const distanceLeft = new Array(points.length).fill(0);
+  for (let i = points.length - 2; i >= 0; i--)
+    distanceLeft[i] =
+      distanceLeft[i + 1] +
+      Math.hypot(
+        points[i][0] - points[i + 1][0],
+        points[i][1] - points[i + 1][1],
+      );
   const limit = Math.ceil(
     (length[0] + length[2]) / 4.0 +
       length[1] / 8.2 +
@@ -63,6 +80,7 @@ export function classTrip(index) {
   return {
     index,
     points,
+    distanceLeft,
     limit,
     remaining: limit,
     next: 1,
@@ -76,12 +94,17 @@ export function classTrip(index) {
     offroad: 0,
   };
 }
-export function failTrip(trip, reason, penalty = 0) {
+export function failTrip(trip, reason) {
   if (trip?.status !== "active") return;
-  if (penalty > 0) trip.violations++;
-  trip.score -= penalty;
+
   trip.status = "failed";
   trip.message = reason;
+}
+function citation(t, reason, points) {
+  t.violations++;
+  t.score = Math.max(0, t.score - points);
+  t.citation = reason + " · −" + points;
+  t.noticeTime = 3;
 }
 export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
   if (t.status !== "active") return;
@@ -90,11 +113,16 @@ export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
     failTrip(t, "The class bell rang.");
     return;
   }
-  if (riding && speed > 0.6 && sidewalk) t.offroad += dt * speed;
-  else t.offroad = 0;
-  if (t.offroad > 1.8) {
-    failTrip(t, "Riding on a sidewalk", 20);
-    return;
+  t.noticeTime = Math.max(0, (t.noticeTime || 0) - dt);
+  if (!riding || !sidewalk) {
+    t.offroad = 0;
+    t.sidewalkCited = false;
+  } else if (speed > 0.6) {
+    t.offroad += dt * speed;
+    if (t.offroad > 1.8 && !t.sidewalkCited) {
+      citation(t, "Sidewalk riding", 20);
+      t.sidewalkCited = true;
+    }
   }
   let point = t.points[t.next],
     d = Math.hypot(x - point[0], z - point[1]);
@@ -109,9 +137,10 @@ export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
       if (
         d < 8 &&
         (x - point[0]) * dx + (z - point[1]) * dz > Math.hypot(dx, dz) * 0.35
-      )
-        failTrip(t, "Rolled through a stop sign", 15);
-      return;
+      ) {
+        citation(t, "Rolled stop", 15);
+        t.cleared = true;
+      } else return;
     }
   }
   // Follow bends to the corner before pointing across the next street or facade.
@@ -132,7 +161,8 @@ export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
 export function setupClassChange(sim, updateMode) {
   const el = (id) => document.getElementById(id),
     panel = el("class-hud"),
-    select = el("class-choice");
+    quick = el("class-quick");
+  quick.hidden = false;
   sim.onRideChange = updateMode;
   const history = [];
   let sessionViolations = 0,
@@ -142,7 +172,7 @@ export function setupClassChange(sim, updateMode) {
     oldEnabled,
     delay = 0,
     last = 0;
-  classes.forEach(([a, b], i) => select.add(new Option(a + " → " + b, i)));
+
   function start() {
     const t = classTrip(index),
       p = t.points[0],
@@ -158,15 +188,18 @@ export function setupClassChange(sim, updateMode) {
     sim.trip = t;
     recorded = 0;
     history.push(index);
+    quick.hidden = true;
+    document.body.classList.add("class-running");
+    sim.setArrival(t.points.at(-1));
     el("class-record").hidden = false;
     el("class-result").hidden = true;
     if (sim.room?.role !== "guest") {
-      sim.activity.configure({ density: 1, madness: true, speed: 1 });
+      sim.activity.configure({ density: 1.16, madness: true, speed: 1 });
       sim.setActivity(true);
     }
     delay = 0;
     last = performance.now();
-    el("simulation-dialog").close();
+    if (el("simulation-dialog").open) el("simulation-dialog").close();
     panel.hidden = false;
     sim.canvas.focus({ preventScroll: true });
     sim.invalidate();
@@ -178,19 +211,8 @@ export function setupClassChange(sim, updateMode) {
       oldSettings = oldEnabled = null;
     }
   }
-  function info() {
-    const [a, b, name, from, to] = classes[select.selectedIndex];
-    el("class-info").textContent =
-      name +
-      " · " +
-      (from ? from + "–" + to + " · " : "") +
-      classTrip(select.selectedIndex).limit +
-      " seconds";
-  }
-  select.onchange = info;
-  info();
-  el("class-start").onclick = () => {
-    index = select.selectedIndex;
+  quick.onclick = el("class-start").onclick = () => {
+    index = nextTransfer(null, history);
     start();
   };
   el("result-auto").onchange = () => {
@@ -200,16 +222,15 @@ export function setupClassChange(sim, updateMode) {
   el("result-done").onclick = () => el("class-end").click();
   el("result-next").onclick = () => {
     index = nextTransfer(index, history);
-    select.value = String(index);
-    info();
     start();
   };
-  el("class-again").onclick = () => {
-    index = sim.trip?.index ?? 0;
-    start();
-  };
+  el("class-again").onclick = quick.onclick;
   el("class-end").onclick = () => {
     sim.trip = null;
+    sim.setArrival(null);
+    quick.hidden = false;
+    el("map-name").textContent = "Campus map";
+    document.body.classList.remove("class-running");
     el("class-record").hidden = true;
     el("class-result").hidden = true;
     restore();
@@ -239,8 +260,6 @@ export function setupClassChange(sim, updateMode) {
         (delay += dt) >= 8
       ) {
         index = nextTransfer(index, history);
-        select.value = String(index);
-        info();
         start();
         return;
       }
@@ -254,6 +273,9 @@ export function setupClassChange(sim, updateMode) {
       " → " +
       classes[index][1] +
       (classes[index][4] ? " · " + classes[index][4] : "");
+    el("map-name").textContent = active
+      ? Math.round(Math.hypot(dx, dz) + t.distanceLeft[t.next]) + " m to class"
+      : "Campus map";
     el("class-clock").textContent =
       Math.ceil(t.remaining) + "s · " + t.score + "/100";
     el("class-arrow").hidden = !active;
@@ -301,11 +323,17 @@ export function setupClassChange(sim, updateMode) {
         classes[index][0] + " → " + classes[index][1];
       el("result-people").textContent = t.knocked.size;
       el("result-falls").textContent = t.falls;
+      el("result-score").textContent = t.score + "/100";
       el("result-violations").textContent = t.violations;
       el("result-time").textContent = Math.ceil(t.limit - t.remaining) + "s";
       el("result-early").textContent = Math.floor(t.remaining) + "s";
     }
     el("class-again").hidden = active;
-    if (!active) restore();
+    el("class-notice").textContent =
+      active && t.noticeTime > 0 ? t.citation : "";
+    if (!active) {
+      sim.setArrival(null);
+      restore();
+    }
   };
 }

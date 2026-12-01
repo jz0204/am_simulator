@@ -1,4 +1,5 @@
 const paths = {
+  "class-run": '<path d="m2 8 10-5 10 5-10 5zM6 10v5q6 5 12 0v-5m4-2v7"/>',
   people:
     '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5"/>',
   sliders:

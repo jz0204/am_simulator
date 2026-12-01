@@ -86,3 +86,37 @@ export function touchesBuilding(blocked, x, z, yaw, mode) {
       if (blocked(x + c * side + s * end, z - s * side + c * end)) return true;
   return false;
 }
+
+// Least-overlapping separating axis of two oriented footprints, from A to B.
+export function contactNormal(a, b) {
+  const ax = Math.sin(a.yaw),
+    az = Math.cos(a.yaw),
+    bx = Math.sin(b.yaw),
+    bz = Math.cos(b.yaw);
+  const [aw, al] = shapes[a.mode],
+    [bw, bl] = shapes[b.mode];
+  let best = -Infinity,
+    nx = 0,
+    nz = 1;
+  for (const [x, z] of [
+    [ax, az],
+    [az, -ax],
+    [bx, bz],
+    [bz, -bx],
+  ]) {
+    const d = (b.x - a.x) * x + (b.z - a.z) * z;
+    const gap =
+      Math.abs(d) -
+      al * Math.abs(ax * x + az * z) -
+      aw * Math.abs(az * x - ax * z) -
+      bl * Math.abs(bx * x + bz * z) -
+      bw * Math.abs(bz * x - bx * z);
+    if (gap > best) {
+      best = gap;
+      const sign = d < 0 ? -1 : 1;
+      nx = x * sign;
+      nz = z * sign;
+    }
+  }
+  return [nx, nz];
+}

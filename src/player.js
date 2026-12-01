@@ -47,13 +47,23 @@ export function createPlayer(scene, shirtColor = "#732f40", variant = 0) {
   let phase = 0;
   return {
     root,
-    pose(position, yaw, travel, riding, steer) {
+    pose(position, yaw, travel, riding, steer, fall) {
       phase += Math.min(travel, 0.9) * 3.4;
       root.position.copy(position);
       root.rotation.y = yaw;
-      scooter.visible = riding;
+      rig.root.rotation.set(fall?.pitch || 0, Math.PI, fall?.roll || 0, "YXZ");
+      rig.root.position.y = (fall?.height || 0) + 0.18 * (fall?.tuck || 0);
+      scooter.visible = riding && !fall;
       contact.scale.set(0.75, riding ? 1.36 : 0.72, 1);
-      studentPose(rig, phase, travel > 0.0001 ? 1 : 0, riding, steer);
+      studentPose(
+        rig,
+        phase,
+        travel > 0.0001 ? 1 : 0,
+        riding && !fall,
+        steer,
+        0,
+        fall?.tuck || 0,
+      );
     },
   };
 }

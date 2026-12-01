@@ -111,6 +111,7 @@ export class SharedWorld {
       Object.assign(actor, {
         mode,
         airHeight,
+        proxy: true,
         tx: x,
         tz: z,
         tyaw: yaw,
@@ -154,6 +155,7 @@ export class SharedWorld {
           x,
           z,
           yaw,
+          proxy: true,
           position: new T.Vector3(),
           avatar: skin(s.scene, id, name),
         };

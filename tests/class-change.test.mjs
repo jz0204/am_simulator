@@ -10,7 +10,7 @@ import {
   classes,
   nextTransfer,
 } from "../src/class-change.js";
-import { stepFall, launch } from "../src/impact.js";
+import { stepFall, launch, resolveImpact } from "../src/impact.js";
 import { wallFoot } from "../src/world.js";
 import { studentPose, studentRig } from "../src/students.js";
 
@@ -41,12 +41,19 @@ for (let index = 0; index < classes.length; index++) {
     },
   );
 }
-test("sidewalk riding, passing a stop at speed and a missed bell fail separately", () => {
+test("violations are scored once per incident and only the missed bell ends the trip", () => {
   const t = classTrip(0);
   tickTrip(t, 0.25, 0, 0, true, 10, true);
   assert.equal(t.score, 80);
   assert.equal(t.violations, 1);
-  assert.equal(t.status, "failed");
+  assert.equal(t.status, "active");
+  tickTrip(t, 0.5, 0, 0, true, 10, true);
+  tickTrip(t, 1, 0, 0, true, 0, true);
+  tickTrip(t, 0.5, 0, 0, true, 10, true);
+  assert.equal(t.violations, 1);
+  tickTrip(t, 0.25, 0, 0, true, 10, false);
+  tickTrip(t, 0.25, 0, 0, true, 10, true);
+  assert.equal(t.violations, 2);
   const s = classTrip(0);
   s.next = s.points.findIndex((p) => p[3]);
   const p = s.points[s.next],
@@ -63,7 +70,12 @@ test("sidewalk riding, passing a stop at speed and a missed bell fail separately
   );
   assert.equal(s.score, 85);
   assert.equal(s.violations, 1);
-  assert.equal(s.status, "failed");
+  assert.equal(s.status, "active");
+  assert.ok(s.next > s.points.indexOf(p));
+  s.next = s.points.length - 1;
+  const end = s.points.at(-1);
+  tickTrip(s, 0.1, end[0], end[1], false, 0, false);
+  assert.equal(s.status, "won");
   const u = classTrip(0);
   tickTrip(u, u.limit + 1, 0, 0, false, 0, false);
   assert.equal(u.status, "failed");
@@ -142,4 +154,39 @@ test("a rider can knock someone over, recover and remount in the same scored tra
   assert.equal(sim.trip.status, "active");
   assert.equal(sim.trip.violations, 0);
   assert.equal(sim.trip.score, 100);
+});
+
+test("relative approach and side contact determine who falls", () => {
+  const scooter = () => ({ x: 0, z: 0, mode: 4, yaw: 0 });
+  const person = (x, z) => ({ x, z, mode: 2, yaw: 0 });
+  let a = scooter(),
+    b = person(0.6, 0);
+  assert.equal(resolveImpact(a, b, 0, 12).closing, 0);
+  a = scooter();
+  b = { ...scooter(), z: 1, vz: 10, vx: 0 };
+  assert.equal(resolveImpact(a, b, 0, 10).second, false);
+  a = scooter();
+  b = person(0, 1);
+  const rear = resolveImpact(a, b, 0, 5);
+  assert.equal(rear.first, false);
+  assert.equal(rear.second, true);
+  a = scooter();
+  b = { x: 0, z: 2.4, yaw: 0, mode: 1 };
+  const bumper = resolveImpact(a, b, 0, 11);
+  assert.equal(bumper.first, true);
+  assert.equal(bumper.second, false);
+});
+
+test("one-click runs change the departure station and avoid recent routes", () => {
+  const history = [];
+  for (let n = 0; n < 45; n++) {
+    const i = nextTransfer(null, history, () => 0.42);
+    assert.ok(!history.slice(-8).includes(i));
+    if (history.length)
+      assert.notDeepEqual(
+        classTrip(i).points[0],
+        classTrip(history.at(-1)).points[0],
+      );
+    history.push(i);
+  }
 });

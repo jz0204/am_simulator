@@ -1,3 +1,4 @@
+import { fallPose } from "./impact.js";
 import * as T from "three";
 import { model, loft, rod } from "./model-geometry.js";
 import { studentParts, studentPose, studentRig } from "./students.js";
@@ -427,7 +428,9 @@ export function makeTrafficModels(scene) {
       place(car.trim, a.x, h, a.z, a.yaw);
     },
     person(a, h, riding, far) {
-      const lift = a.flight?.height || a.airHeight || 0;
+      const fall = fallPose(a, a.yaw, a.recovery);
+      const lift = fall?.height || a.airHeight || 0;
+      riding = riding && !fall && !a.airHeight;
       const layers = students[a.shade % students.length];
       if (
         far ||
@@ -455,11 +458,19 @@ export function makeTrafficModels(scene) {
       shadow(a.x, h, a.z, a.yaw, 0.81, riding ? 1.55 : 0.72);
       const size = 0.94 + (a.shade % 9) * 0.014;
       if (riding) place(scooters, a.x, h + lift, a.z, a.yaw, identity, 0, size);
-      rig.root.position.set(a.x, h + lift, a.z);
-      rig.root.rotation.z = Math.min(0.85, lift * 0.8);
+      rig.root.position.set(a.x, h + lift + 0.18 * (fall?.tuck || 0), a.z);
+      rig.root.rotation.set(fall?.pitch || 0, a.yaw, fall?.roll || 0, "YXZ");
       rig.root.scale.setScalar(size);
-      rig.root.rotation.y = a.yaw;
-      studentPose(rig, a.gait, Math.min(1, a.speed), riding, 0, a.bump || 0);
+
+      studentPose(
+        rig,
+        a.gait,
+        Math.min(1, a.speed),
+        riding,
+        0,
+        a.bump || 0,
+        fall?.tuck || 0,
+      );
       for (const [key, pool] of Object.entries(layers))
         for (const bone of rig.bones[key]) {
           if (pool.count < pool.instanceMatrix.count)

@@ -447,7 +447,15 @@ function grip(arm, elbow, side) {
   elbow.quaternion.setFromUnitVectors(palm, lower);
 }
 // The rig faces +Z. Poses are shared by the player and the instanced crowd.
-export function studentPose(rig, phase, amount, riding, lean = 0, bump = 0) {
+export function studentPose(
+  rig,
+  phase,
+  amount,
+  riding,
+  lean = 0,
+  bump = 0,
+  tuck = 0,
+) {
   // Match the sole of the walking shoe to the ground and the rider to the deck.
 
   const { bones } = rig,
@@ -476,7 +484,12 @@ export function studentPose(rig, phase, amount, riding, lean = 0, bump = 0) {
     hip.position.x = side * (riding ? 0.069 : 0.098);
     hip.rotation.x = riding ? -0.17 + side * 0.28 : -swing * 0.61;
     knee.rotation.x = riding ? 0.23 : Math.max(0, -swing) * 0.73 + 0.036;
-    if (riding) grip(arm, elbow, side);
+    if (tuck > 0) {
+      hip.rotation.x -= tuck * (0.68 + 0.18 * side);
+      knee.rotation.x += tuck * (1.08 - 0.15 * side);
+      arm.rotation.set(-0.85 * tuck, 0, side * (0.07 + 0.91 * tuck));
+      elbow.rotation.set(-0.16 - 0.82 * tuck, 0, 0);
+    } else if (riding) grip(arm, elbow, side);
     else {
       arm.rotation.set(swing * 0.47, 0, side * 0.072);
       elbow.rotation.set(-0.16 - 0.37 * amount, 0, 0);

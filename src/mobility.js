@@ -1,4 +1,4 @@
-import { launch, stepFall } from "./impact.js";
+import { resolveImpact, stepFall } from "./impact.js";
 import { CollisionGrid, touchesBuilding } from "./collisions.js";
 const CELL = 180;
 export const CAR = 1,
@@ -233,9 +233,11 @@ export class Transit {
         moving &&
         (grid?.hit(x, z, yaw, 8, bus, bus) ||
           obstacles?.hit(x, z, yaw, 8, null, bus));
+      bus.vx = moving ? (x - bus.x) / elapsed : 0;
+      bus.vz = moving ? (z - bus.z) / elapsed : 0;
       if (hit) {
-        const speed = Math.hypot(x - bus.x, z - bus.z) / elapsed;
-        onContact?.(hit, dx, dz, speed);
+        onContact?.(hit, bus.vx, bus.vz, bus);
+        bus.vx = bus.vz = 0;
         bus.delay = (bus.delay || 0) + elapsed;
         bus.queued = (bus.queued || 0) + elapsed;
         // A long obstruction can be a parked car or another stopped bus.
@@ -298,7 +300,8 @@ export class CampusActivity {
     const { edge: e, s } = a;
     const weave =
       a.mode === SCOOTER && a.reckless && this.settings.madness
-        ? Math.sin(a.gait * 0.075 + a.id) * 0.82
+        ? Math.sin(a.gait * 0.075 + a.id) *
+          (1.12 + 0.3 * Math.sin(a.id + a.gait * 0.022))
         : 0;
     const lane =
       weave +
@@ -361,7 +364,7 @@ export class CampusActivity {
               : 3.6 + graph.random() * 2.0;
         const a = {
           mode,
-          reckless: mode === SCOOTER && graph.random() < 0.64,
+          reckless: mode === SCOOTER && graph.random() < 0.77,
           zone,
           id: this.nextId++,
           offset: mode === CAR ? 0 : (graph.random() - 0.5) * 0.68,
@@ -410,6 +413,7 @@ export class CampusActivity {
     for (const a of this.actors) {
       if (a.gone) continue;
       a.grace = Math.max(0, (a.grace || 0) - dt);
+      a.recovery = Math.max(0, (a.recovery || 0) - dt);
       if (a.flight) {
         stepFall(
           a,
@@ -425,14 +429,17 @@ export class CampusActivity {
           const base = a.mode === SCOOTER && e.kind > 0 ? 2.15 : 0.23;
           a.offset = (a.z - e.z) * e.dx - (a.x - e.x) * e.dz - base;
           a.speed = 0;
-          a.cooldown = 0.38;
+          a.cooldown = a.recovery = 0.75;
         }
         this.grid.add(a);
         continue;
       }
       a.bump = Math.max(0, a.bump - dt * 1.9);
       a.cooldown = Math.max(0, a.cooldown - dt);
-      if (a.cooldown > 0) continue;
+      if (a.cooldown > 0) {
+        a.vx = a.vz = 0;
+        continue;
+      }
       const e = a.edge,
         remaining = e.len - a.s;
       let speed =
@@ -492,7 +499,10 @@ export class CampusActivity {
       );
       let distance = Math.min(clearDistance, Math.max(0, a.speed * dt));
       if (distance === clearDistance) a.speed = 0;
-      if (!distance) continue;
+      if (!distance) {
+        a.vx = a.vz = 0;
+        continue;
+      }
       const oldX = a.x,
         oldZ = a.z,
         oldYaw = a.yaw,
@@ -531,23 +541,21 @@ export class CampusActivity {
         this.grid.hit(a.x, a.z, a.yaw, a.mode, a, previous) ||
         this.parked.hit(a.x, a.z, a.yaw, a.mode, null, previous);
       if (other || touchesBuilding(this.blocked, a.x, a.z, a.yaw, a.mode)) {
+        const dx = a.x - oldX,
+          dz = a.z - oldZ;
+        const stepLength = Math.hypot(dx, dz) || 1;
+        const vx = (a.speed * dx) / stepLength,
+          vz = (a.speed * dz) / stepLength;
         a.edge = e;
         a.s = oldS;
         a.x = oldX;
         a.z = oldZ;
         a.yaw = oldYaw;
         a.bump = clamp(a.speed * 0.16, 0.18, 1);
-        const impact = a.speed;
-        if (other && (other.edge || other === this.localBody)) {
-          if (launch(other, e.dx, e.dz, impact) && other === this.localBody)
-            this.onImpact?.();
+        if (other) {
+          const result = resolveImpact(a, other, vx, vz);
+          if (result.second && other === this.localBody) this.onImpact?.();
         }
-        if (
-          other &&
-          a.mode === SCOOTER &&
-          (other.mode === CAR || other.mode === 8)
-        )
-          launch(a, -e.dx, -e.dz, impact);
         a.speed = 0;
         a.cooldown = a.mode === CAR ? 0.38 : 0.24 + this.graph.random() * 0.42;
         if (other) {
@@ -620,7 +628,15 @@ export class CampusActivity {
             a.cleared = false;
           }
         }
-      } else a.retries = 0;
+        a.vx = a.vz = 0;
+      } else {
+        a.retries = 0;
+        const dx = a.x - oldX,
+          dz = a.z - oldZ;
+        const scale = a.speed / (Math.hypot(dx, dz) || 1);
+        a.vx = dx * scale;
+        a.vz = dz * scale;
+      }
       this.grid.add(a);
     }
   }
@@ -679,13 +695,9 @@ export class CampusActivity {
         this.grid,
         this.parked,
         this.blocked,
-        (body, dx, dz, speed) => {
-          if (
-            (body.edge || body === this.localBody) &&
-            launch(body, dx, dz, speed) &&
-            body === this.localBody
-          )
-            this.onImpact?.();
+        (body, vx, vz, bus) => {
+          const result = resolveImpact(bus, body, vx, vz);
+          if (result.second && body === this.localBody) this.onImpact?.();
         },
       );
       this.move(step, eye, walking);

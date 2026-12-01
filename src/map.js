@@ -92,9 +92,22 @@ export class CampusMap {
       const t = state.trip;
       ctx.beginPath();
       ctx.moveTo(px(state.x), pz(state.z));
-      for (const [x, z] of t.points.slice(t.next)) ctx.lineTo(px(x), pz(z));
+      for (let i = t.next; i < t.points.length; i++)
+        ctx.lineTo(px(t.points[i][0]), pz(t.points[i][1]));
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#382d22";
+      ctx.lineWidth = 5 * ratio;
+      ctx.stroke();
       ctx.strokeStyle = "#ffca63";
       ctx.lineWidth = 3 * ratio;
+      ctx.stroke();
+      const [endX, endZ] = t.points.at(-1);
+      ctx.beginPath();
+      ctx.arc(px(endX), pz(endZ), 6 * ratio, 0, 2 * Math.PI);
+      ctx.fillStyle = "#326350";
+      ctx.fill();
+      ctx.strokeStyle = "#9bffe1";
+      ctx.lineWidth = 2 * ratio;
       ctx.stroke();
       const [x, z] = t.points[t.next];
       ctx.fillStyle = "#fff2bc";
@@ -148,7 +161,11 @@ export class CampusMap {
       x,
       z,
       state.walking
-        ? 640
+        ? state.trip?.status === "active"
+          ? state.riding
+            ? 240
+            : 165
+          : 640
         : Math.max(960, Math.hypot(state.x - x, state.z - z) * 3.2),
       state,
     );

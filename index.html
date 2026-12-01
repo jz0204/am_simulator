@@ -103,6 +103,10 @@
             <dd id="result-falls"></dd>
           </div>
           <div>
+            <dt>Route score</dt>
+            <dd id="result-score"></dd>
+          </div>
+          <div>
             <dt>Traffic violations</dt>
             <dd id="result-violations"></dd>
           </div>
@@ -122,13 +126,17 @@
         <button id="result-next">Next transfer</button>
         <button id="result-done">Free roam</button>
       </section>
+      <button id="class-quick" hidden>
+        <i data-icon="class-run"></i>Run to class
+      </button>
       <aside id="class-hud" hidden aria-label="Class change">
         <strong id="class-title"></strong><span id="class-clock"></span>
         <div>
           <b id="class-arrow" aria-hidden="true">↑</b>
           <span id="class-hint"></span>
         </div>
-        <button id="class-again" hidden>Retry run</button>
+        <div id="class-notice" role="status"></div>
+        <button id="class-again" hidden>New run</button>
         <button id="class-end">End run</button>
       </aside>
       <div class="scene-location">
@@ -229,7 +237,7 @@
         <canvas id="mini" width="450" height="226"></canvas
         ><span class="mini-north">N ↑</span>
         <span class="map-caption"
-          ><span><i data-icon="map"></i>Campus map</span
+          ><span><i data-icon="map"></i><b id="map-name">Campus map</b></span
           ><i data-icon="expand-small"></i
         ></span>
       </button>
@@ -434,20 +442,17 @@
       <div class="controls-body sim-body">
         <fieldset>
           <legend>Class change</legend>
-          <label for="class-choice">Classroom transfer</label
-          ><select id="class-choice"></select>
-          <p id="class-info"></p>
           <p>
             Follow the gold route. Ride the street, walk the sidewalks and stop
-            at signs. Crashes cost time. Get back up and remount to continue. A
-            traffic violation or missed bell ends the run.
+            at signs. Crashes cost time. Get back up and remount to continue.
+            Violations cost points. Reach the glowing ring before the bell.
           </p>
           <label
             ><input type="checkbox" id="class-auto" checked /> Schedule the next
             run after arrival</label
           >
           <button id="class-start" class="settings-link">
-            Start timed run
+            Start random run
           </button>
           <details>
             <summary>Timetable and riding rules</summary>

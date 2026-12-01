@@ -1,6 +1,7 @@
 import { touchesBuilding } from "./collisions.js";
+import { createArrival } from "./arrival.js";
 import { failTrip } from "./class-change.js";
-import { launch, stepFall } from "./impact.js";
+import { resolveImpact, stepFall, fallPose } from "./impact.js";
 import { skies as lighting, campusSky } from "./daylight.js";
 import { bounds, inWorld } from "./world.js";
 import { CampusActivity, StreetNetwork, Transit, clamp } from "./mobility.js";
@@ -37,6 +38,7 @@ export class Simulator {
     for (const [x, z, yaw] of data.cars || [])
       sim.activity.parked.add({ x, z, yaw, mode: 1 });
     sim.activity.onImpact = () => sim.knockedDown();
+    sim.arrival = createArrival(sim.scene, sim.campus.walkHeight);
     sim.avatar = createPlayer(sim.scene);
     sim.shared = new SharedWorld(sim);
     return sim;
@@ -371,13 +373,12 @@ export class Simulator {
       this.stepDistance,
       this.riding,
       this.stick.x + Number(this.keys.has("d")) - Number(this.keys.has("a")),
+      fallPose(
+        this.activity.localBody,
+        this.avatarYaw + Math.PI,
+        this.recovery,
+      ),
     );
-    this.avatar.root.position.y += this.activity.localBody.flight?.height || 0;
-    const flight = this.activity.localBody.flight;
-    const roll = flight
-      ? Math.min(1.12, Math.max(0, (5 - flight.vy) * 0.14))
-      : Math.min(1.12, (this.recovery || 0) * 1.5);
-    this.avatar.root.rotation.z = roll;
     this.stepDistance = 0;
     const pitch = clamp(this.pitch, -0.16, 0.98),
       distance = this.touch ? 4.7 : 5.4,
@@ -460,6 +461,9 @@ export class Simulator {
     this.controls.update();
     this.invalidate();
   }
+  setArrival(point) {
+    this.arrival.set(point);
+  }
   knockedDown() {
     this.scooterSpeed = 0;
     this.riding = false;
@@ -538,11 +542,14 @@ export class Simulator {
       this.invalidate();
     }
     Object.assign(a.localBody, {
+      vx: this.motionX || 0,
+      vz: this.motionZ || 0,
       x: p.x,
       z: p.z,
       yaw: this.avatarYaw,
       mode: this.riding ? 4 : 2,
     });
+    this.motionX = this.motionZ = 0;
     const bodies =
       this.walking || this.room?.role === "host"
         ? [a.localBody, ...people]
@@ -598,6 +605,11 @@ export class Simulator {
       oldZ = p.z;
     const mode = this.riding ? 4 : 2,
       a = this.activity;
+    const speed = this.riding ? Math.abs(this.scooterSpeed) : footSpeed;
+    const length = Math.hypot(x, z) || 1;
+    this.motionX = (x / length) * speed;
+    this.motionZ = (z / length) * speed;
+    const contacted = new Set();
     const blocked = (x, z) => {
       if (touchesBuilding(this.campus.blocked, x, z, this.avatarYaw, mode))
         return true;
@@ -606,28 +618,32 @@ export class Simulator {
         z: p.z,
         yaw: this.avatarYaw,
       });
-      if (hit) {
-        const speed = this.riding
-          ? Math.abs(this.scooterSpeed)
-          : footSpeed > 6
-            ? footSpeed
-            : 0;
-        if (
-          hit.edge &&
-          launch(hit, x - p.x, z - p.z, speed) &&
-          this.trip?.status === "active"
-        ) {
+      if (hit && !contacted.has(hit)) {
+        contacted.add(hit);
+        Object.assign(a.localBody, {
+          x: p.x,
+          z: p.z,
+          yaw: this.avatarYaw,
+          mode,
+        });
+        const result = resolveImpact(
+          a.localBody,
+          hit,
+          this.motionX,
+          this.motionZ,
+        );
+        if (result.second && hit.edge && this.trip?.status === "active")
           this.trip.knocked.add(hit.id);
-        }
-        if (speed > 4 && launch(a.localBody, p.x - x, p.z - z, speed))
-          this.knockedDown();
-        this.scooterSpeed = 0;
+        if (result.first) this.knockedDown();
+        else this.scooterSpeed *= result.closing > 3 ? 0.25 : 0.8;
       }
       return !!hit;
     };
     for (let i = 0; i < n; i++) {
       if (x && !blocked(p.x + x / n, p.z)) p.x += x / n;
+      if (a.localBody.flight) break;
       if (z && !blocked(p.x, p.z + z / n)) p.z += z / n;
+      if (a.localBody.flight) break;
     }
     p.y = this.campus.walkHeight(p.x, p.z);
     this.stepDistance = Math.hypot(p.x - oldX, p.z - oldZ);
@@ -932,6 +948,7 @@ export class Simulator {
         !(this.walking && this.campus.onField(t.x, t.z)),
       );
       this.campus.updateWater(this.camera, this.profile, time);
+      this.arrival.update(this.reduced ? 0 : time * 0.001);
       this.renderer.render(this.scene, this.camera);
       this.onState({
         x: this.walking ? t.x : cp.x,
