@@ -58,8 +58,8 @@ export const places = [
     z: 444,
     height: 0,
     orbit: [237, 154, 34],
-    walk: [480, 423],
-    look: [534, 492],
+    walk: [551, 491],
+    look: [494, 480],
     lat: 30.6096,
     lon: -96.33727,
     description:
