@@ -77,6 +77,14 @@ export async function fetchMap() {
     ringContains(b.r[0], -243.7, 66.6),
   );
   if (tower) tower.customExterior = true;
+  // The enclosed walkway between Evans Library and its annex spans the plaza.
+  const bridge = data.buildings.find(
+    (b) => !b.n && ringContains(b.r[0], 325.9, -338.8),
+  );
+  if (bridge) {
+    bridge.soffit = bridge.r[0][0][2] - 4.2;
+    bridge.s = "glass";
+  }
   data.buildings.push(...data.extraBuildings);
   data.structureIndex = structureIndex;
   for (const [i] of structureIndex.objects)
@@ -272,12 +280,17 @@ function architecture(scene, data, ground) {
       maxX = Math.max(x, maxX);
       maxZ = Math.max(z, maxZ);
     }
-    for (let ix = Math.floor(minX / 50); ix <= Math.floor(maxX / 50); ix++)
-      for (let iz = Math.floor(minZ / 50); iz <= Math.floor(maxZ / 50); iz++) {
-        const key = ix + "," + iz;
-        if (!collision.has(key)) collision.set(key, []);
-        collision.get(key).push(b);
-      }
+    if (b.soffit === undefined)
+      for (let ix = Math.floor(minX / 50); ix <= Math.floor(maxX / 50); ix++)
+        for (
+          let iz = Math.floor(minZ / 50);
+          iz <= Math.floor(maxZ / 50);
+          iz++
+        ) {
+          const key = ix + "," + iz;
+          if (!collision.has(key)) collision.set(key, []);
+          collision.get(key).push(b);
+        }
     if (
       b.surveyModel ||
       b.water ||
@@ -293,7 +306,15 @@ function architecture(scene, data, ground) {
     const cell = col + "," + row;
     if (!coping.has(cell)) coping.set(cell, []);
     const copingVerts = coping.get(cell);
-    const surfaces = b.r.map((ring) => ({ ring, floor: null }));
+    const surfaces = b.r.map((ring) => ({ ring, floor: b.soffit }));
+    if (b.soffit !== undefined) {
+      const ring = b.r[0],
+        outline = ring.map(([x, z]) => new T.Vector2(x, -z));
+      for (const face of T.ShapeUtils.triangulateShape(outline, [])) {
+        for (const i of face)
+          copingVerts.push(ring[i][0], b.soffit, ring[i][1]);
+      }
+    }
     for (const [points, h] of b.t || [])
       surfaces.push({
         ring: points.map(([x, z]) => [x, z, h]),

@@ -116,11 +116,13 @@ export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
   }
   if (
     d >
-    (t.next === t.points.length - 1
-      ? 5
-      : point[2] === 1 || t.points[t.next + 1][2] !== point[2]
-        ? 2.5
-        : 7)
+    (point[3] && t.cleared
+      ? 8
+      : t.next === t.points.length - 1
+        ? 5
+        : point[2] === 1 || t.points[t.next + 1][2] !== point[2]
+          ? 2.5
+          : 7)
   )
     return;
   if (point[2] === 1) {

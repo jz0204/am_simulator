@@ -48,6 +48,7 @@ export function campusExteriors(scene, data, ground) {
   for (const b of data.buildings) {
     if (
       b.surveyModel ||
+      b.soffit !== undefined ||
       b.customExterior ||
       b.n === "Kyle Field" ||
       b.n === "Reed Arena"
