@@ -476,7 +476,11 @@ button:disabled {
   gap: 12px;
   margin-top: 19px;
 }
+.walking .place-actions {
+  flex-wrap: wrap;
+}
 .walk-button {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 9px;

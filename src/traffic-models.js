@@ -1,5 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { painted, signage } from "./materials.js";
 
 const material = new T.MeshLambertMaterial({ vertexColors: true });
@@ -29,7 +30,9 @@ function model(draw) {
     part(new T.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
   const cylinder = (x, y, z, rt, rb, h, c, rz = 0, rx = 0, n = 8) =>
     part(new T.CylinderGeometry(rt, rb, h, n), c, x, y, z, rx, 0, rz);
-  draw(box, cylinder, part);
+  const oval = (x, y, z, w, h, d, c, tilt = 0) =>
+    part(new T.SphereGeometry(0.5, 10, 7).scale(w, h, d), c, x, y, z, tilt);
+  draw(box, cylinder, part, oval);
   const g = mergeGeometries(pieces);
   pieces.forEach((p) => p.dispose());
   return g;
@@ -56,20 +59,26 @@ function place(m, x, y, z, yaw, color = identity, pitch = 0, scale = 1) {
   m.count++;
 }
 function personTorso() {
-  return model((b, c) => {
-    b(0, 1.16, 0, 0.44, 0.57, 0.25, "#e1e0d9");
-    b(0, 0.93, 0, 0.36, 0.19, 0.24, "#6b7071");
-    c(0, 1.49, 0, 0.082, 0.093, 0.15, "#c99b77");
-    c(0, 1.63, 0.012, 0.13, 0.115, 0.25, "#d6aa85");
-    c(0, 1.76, 0, 0.115, 0.139, 0.075, "#504237");
-    b(0, 1.23, -0.153, 0.3, 0.37, 0.12, "#665e56");
+  return model((b, c, p, oval) => {
+    oval(0, 1.16, 0, 0.52, 0.62, 0.32, "#eae8de");
+    oval(0, 0.91, 0, 0.39, 0.24, 0.28, "#646c72");
+    c(0, 1.48, 0, 0.078, 0.09, 0.17, "#c99b77");
+    oval(0, 1.63, 0.012, 0.26, 0.31, 0.245, "#d6aa85");
+    oval(0, 1.735, -0.005, 0.265, 0.158, 0.25, "#504237");
+    oval(0, 1.63, -0.082, 0.226, 0.215, 0.1, "#504237");
+    oval(0, 1.63, 0.13, 0.058, 0.069, 0.067, "#cf9f7c");
+    oval(0, 1.21, -0.16, 0.326, 0.46, 0.18, "#665e56");
+    for (const side of [-1, 1]) {
+      oval(side * 0.13, 1.32, 0, 0.043, 0.34, 0.36, "#534e48");
+      oval(side * 0.05, 1.662, 0.126, 0.021, 0.014, 0.014, "#554638");
+    }
   });
 }
 function wheel(c, x, y, z, r, w) {
   c(x, y, z, r, r, w, pavement, Math.PI / 2, 0, 10);
   c(x, y, z, r * 0.48, r * 0.48, w + 0.015, silver, Math.PI / 2, 0, 8);
 }
-function scooterGeometry() {
+export function scooterGeometry() {
   return model((b, c) => {
     b(0, 0.17, -0.04, 0.17, 0.075, 0.65, "#abaaa0");
     b(0, 0.217, -0.04, 0.135, 0.025, 0.49, pavement);
@@ -78,23 +87,6 @@ function scooterGeometry() {
     wheel(c, 0, 0.116, -0.34, 0.116, 0.052);
     wheel(c, 0, 0.116, 0.356, 0.116, 0.052);
   });
-}
-export function scooterBars() {
-  const g = model((b, c) => {
-    b(0, -0.28, 0, 0.037, 0.52, 0.035, silver, -0.11);
-    b(0, 0, 0, 0.53, 0.032, 0.031, silver);
-    for (const side of [-1, 1]) {
-      b(side * 0.214, 0.002, 0, 0.145, 0.042, 0.046, pavement);
-      b(side * 0.16, -0.026, -0.034, 0.077, 0.012, 0.082, "#6c716f", -0.3);
-    }
-    b(0, 0.019, -0.025, 0.078, 0.035, 0.09, "#363e3c", -0.18);
-    b(0, 0.041, -0.025, 0.052, 0.008, 0.048, "#739a8c", -0.18);
-    c(0.101, 0.028, 0, 0.025, 0.03, 0.027, silver);
-  });
-  const mesh = new T.Mesh(g, material);
-  mesh.position.set(0, -0.29, -0.7);
-  mesh.visible = false;
-  return mesh;
 }
 export function makeTrafficModels(scene) {
   const layers = [];
@@ -132,16 +124,35 @@ export function makeTrafficModels(scene) {
     contacts.setMatrixAt(contacts.count++, temp.matrix);
   }
   const carBody = pool(
-    model((b, c) => {
-      b(0, 0.66, 0, 1.78, 0.52, 4.15, "#ffffff");
-      b(0, 1.27, -0.12, 1.4, 0.1, 1.85, "#ecece5");
+    model((b, c, p) => {
+      p(
+        new RoundedBoxGeometry(1.78, 0.57, 4.15, 2, 0.16),
+        "#ffffff",
+        0,
+        0.66,
+        0,
+      );
+      p(
+        new RoundedBoxGeometry(1.4, 0.125, 1.85, 2, 0.06),
+        "#ecece5",
+        0,
+        1.27,
+        -0.12,
+      );
+      for (const side of [-1, 1]) {
+        b(side * 0.74, 1.07, -0.12, 0.047, 0.36, 0.095, "#ffffff");
+        b(side * 0.822, 1.01, 0.68, 0.18, 0.095, 0.15, "#eeeeea");
+      }
     }),
     92,
   );
   const carParts = pool(
     model((b, c) => {
       b(0, 1.065, -0.11, 1.47, 0.35, 1.91, glass);
-      b(0, 0.99, 0.9, 1.43, 0.2, 0.18, glass, -0.4);
+      b(0, 1.05, 0.84, 1.41, 0.34, 0.14, glass, -0.56);
+      b(0, 1.05, -1.1, 1.4, 0.32, 0.13, glass, 0.53);
+      b(0, 0.53, 2.075, 0.71, 0.12, 0.035, "#343b3c");
+      b(0, 0.64, -2.08, 0.33, 0.13, 0.025, "#e4e1cd");
       for (const side of [-1, 1]) {
         wheel(c, side * 0.83, 0.34, 1.23, 0.32, 0.18);
         wheel(c, side * 0.83, 0.34, -1.23, 0.32, 0.18);
@@ -153,17 +164,18 @@ export function makeTrafficModels(scene) {
   );
   const torso = pool(personTorso(), 190);
   const leg = pool(
-    model((b) => {
-      b(0, -0.205, 0, 0.13, 0.4, 0.145, "#49515b");
-      b(0, -0.575, 0, 0.112, 0.37, 0.125, "#4c535d");
-      b(0, -0.784, 0.045, 0.135, 0.089, 0.225, "#4b4742");
+    model((b, c, p, oval) => {
+      oval(0, -0.195, 0, 0.183, 0.469, 0.202, "#49515b");
+      oval(0, -0.565, 0, 0.143, 0.45, 0.165, "#4c535d");
+      oval(0, -0.777, 0.048, 0.153, 0.115, 0.26, "#615d54");
     }),
     365,
   );
   const arm = pool(
-    model((b) => {
-      b(0, -0.12, 0, 0.117, 0.24, 0.129, "#b4afa0");
-      b(0, -0.357, 0.012, 0.084, 0.25, 0.092, "#cf9e79");
+    model((b, c, p, oval) => {
+      oval(0, -0.085, 0, 0.158, 0.24, 0.174, "#b4afa0");
+      oval(0, -0.255, 0.006, 0.099, 0.23, 0.11, "#cf9e79");
+      oval(0, -0.397, 0.035, 0.093, 0.182, 0.101, "#cf9e79", -0.17);
     }),
     365,
   );

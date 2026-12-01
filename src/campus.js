@@ -6,6 +6,9 @@ import { parkedCars } from "./parking.js";
 import { facade, fieldTexture } from "./materials.js";
 import { addLandmarks } from "./architecture.js";
 import { addPlazaDetails, microTexture } from "./plaza.js";
+import { surveyedStructures } from "./structures.js";
+import { campusExteriors } from "./exteriors.js";
+import { campusPhotography } from "./photography.js";
 import { groundTiles } from "./ground-tiles.js";
 import { districtTerrain, districtBuildings } from "./district.js";
 import { inWorld, regionalGround } from "./world.js";
@@ -39,18 +42,28 @@ async function compressed(name) {
   return fetchAsset(name + ".json", "json");
 }
 export async function fetchMap() {
-  const [data, area, routes] = await Promise.all([
+  const [data, area, routes, detail, structureIndex] = await Promise.all([
     compressed("campus"),
     compressed("area"),
     fetchAsset("transit.json", "json"),
+    compressed("campus-detail"),
+    fetchAsset("structure-mesh.json", "json"),
   ]);
-  data.extraBuildings = area.buildings.map(([n, s, h, r]) => ({
-    n,
-    s,
-    r: r.map((ring) => ring.map(([x, z]) => [x, z, h])),
-    outer: true,
-  }));
+  data.detail = detail;
+  data.fixtures = detail.fixtures;
+  for (const [i, h] of Object.entries(detail.heights)) area.buildings[i][2] = h;
+  data.extraBuildings = [...area.buildings, ...detail.buildings].map(
+    ([n, s, h, r]) => ({
+      n,
+      s,
+      r: r.map((ring) => ring.map(([x, z]) => [x, z, h])),
+      outer: true,
+    }),
+  );
   data.buildings.push(...data.extraBuildings);
+  data.structureIndex = structureIndex;
+  for (const [i] of structureIndex.objects)
+    data.buildings[i].surveyModel = true;
   data.land.push(...area.land);
   const nodes = area.nodes.map(([x, z, control]) => [
     x * 0.1,
@@ -166,9 +179,13 @@ function terrain(scene, ground, tiles, horizon, indices) {
     }
   };
 }
-function roofs(scene, verts, indices, materials, buildings) {
+function roofs(scene, verts, indices, materials, buildings, drop) {
+  let span = 0;
   const batches = Array.from({ length: 16 }, () => ({ p: [], uv: [] }));
   for (let k = 0; k < indices.length; k += 3) {
+    const face = k / 3;
+    while (span < drop.length && face >= drop[span][1]) span++;
+    if (span < drop.length && face >= drop[span][0]) continue;
     const a = indices[k] * 3,
       b = indices[k + 1] * 3,
       c = indices[k + 2] * 3;
@@ -185,7 +202,7 @@ function roofs(scene, verts, indices, materials, buildings) {
     }
   }
   for (const b of buildings)
-    for (const [ring, top] of b.t || []) {
+    for (const [ring, top] of (b.surveyModel ? [] : b.t) || []) {
       const [[x, z]] = ring,
         col = T.MathUtils.clamp(Math.floor((x + HALF) / TILE), 0, 3),
         row = T.MathUtils.clamp(Math.floor((z + HALF) / TILE), 0, 3),
@@ -244,7 +261,13 @@ function architecture(scene, data, ground) {
         if (!collision.has(key)) collision.set(key, []);
         collision.get(key).push(b);
       }
-    if (b.water || b.outer || b.n === "Kyle Field" || b.n === "Reed Arena")
+    if (
+      b.surveyModel ||
+      b.water ||
+      b.outer ||
+      b.n === "Kyle Field" ||
+      b.n === "Reed Arena"
+    )
       continue;
     if (!batches.has(b.s)) batches.set(b.s, { p: [], uv: [] });
     const batch = batches.get(b.s);
@@ -469,6 +492,38 @@ function streetDetails(scene, data, ground) {
   }
   for (const [type, x, z] of data.fixtures) {
     const y = ground(x, z);
+    if (type === "bollard") {
+      add("c", x, y + 0.41, z, 0.16, 0.82, 0.16, "#585b53");
+      add("c", x, y + 0.72, z, 0.166, 0.075, 0.166, "#c7bc99");
+    }
+    if (type === "waste_basket") {
+      add("c", x, y + 0.44, z, 0.52, 0.88, 0.52, "#47534b");
+      add("c", x, y + 0.91, z, 0.57, 0.1, 0.57, "#323c35");
+    }
+    if (type === "fire_hydrant") {
+      add("c", x, y + 0.44, z, 0.23, 0.78, 0.23, "#a75539");
+      add("c", x, y + 0.8, z, 0.28, 0.11, 0.28, "#a68b54");
+      add("b", x, y + 0.56, z, 0.41, 0.14, 0.16, "#a87049");
+    }
+    if (type === "traffic_signals") {
+      add("c", x, y + 2.6, z, 0.11, 5.2, 0.11, "#747973");
+      add("b", x, y + 5, z, 0.35, 1.05, 0.3, "#b09951");
+      for (let j = 0; j < 3; j++)
+        add(
+          "b",
+          x,
+          y + 5.34 - j * 0.32,
+          z + 0.16,
+          0.22,
+          0.22,
+          0.055,
+          ["#aa564d", "#9b8449", "#59816b"][j],
+        );
+    }
+    if (type === "drinking_water") {
+      add("b", x, y + 0.46, z, 0.35, 0.92, 0.32, "#808a83");
+      add("c", x, y + 0.94, z, 0.42, 0.075, 0.42, "#acb2a8");
+    }
     if (type === "street_lamp") lamp(x, z);
     if (type === "bench") bench(x, z);
     if (type === "flagpole") add("c", x, y + 5.8, z, 0.1, 11.6, 0.1, "#a4a49c");
@@ -485,9 +540,24 @@ function streetDetails(scene, data, ground) {
         type === "stop" ? "#a2443c" : "#793f4b",
       );
     }
-    if (type === "bicycle_parking")
-      for (let k = 0; k < 5; k++)
-        add("b", x + k * 0.55, y + 0.49, z, 0.065, 0.98, 0.7, "#59605a");
+    if (type === "bicycle_parking") {
+      for (let k = -2; k <= 2; k++) {
+        const postX = x + k * 0.72,
+          floor = ground(postX, z);
+        for (const side of [-1, 1])
+          add(
+            "c",
+            postX,
+            floor + 0.3,
+            z + side * 0.33,
+            0.028,
+            0.6,
+            0.028,
+            "#7b8481",
+          );
+        add("rack-arch", postX, floor + 0.6, z, 1, 1, 1, "#7b8481");
+      }
+    }
   }
   // Furnish a sample of long pedestrian avenues, spacing fixtures in metres.
   const used = new Set();
@@ -513,7 +583,10 @@ function streetDetails(scene, data, ground) {
   bench(61, -233, 0.7);
   bench(82, -240, 0.7);
   const box = new T.BoxGeometry(1, 1, 1),
-    cylinder = new T.CylinderGeometry(1, 1, 1, 8);
+    cylinder = new T.CylinderGeometry(1, 1, 1, 8),
+    rackArch = new T.TorusGeometry(0.33, 0.028, 6, 12, Math.PI).rotateY(
+      Math.PI / 2,
+    );
   const layers = new Map();
   const material = new T.MeshLambertMaterial();
   for (const [kind, items] of groups) {
@@ -521,7 +594,7 @@ function streetDetails(scene, data, ground) {
       kind,
       instanceLayer(
         scene,
-        kind === "b" ? box : cylinder,
+        kind === "b" ? box : kind === "rack-arch" ? rackArch : cylinder,
         material,
         items.length,
       ),
@@ -565,6 +638,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     field,
     regionHeight,
     regionAtlas,
+    structureMesh,
   ] = await Promise.all([
     fetchAsset("elevation.bin", "arrayBuffer"),
     fetchAsset("roof-vertices.bin", "arrayBuffer"),
@@ -586,11 +660,13 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     ),
     fetchAsset("area-height.bin", "arrayBuffer"),
     loadTexture(loader, "area-aerial.webp", initialSamples),
+    fetchAsset("structure-mesh.bin", "arrayBuffer"),
   ]);
   const ground = regionalGround(
     new Int16Array(regionHeight),
     groundSampler(new Int16Array(heightmap)),
   );
+  const photography = campusPhotography(invalidate, aniso);
   const tiles = groundTiles(
     loader,
     atlas,
@@ -598,6 +674,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     microTexture(),
     aniso,
     invalidate,
+    photography,
   );
   const horizonMaterial = new T.MeshLambertMaterial({
     map: horizon,
@@ -616,7 +693,9 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     new Uint32Array(ri),
     tiles.materials,
     data.buildings,
+    data.structureIndex.replacedRoofs,
   );
+  surveyedStructures(scene, data, structureMesh, tiles.materials, ground);
   const { blocked, updateCoping } = architecture(scene, data, ground);
   const updateAreaTerrain = districtTerrain(
     scene,
@@ -626,7 +705,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
   );
   const updateAreaBuildings = districtBuildings(
     scene,
-    data.extraBuildings,
+    data.extraBuildings.filter((b) => !b.surveyModel),
     ground,
     tiles.materials,
   );
@@ -667,6 +746,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
         });
     }
   }
+  const updateExteriors = campusExteriors(scene, data, ground);
   const updateFixtures = streetDetails(scene, data, ground);
   const updateCars = parkedCars(scene, data.cars, ground);
   const { fieldY, updateSeating } = addLandmarks(scene, ground, world, field);
@@ -680,6 +760,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
   }
   const walkHeight = (x, z) => (onField(x, z) ? fieldY : ground(x, z));
   const updateView = (p, focus, walking, quality) => {
+    photography.update(p, focus, quality, ground);
     updateTextureQuality(quality);
     updateAreaTerrain(tiles.update(p, focus, quality));
     updateAreaBuildings(p, focus, quality);
@@ -687,13 +768,14 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     updateSeating(p, quality);
     updateTerrain(p, walking || p.y - ground(p.x, p.z) < 45);
     // The stadium bowl occludes the surrounding campus at pitch level.
-    scene.visible = !(walking && onField(p.x, p.z));
+    scene.visible = !(walking && onField(focus.x, focus.z));
     if (scene.visible) {
       const altitude = p.y - ground(p.x, p.z);
+      updateExteriors(p, quality);
       updateCoping(p, quality);
       updateCars?.(p, focus, altitude, quality);
       updateFixtures(p, altitude, quality);
-      updatePlaza(p, focus, walking, quality);
+      updatePlaza(p, focus, walking, quality, photography.photo.value !== null);
     }
   };
   return { ground, walkHeight, blocked, updateView, onField };

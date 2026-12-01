@@ -1,6 +1,6 @@
 # Aggieland Campus Simulator
 
-Explore Texas A&M in College Station on foot, on a scooter, or from above. Start at Kyle Field, travel to a landmark, or choose any outdoor point in the campus atlas. Streets, sidewalks and bus routes use mapped geographic coordinates.
+Explore Texas A&M in College Station on foot, on a scooter, or from above. Start in third person in Academic Plaza, travel to a landmark, or choose any outdoor point in the campus atlas. Streets, sidewalks and bus routes use mapped geographic coordinates.
 
 ## Run
 
@@ -23,15 +23,17 @@ Serve the contents of `dist/` from a static host. The build works at a domain ro
 ## Explore
 
 - Drag to orbit, scroll or pinch to zoom, and right-drag or use WASD to pan. The arrow keys rotate the camera.
-- Choose **Explore on foot** or press **V**. Use WASD to walk, hold Shift to run, and drag or use the arrow keys to look. At Kyle Field, **Exit to plaza** takes you out of the bowl. **Enter field** returns you to the turf.
-- Choose **Ride a scooter** or press **E** to mount or dismount. W accelerates, S brakes and then reverses, A and D steer, and Space brakes. On touchscreens, use the movement pad and brake button. The scooter slows on grass.
+- On foot, use WASD to move at 5 m/s and hold Shift to sprint at 10.5 m/s. Push the touch pad fully forward to sprint on a phone. Drag or use the arrow keys to turn. The camera follows the student and moves closer near walls. Press **V** to switch between third person and orbit. At Kyle Field, **Exit to plaza** takes you out of the bowl. **Enter field** returns you to the turf.
+- Choose **Ride a scooter** or press **E** to mount or dismount. W accelerates, S brakes and then reverses, A and D steer, and Space brakes. On touchscreens, use the movement pad and brake button. The scooter reaches 17 m/s on pavement and 10 m/s on grass.
 - Open **Campus map** with **M**. Select **Entire campus**, tap a location, and choose **Walk here** or **Ride here**. Select an **AggieSpirit route** to see its alignment, stops and moving buses. Choose a named stop to explore it or **Watch bus** to follow a vehicle currently inside the map.
 - Press **G** for the searchable landmark guide, **?** for controls and **F** for fullscreen. Each landmark has a linkable URL fragment such as `#academic-building`.
 - Choose a lighting preset for a different time of day. **Controls → Render quality** adjusts aerial detail and shadows. Automatic adjusts rendering resolution during touchscreen movement and sharpens the image at rest. **Animate campus traffic** pauses or resumes traffic. Animation also pauses when the tab is hidden.
 
 ## Campus and transit
 
-The explorable map measures 6.4 × 8.8 km (56.32 km²). It contains all six land parcels in the OpenStreetMap Texas A&M university boundary, including West Campus and the Bush Library grounds. The 3.2 × 3.2 km central area uses 2024 USDA imagery resampled to 62.5 cm, surveyed rooftops and lidar-derived vegetation. Beyond it, the model uses National Map NAIP aerials resampled to 1.56 m, a 32 m USGS elevation grid, lidar-derived tree crowns and additional mapped buildings. Building heights outside the core use available map tags and estimates. Landmark architecture, traffic, street-level materials and people are reconstructed.
+The explorable map measures 6.4 × 8.8 km (56.32 km²). It contains all six land parcels in the OpenStreetMap Texas A&M university boundary, including West Campus and the Bush Library grounds. At street level, 352 Texas StratMap orthophotos cover the full area. The 217 tiles touching the campus parcels and their immediate surroundings resolve 19.5 cm per pixel. The other 135 resolve 39 cm. Sidewalks, parking lots, ponds, fields and streets have material boundaries from Texas A&M GIS. Pavement joints, grass, curb edges, crosswalk paint and railroad tracks gain detail as you approach.
+
+The model contains 4,529 mapped building footprints, including 331 additional structures from university GIS. For 190 buildings, exterior geometry comes from the university’s archived SketchUp campus scene. Other buildings use lidar-derived roof shapes or simpler extrusions. Windows, doors and exterior finishes are reconstructed. The regional terrain uses a 32 m USGS elevation grid and survey-derived tree crowns. The source surveys span multiple years.
 
 The nine landmark destinations are Kyle Field, the Academic Building, Albritton Bell Tower, Aggie Park, the Memorial Student Center, the Century Tree, Bonfire Memorial, Reed Arena and the Zachry Engineering Education Complex. The scene models outdoor spaces. Buildings, water and the map perimeter constrain movement. Mapped bridges and covered passages provide crossings.
 
@@ -41,8 +43,16 @@ Cars, scooter riders and pedestrians follow a network of 6,824 mapped road and p
 
 Coordinates are metres east and south of NAD83 / UTM 14N (754800, 3389800), with heights relative to 100 m elevation. Baked data lives in `public/data/`. The atlas, route simulation and navigation use the same coordinates. Landmark presets live in `src/places.js`.
 
-The renderer streams the nearest detailed aerial tiles and releases distant geometry. Automatic on phones loads up to three detailed aerial tiles at a time. Nearby buildings, trees, street surfaces and instanced traffic have separate detail budgets. Pausing campus activity lets the renderer sleep once the camera settles.
+The renderer streams a sliding four-tile color and surface atlas near the player. Automatic quality on phones uses up to 1,024 pixels per tile. Desktop high quality uses up to 2,048. The low-altitude material blends into the overview imagery at a distance. Nearby trees switch to branching 3D geometry. Buildings, vehicles and street fixtures use separate detail budgets.
+
+To regenerate reference assets, run `python scripts/fetch-campus-reference.py CACHE` to download the university feature layers and architectural scene. With NumPy, Pillow, Shapely, pyproj and laspy with LAZ support installed, run the following commands from the repository root. Supply the OSM and USGS lidar inputs described in the preparation scripts.
+
+```sh
+python scripts/prepare-campus-detail.py CACHE/surfaces OSM_WAYS_DIRECTORY LIDAR_DIRECTORY
+python scripts/prepare-structures.py CACHE/structures
+python scripts/prepare-photography.py
+```
 
 ## Credits
 
-Map data © OpenStreetMap contributors, under the Open Database License. Imagery and elevations come from USDA NAIP and USGS 3DEP. This is an independent campus project. Font licenses are in `public/fonts/`. [Map and transit sources](public/data/sources.txt)
+Map data © OpenStreetMap contributors, under the Open Database License. Imagery comes from Texas StratMap, the City of College Station and USDA NAIP. Terrain, rooftops and tree crowns use USGS 3DEP. Building models and campus site plans draw on Texas A&M’s published GIS collections. This is an independent campus project. Font licenses are in `public/fonts/`. [Map and transit sources](public/data/sources.txt)

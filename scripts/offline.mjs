@@ -3,6 +3,7 @@ import { join, extname } from "node:path/posix";
 
 const dist = new URL("../dist/", import.meta.url);
 const types = {
+  ".png": "image/png",
   ".webp": "image/webp",
   ".bin": "application/octet-stream",
   ".json": "application/json",

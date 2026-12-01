@@ -26,7 +26,7 @@ export const places = [
     z: -233.8,
     height: 17,
     orbit: [133, 255, 24],
-    walk: [86, -221],
+    walk: [48, -195],
     look: [121, -234],
     lat: 30.61576,
     lon: -96.34079,

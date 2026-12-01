@@ -272,7 +272,7 @@ function updateMode() {
       : walking
         ? "<span>" +
           icon("mouse") +
-          "Drag to look</span><span>W A S D to move</span><span><kbd>Shift</kbd> Run</span>"
+          "Drag to turn</span><span>W A S D to move</span><span><kbd>Shift</kbd> Sprint</span>"
         : hintOrbit;
   joystick.hidden = !walking || !matchMedia("(pointer:coarse)").matches;
   $("zoom-in").disabled = $("zoom-out").disabled = walking;
@@ -378,13 +378,18 @@ function onState(s) {
       (s.bus.dwell ? "At " : "Next stop · ") +
       s.bus.route.stops[s.bus.nextStop][0];
   } else if (s.walking) {
-    const nearest = places.reduce(
-      (a, p) =>
-        Math.hypot(p.x - s.x, p.z - s.z) < Math.hypot(a.x - s.x, a.z - s.z)
-          ? p
-          : a,
-      places[0],
-    );
+    const selected = places[index];
+    const nearest =
+      Math.hypot(selected.x - s.x, selected.z - s.z) < 105
+        ? selected
+        : places.reduce(
+            (a, p) =>
+              Math.hypot(p.x - s.x, p.z - s.z) <
+              Math.hypot(a.x - s.x, a.z - s.z)
+                ? p
+                : a,
+            places[0],
+          );
     const close = Math.hypot(nearest.x - s.x, nearest.z - s.z) < 180;
     const named =
       sim.freeName &&
@@ -404,6 +409,7 @@ function onState(s) {
       ? Math.round(Math.abs(s.speed) * 2.237) + " mph"
       : "On foot";
     kicker = s.riding ? "SCOOTER" : "CAMPUS WALK";
+    description = !named && close ? nearest.description : "";
   }
   const signature = title + "|" + kicker + "|" + area + "|" + description;
   if (signature !== cardMode) {
@@ -639,7 +645,10 @@ async function init() {
     $("north").hidden = true;
     toast("3D is unavailable. Explore the aerial map instead.");
   }
+  if (!location.hash)
+    index = places.findIndex((p) => p.id === "academic-building");
   visit(index, false);
+  if (!sim.flat) sim.switchMode();
   updateMode();
   sim.start();
 }

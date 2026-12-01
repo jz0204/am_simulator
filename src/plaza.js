@@ -277,26 +277,56 @@ function centuryOak(scene, ground) {
   scene.add(local);
   return local;
 }
-export function groundMaterial(map, detail) {
+export function groundMaterial(map, detail, photography) {
   const m = new T.MeshLambertMaterial({ map });
   m.onBeforeCompile = (s) => {
     s.uniforms.fineGround = { value: detail };
+    s.uniforms.photoOrigin = photography.origin;
+    s.uniforms.nearPhoto = photography.photo;
+    s.uniforms.landCover = photography.cover;
     s.vertexShader =
       "varying vec2 groundXZ;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\ngroundXZ = position.xz;",
+        "#include <begin_vertex>\ngroundXZ=(modelMatrix*vec4(position,1.)).xz;",
       );
     s.fragmentShader =
-      "varying vec2 groundXZ; uniform sampler2D fineGround;\n" +
+      "varying vec2 groundXZ; uniform vec2 photoOrigin; uniform sampler2D nearPhoto, landCover, fineGround;\n" +
       s.fragmentShader.replace(
         "#include <map_fragment>",
-        [
-          "#include <map_fragment>",
-          "vec2 offsetXZ=cameraPosition.xz-groundXZ; float d2=dot(offsetXZ,offsetXZ);",
-          "if(d2<8100.){float fine=texture2D(fineGround,groundXZ*.72).r;",
-          "diffuseColor.rgb *= 1.+(1.-smoothstep(14.,90.,sqrt(d2)))*(fine-.50)*.80;}",
-        ].join("\n"),
+        `
+        #include <map_fragment>
+        vec2 patchUV=(groundXZ-photoOrigin)/800.;
+        float dist=length(cameraPosition.xz-groundXZ);
+        if(all(greaterThanEqual(patchUV,vec2(0.))) && all(lessThanEqual(patchUV,vec2(1.)))){
+          vec2 at=vec2(patchUV.x,1.-patchUV.y);
+          vec3 aerial=texture2D(nearPhoto,at).rgb;
+          float edge=min(min(patchUV.x,1.-patchUV.x),min(patchUV.y,1.-patchUV.y));
+          float weight=smoothstep(0.,.045,edge);
+          vec3 cover=texture2D(landCover,at).rgb;
+          vec3 shade=aerial;
+          if(dist<115.){
+            float fine=texture2D(fineGround,groundXZ*.53).r-.5;
+            float broad=texture2D(fineGround,groundXZ*.071).g-.5;
+            vec2 align=mat2(.83,.557,-.557,.83)*groundXZ;
+            float grass=texture2D(fineGround,align*.34).b;
+            float nearFade=1.-smoothstep(32.,115.,dist);
+            float luma=dot(aerial,vec3(.28,.57,.15));
+            float green=smoothstep(.03,.22,(aerial.g-aerial.b)/max(.045,aerial.g))*smoothstep(.83,1.,aerial.g/max(.045,aerial.r));
+            float grassWeight=max(cover.g,green*(1.-max(cover.r,max(cover.g,min(1.,cover.b*3.)))));
+            vec3 lawn=mix(aerial,vec3(.19,.235,.09)*(.65+luma),.67)*(1.+(grass-.5)*.75+fine*.35);
+            vec3 surface=mix(aerial*(1.+fine*.86+broad*.16),lawn,grassWeight);
+            vec2 seams=abs(fract(align/2.2+.5)-.5)*2.2;
+            float joint=1.-smoothstep(.008,.025,min(seams.x,seams.y));
+            vec3 concrete=mix(aerial,vec3(.44,.405,.33)*(.77+.45*luma),.82)*(1.+fine*.45+broad*.12-joint*.25);
+            surface=mix(surface,concrete,cover.r);
+            vec3 water=mix(aerial,vec3(.085,.19,.18),.6)*(1.+.13*sin(groundXZ.x*2.9+groundXZ.y*5.+broad*5.));
+            surface=mix(surface,water,smoothstep(.4,.97,cover.b));
+            shade=mix(aerial,surface,nearFade);
+          }
+          diffuseColor.rgb=mix(diffuseColor.rgb,shade,weight);
+        }
+      `,
       );
   };
   return m;
@@ -310,10 +340,23 @@ export function microTexture() {
       const im = c.createImageData(w, h);
       for (let i = 0; i < im.data.length; i += 4) {
         const v = 76 + rng() * 102;
-        im.data[i] = im.data[i + 1] = im.data[i + 2] = v;
+        im.data[i] = v;
+        im.data[i + 1] = 80 + 85 * rng();
+        im.data[i + 2] = 90 + 65 * rng();
         im.data[i + 3] = 255;
       }
       c.putImageData(im, 0, 0);
+      for (let i = 0; i < 11000; i++) {
+        const x = rng() * w,
+          y = rng() * h,
+          light = rng() > 0.45;
+        c.strokeStyle = light ? "rgba(148,147,215,.65)" : "rgba(93,104,50,.72)";
+        c.lineWidth = 0.6 + rng() * 1.2;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x - 2 + rng() * 5, y - 2 - rng() * 6);
+        c.stroke();
+      }
     },
     true,
   );
@@ -461,7 +504,7 @@ export function addPlazaDetails(scene, data, ground, oakSprite) {
     lastZ = Infinity,
     lastWalking,
     lastQuality;
-  return (eye, focus, walking, quality) => {
+  return (eye, focus, walking, quality, photographic) => {
     const close =
       Math.min(
         Math.hypot(eye.x - 67, eye.y - 15, eye.z + 246),
@@ -470,7 +513,8 @@ export function addPlazaDetails(scene, data, ground, oakSprite) {
     if (close && !tree) tree = centuryOak(scene, ground);
     oakSprite.visible = !close;
     if (tree) tree.visible = close;
-    const atStreetLevel = walking || eye.y - ground(eye.x, eye.z) < 32;
+    const atStreetLevel =
+      !photographic && (walking || eye.y - ground(eye.x, eye.z) < 32);
     if (!paths && atStreetLevel) paths = streetSurfaces(scene, data, ground);
     if (
       !paths ||

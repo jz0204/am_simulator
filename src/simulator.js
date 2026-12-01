@@ -1,6 +1,7 @@
 import { bounds, inWorld } from "./world.js";
 import { CampusActivity, StreetNetwork, Transit, clamp } from "./mobility.js";
-import { makeTrafficModels, scooterBars } from "./traffic-models.js";
+import { makeTrafficModels } from "./traffic-models.js";
+import { createPlayer } from "./player.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createCampus } from "./campus.js";
@@ -86,9 +87,7 @@ export class Simulator {
       sim.campus.blocked,
       makeTrafficModels(sim.scene),
     );
-    sim.bars = scooterBars();
-    sim.camera.add(sim.bars);
-    sim.scene.add(sim.camera);
+    sim.avatar = createPlayer(sim.scene);
     return sim;
   }
   constructor(canvas, onState) {
@@ -158,6 +157,9 @@ export class Simulator {
     });
     this.keys = new Set();
     this.stick = { x: 0, z: 0 };
+    this.player = new T.Vector3();
+    this.avatarYaw = 0;
+    this.stepDistance = 0;
     this.walking = false;
     this.riding = false;
     this.scooterSpeed = 0;
@@ -261,8 +263,8 @@ export class Simulator {
       this.yaw -= (e.clientX - last.x) * 0.004;
       this.pitch = T.MathUtils.clamp(
         this.pitch - (e.clientY - last.y) * 0.0034,
-        -1.27,
-        1.3,
+        -0.16,
+        0.98,
       );
       last.x = e.clientX;
       last.y = e.clientY;
@@ -376,20 +378,51 @@ export class Simulator {
   spawn(x, z, lookX, lookZ) {
     this.transition = null;
     [x, z] = this.safePosition(x, z);
-    this.camera.position.set(
-      x,
-      this.campus.walkHeight(x, z) + (this.riding ? 1.88 : 1.73),
-      z,
-    );
+    this.player.set(x, this.campus.walkHeight(x, z), z);
     this.yaw = -Math.atan2(lookX - x, z - lookZ);
-    this.pitch =
-      this.place.id === "albritton-tower"
-        ? 0.28
-        : this.place.id === "academic-building"
-          ? 0.15
-          : 0.045;
-    this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
+    this.avatarYaw = this.yaw;
+    this.pitch = 0.055;
+    this.stepDistance = 0;
+    this.updateChase();
     this.invalidate();
+  }
+  updateChase() {
+    const p = this.player;
+    this.avatar.pose(
+      p,
+      this.avatarYaw,
+      this.stepDistance,
+      this.riding,
+      this.stick.x + Number(this.keys.has("d")) - Number(this.keys.has("a")),
+    );
+    this.stepDistance = 0;
+    const pitch = clamp(this.pitch, -0.16, 0.98),
+      distance = this.touch ? 4.7 : 5.4,
+      s = Math.sin(this.yaw),
+      c = Math.cos(this.yaw);
+    const horizontal = distance * Math.cos(pitch),
+      rise = 0.72 + Math.sin(pitch) * distance;
+    const head = p.y + 1.54,
+      field = this.campus.onField(p.x, p.z);
+    let arm = 1;
+    for (let n = 1; n <= 18; n++) {
+      const t = n / 18,
+        x = p.x + s * horizontal * t,
+        z = p.z + c * horizontal * t;
+      if (
+        (!field && this.campus.blocked(x, z)) ||
+        head + rise * t < this.campus.walkHeight(x, z) + 0.32
+      ) {
+        arm = Math.max(0.045, (n - 1) / 18);
+        break;
+      }
+    }
+    this.camera.position.set(
+      p.x + s * horizontal * arm,
+      head + rise * arm,
+      p.z + c * horizontal * arm,
+    );
+    this.camera.lookAt(p.x - s * 0.7, head + 0.04, p.z - c * 0.7);
   }
   switchMode() {
     this.transition = null;
@@ -397,7 +430,7 @@ export class Simulator {
     this.following = null;
     this.walking = !this.walking;
     this.riding = false;
-    this.bars.visible = false;
+    this.avatar.root.visible = this.walking;
     this.controls.enabled = !this.walking;
     this.camera.fov = this.walking ? 65 : 47;
     this.camera.updateProjectionMatrix();
@@ -413,7 +446,7 @@ export class Simulator {
         );
       } else this.spawn(...this.place.walk, ...this.place.look);
     } else {
-      const { x, z } = this.camera.position,
+      const { x, z } = this.player,
         ground = this.campus.ground(x, z);
       if (Math.hypot(x - this.place.x, z - this.place.z) < 185)
         this.visit(this.place, false);
@@ -446,16 +479,11 @@ export class Simulator {
   mountScooter() {
     if (!this.walking) this.switchMode();
     this.riding = !this.riding;
-    this.bars.visible = this.riding;
+    this.avatarYaw = this.yaw;
     this.scooterSpeed = 0;
-    if (
-      this.riding &&
-      this.campus.onField(this.camera.position.x, this.camera.position.z)
-    )
+    if (this.riding && this.campus.onField(this.player.x, this.player.z))
       this.gate();
-    const p = this.camera.position;
-    p.y = this.campus.walkHeight(p.x, p.z) + (this.riding ? 1.88 : 1.73);
-    this.pitch = 0.015;
+    this.pitch = 0.16;
     this.invalidate();
   }
   travelTo(x, z, ride = false, target) {
@@ -463,9 +491,9 @@ export class Simulator {
     if (!this.walking) this.switchMode();
     this.clearInput();
     this.riding = ride;
-    this.bars.visible = ride;
+
     this.spawn(x, z, target?.x ?? x, target?.z ?? z - 25);
-    this.pitch = 0.025;
+    this.pitch = 0.16;
     this.invalidate();
   }
   setActivity(enabled) {
@@ -494,8 +522,8 @@ export class Simulator {
       this.ambientTimer = setTimeout(() => this.invalidate(), delay);
     }
   }
-  advance(x, z, eyeHeight) {
-    const p = this.camera.position,
+  advance(x, z) {
+    const p = this.player,
       n = Math.max(1, Math.ceil(Math.hypot(x, z) / 0.38));
     const oldX = p.x,
       oldZ = p.z;
@@ -503,12 +531,13 @@ export class Simulator {
       if (!this.campus.blocked(p.x + x / n, p.z)) p.x += x / n;
       if (!this.campus.blocked(p.x, p.z + z / n)) p.z += z / n;
     }
-    p.y = this.campus.walkHeight(p.x, p.z) + eyeHeight;
+    p.y = this.campus.walkHeight(p.x, p.z);
+    this.stepDistance = Math.hypot(p.x - oldX, p.z - oldZ);
     this.invalidate();
     return Math.hypot(p.x - oldX, p.z - oldZ);
   }
   ride(dt, steer, throttle, turn, pitch) {
-    const p = this.camera.position;
+    const p = this.player;
     if (Math.hypot(p.x - this.paveX, p.z - this.paveZ) > 1.6) {
       this.onPavement = this.network.paved(p.x, p.z);
       this.paveX = p.x;
@@ -516,13 +545,13 @@ export class Simulator {
     }
     const braking =
       this.keys.has(" ") || (throttle < -0.1 && this.scooterSpeed > 0.12);
-    const limit = this.onPavement ? 6.7 : 3.4;
+    const limit = this.onPavement ? 17 : 10;
     const goal = braking
       ? 0
       : throttle >= 0
         ? throttle * limit
         : throttle * 1.5;
-    const acceleration = braking ? 6.6 : Math.abs(throttle) < 0.05 ? 1.0 : 2.5;
+    const acceleration = braking ? 13 : Math.abs(throttle) < 0.05 ? 2.0 : 6.8;
     this.scooterSpeed += clamp(
       goal - this.scooterSpeed,
       -acceleration * dt,
@@ -534,27 +563,19 @@ export class Simulator {
       dt *
       (1.4 - Math.min(0.52, Math.abs(this.scooterSpeed) * 0.064)) *
       (this.scooterSpeed < -0.1 ? -1 : 1);
-    this.pitch = clamp(this.pitch + pitch * dt, -0.95, 1.12);
-    this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
-    this.bars.rotation.z = steer * 0.075;
+    this.pitch = clamp(this.pitch + pitch * dt, -0.16, 0.98);
+    this.avatarYaw = this.yaw;
     const dist = this.scooterSpeed * dt;
     if (
       dist &&
-      this.advance(
-        -Math.sin(this.yaw) * dist,
-        -Math.cos(this.yaw) * dist,
-        1.88,
-      ) <
+      this.advance(-Math.sin(this.yaw) * dist, -Math.cos(this.yaw) * dist) <
         Math.abs(dist) * 0.32
     )
       this.scooterSpeed = 0;
     if (dist || steer || turn || pitch) this.invalidate();
   }
   gate() {
-    const d = Math.hypot(
-      this.camera.position.x - 175.4,
-      this.camera.position.z - 416.9,
-    );
+    const d = Math.hypot(this.player.x - 175.4, this.player.z - 416.9);
     if (d < 100) this.spawn(70, 289, 46, 180);
     else this.spawn(177, 439, 146, 362);
   }
@@ -606,19 +627,24 @@ export class Simulator {
         this.yaw += turn * dt * 1.45;
         this.pitch = T.MathUtils.clamp(
           this.pitch + pitch * dt * 1.05,
-          -1.27,
-          1.3,
+          -0.16,
+          0.98,
         );
         this.invalidate();
       }
-      this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
+
       if (!len) return;
-      const speed = (k.has("shift") ? 4.7 : 1.85) * dt,
+      const speed =
+          (k.has("shift") ||
+          (this.touch && Math.hypot(this.stick.x, this.stick.z) > 0.88)
+            ? 10.5
+            : 5) * dt,
         s = Math.sin(this.yaw),
         c = Math.cos(this.yaw);
       const x = (dx * c - dz * s) * speed,
         z = (-dx * s - dz * c) * speed;
-      this.advance(x, z, 1.73);
+      this.avatarYaw = Math.atan2(-x, -z);
+      this.advance(x, z);
     } else {
       const target = this.controls.target,
         cp = this.camera.position;
@@ -719,7 +745,8 @@ export class Simulator {
         }
       } else {
         this.updateMovement(dt);
-        if (!this.walking) damped = this.controls.update();
+        if (this.walking) this.updateChase();
+        else damped = this.controls.update();
       }
       const continuous = Boolean(
         this.transition ||
@@ -741,7 +768,7 @@ export class Simulator {
       this.lastDraw = time;
       this.dirty = false;
       const cp = this.camera.position,
-        t = this.walking ? cp : this.controls.target;
+        t = this.walking ? this.player : this.controls.target;
       if (
         Math.hypot(t.x - this.shadowCenter.x, t.z - this.shadowCenter.y) > 55
       ) {
@@ -769,16 +796,16 @@ export class Simulator {
       this.campus.updateView(cp, t, this.walking, this.profile);
       this.activity.update(
         simDt,
-        cp,
+        this.walking ? this.player : cp,
         t,
         this.walking,
         this.profile,
-        !(this.walking && this.campus.onField(cp.x, cp.z)),
+        !(this.walking && this.campus.onField(t.x, t.z)),
       );
       this.renderer.render(this.scene, this.camera);
       this.onState({
-        x: cp.x,
-        z: cp.z,
+        x: this.walking ? t.x : cp.x,
+        z: this.walking ? t.z : cp.z,
         focusX: t.x,
         focusZ: t.z,
         bearing,

@@ -64,7 +64,7 @@
         <canvas
           id="world"
           tabindex="0"
-          aria-label="Interactive 3D campus. Drag to orbit and scroll to zoom. Use Controls for keyboard navigation."
+          aria-label="Interactive 3D campus. Drag to turn, use WASD to move, or open Controls for more options."
         ></canvas>
       </div>
       <div class="shade" aria-hidden="true"></div>
@@ -300,7 +300,7 @@
             <dd>Arrow keys</dd>
           </div>
         </dl>
-        <h3>On foot</h3>
+        <h3>On foot · Third person</h3>
         <dl>
           <div>
             <dt>Move</dt>
@@ -311,8 +311,8 @@
             <dd>Drag / arrow keys</dd>
           </div>
           <div>
-            <dt>Run</dt>
-            <dd>Hold Shift</dd>
+            <dt>Sprint</dt>
+            <dd>Shift / full touch pad</dd>
           </div>
         </dl>
         <h3>On a scooter</h3>
@@ -386,9 +386,21 @@
       </div>
       <div class="credits-body">
         <p>
-          Central campus uses 2024 USDA NAIP photography at 62.5 cm per pixel.
-          Regional imagery comes from The National Map. Terrain, roofs and tree
-          crowns use USGS 3DEP elevation and lidar surveys.
+          Street-level imagery comes from Texas StratMap and the City of College
+          Station, at up to 19.5 cm per pixel. The overview uses USDA NAIP
+          photography. Terrain, rooftops and tree crowns draw on USGS 3DEP
+          lidar.
+        </p>
+        <p>
+          Texas A&amp;M GIS supplies the site plans and 190 building exteriors
+          from the
+          <a
+            href="https://www.arcgis.com/home/item.html?id=61f7014786c445b58da97eb5f5bfb002"
+            target="_blank"
+            rel="noreferrer"
+            >archived campus SketchUp scene</a
+          >. Windows, signs and other street-level details are reconstructed
+          where surveys lack detail.
         </p>
         <p>
           Building footprints, streets, paths and transit geometry ©
@@ -419,8 +431,8 @@
           <a data-file="sources.txt" download="sources.txt">source notes</a>.
         </p>
         <p>
-          Landmark architecture and façades are reconstructions. This is an
-          independent campus simulator.
+          Surveys span multiple years. This independent simulator models campus
+          exteriors.
         </p>
       </div>
     </dialog>

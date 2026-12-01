@@ -5,9 +5,15 @@ The explorable area measures 6,400 × 8,800 m in NAD83 / UTM zone 14N. The high-
 https://www.openstreetmap.org/relation/8556620
 
 Aerial photography
+Street-level coverage uses 352 Texas StratMap orthophotos. The 2021 Capital Area, Brazos and Kerr collection has a six-inch source ground sample distance. Campus tiles are resampled to 19.53125 cm, with 39.0625 cm tiles in the surrounding area. The City of College Station serves its cached 2021 aerials. The preparation script can fall back to the 2019 Brazos StratMap collection if a tile is unavailable.
+https://api.tnris.org/api/v1/collections/3e1530dc-d5be-4683-811b-9d4b162f0aa9/
+https://gis.cstx.gov/csgis/rest/services/_Imagery/2021_Cached_Aerials_WGS84/MapServer
+https://api.tnris.org/api/v1/collections/aa2cd74e-9c2d-4f00-bae5-609b5e898093/
+
+Overview imagery
 US Department of Agriculture, National Agriculture Imagery Program (NAIP). The central survey uses Texas imagery from 28 September 2024 with a 60 cm ground sample distance, resampled to 62.5 cm per pixel. The source scenes are tx_m_3009630_nw_14_060_20240928 and tx_m_3009622_sw_14_060_20240928, distributed through Microsoft Planetary Computer.
 https://planetarycomputer.microsoft.com/dataset/naip
-Regional aerial tiles are from the USGS National Map NAIP service, resampled to 1.5625 m per pixel. Mosaic acquisition dates vary.
+Regional overview tiles are from the USGS National Map NAIP service, resampled to 1.5625 m per pixel. Mosaic acquisition dates vary.
 https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer
 
 Elevations, roofs and vegetation
@@ -16,8 +22,15 @@ https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer
 https://www.usgs.gov/3d-elevation-program
 https://usgs-lidar-public.s3.us-west-2.amazonaws.com/USGS_LPC_TX_RedRiver_3Area_B2_2018_LAS_2019/ept.json
 
+Texas A&M campus architecture and site plans
+The university's SketchupCampus_2082019 scene (Liam Lyle, Texas A&M ArcGIS organization) supplies exterior geometry for 190 buildings matched to this map. Buildings were reprojected into local campus coordinates. Materials are reconstructed. Texas A&M College Station GIS layers (publisher mapsgis) contribute structures, sidewalks, streets, paved lots, railroads, athletic field markings, ponds, golf courses, pools, fountains and runways.
+https://www.arcgis.com/home/item.html?id=61f7014786c445b58da97eb5f5bfb002
+https://www.arcgis.com/home/item.html?id=588e08deda2c4eff99f988a6aac11a4c
+https://www.arcgis.com/home/item.html?id=fbded2710f0f4a41bf8e06c6d41f1ce3
+https://www.arcgis.com/home/search.html?q=owner%3Amapsgis%20TAMU_CS
+
 OpenStreetMap
-Building footprints, roads, paths, access and one-way attributes, traffic control locations, land cover, selected street furniture, bus routes and platforms, and landmark locations are derived from © OpenStreetMap contributors. Data retrieved for College Station on 1 December 2026. OSM-derived data in campus.json, area.json, transit.json and the footprint-derived roof meshes is available under the Open Data Commons Open Database License 1.0.
+OpenStreetMap building footprints, roads, paths, access and one-way attributes, traffic control locations, land cover, selected street furniture, bus routes and platforms, and landmark locations are derived from © OpenStreetMap contributors. Data retrieved for College Station on 1 December 2026. OSM-derived data in campus.json, area.json, campus-detail.json, the surface masks, transit.json and the footprint-derived roof meshes is available under the Open Data Commons Open Database License 1.0.
 https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
 https://api.openstreetmap.org/api/0.6/map?bbox=-96.363,30.599,-96.324,30.628
@@ -30,4 +43,4 @@ https://transport.tamu.edu/Transit/
 https://aggiespirit.ts.tamu.edu/RouteMap
 
 Representation
-Landmarks, façades, street-level materials, trees, people and vehicles use original model geometry. Central building heights use survey estimates, with fallback dimensions where returns are sparse. Regional heights use OSM height or floor counts and estimates. Tree centres and parked vehicles approximate survey or aerial observations. Source dates and survey resolutions vary. This independent simulator represents outdoor spaces.
+The scene models outdoor spaces. Materials, landmark details, people and vehicles use original models. Facades, window patterns and undocumented entrances are reconstructions. Roofs use lidar measurements, map heights or fallback dimensions. Tree locations and crown sizes approximate survey observations. Individual buildings and site features may have changed since the surveys.

@@ -1,3 +1,4 @@
+import { closeCanopies } from "./canopies.js";
 import * as T from "three";
 
 // Each distant canopy uses one camera-facing quad. Looking down uses the
@@ -10,15 +11,18 @@ export function plantTrees(
   loadRegion,
   invalidate,
 ) {
-  const cells = new Map();
+  const cells = new Map(),
+    close = closeCanopies(scene, ground);
   const material = new T.MeshLambertMaterial({
     map: texture,
     alphaTest: 0.39,
     emissive: 0x111609,
   });
   material.onBeforeCompile = (s) => {
+    s.uniforms.closeCenter = close.center;
+    s.uniforms.closeRadius = close.radius;
     s.vertexShader =
-      "attribute vec3 extent;\n" +
+      "attribute vec3 extent;uniform vec2 closeCenter; uniform float closeRadius;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
         [
@@ -30,6 +34,7 @@ export function plantTrees(
           "float overhead=smoothstep(.64,.91,eye.y);",
           "transformed += right*extent.x + upward*mix(extent.y,extent.z,overhead);",
           "if(overhead>.65) vMapUv.y -= .5;",
+          "if(distance(closeCenter,position.xz)<closeRadius)transformed.y-=800.;",
         ].join("\n"),
       );
   };
@@ -84,6 +89,7 @@ export function plantTrees(
       Math.hypot(x - 638, z + 1012) < 22
     )
       continue;
+    close.add(t);
     const key = Math.floor((x + 1600) / 800) + 4 * Math.floor((z + 1600) / 800);
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(t);
@@ -98,6 +104,7 @@ export function plantTrees(
     lastFocusZ = Infinity,
     lastQuality;
   function updateTrees(eye, focus, quality) {
+    close.update(eye, quality);
     if (!region.size) {
       if (
         !pending &&
@@ -125,6 +132,13 @@ export function plantTrees(
                   items: [],
                   mesh: null,
                 });
+              close.add([
+                x,
+                z,
+                records[i + 2] / 10,
+                records[i + 3] / 10,
+                (i >>> 2) % 8,
+              ]);
               region
                 .get(key)
                 .items.push([
