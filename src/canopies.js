@@ -1,69 +1,28 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { random, painted } from "./materials.js";
+import { random, foliageTexture, facade } from "./materials.js";
 
-function leafCluster() {
-  return painted(256, 256, (c, w, h) => {
-    const rng = random(223);
-    function stem(x, y, angle, len, depth) {
-      const ex = x + Math.sin(angle) * len,
-        ey = y - Math.cos(angle) * len;
-      c.beginPath();
-      c.moveTo(x, y);
-      c.lineTo(ex, ey);
-      c.lineWidth = depth + 1;
-      c.strokeStyle = "#726851";
-      c.stroke();
-      for (let j = 1; j < 11; j++)
-        for (const side of [-1, 1]) {
-          const u = j / 11,
-            rad = angle + side * (0.48 + rng() * 0.5),
-            px = x + (ex - x) * u,
-            py = y + (ey - y) * u,
-            leaf = 5 + rng() * 6;
-          c.save();
-          c.translate(px, py);
-          c.rotate(rad);
-          const shade = 90 + rng() * 65;
-          c.fillStyle =
-            "rgb(" +
-            Math.round(shade * 0.81) +
-            "," +
-            Math.round(shade) +
-            "," +
-            Math.round(shade * 0.53) +
-            ")";
-          c.beginPath();
-          c.moveTo(0, 0);
-          c.quadraticCurveTo(-leaf * 0.47, -leaf * 0.4, 0, -leaf * 1.5);
-          c.quadraticCurveTo(leaf * 0.45, -leaf * 0.48, 0, 0);
-          c.fill();
-          c.restore();
-        }
-      if (depth)
-        for (const s of [-1, 0, 1])
-          stem(
-            ex,
-            ey,
-            angle + s * (0.38 + rng() * 0.42),
-            len * (0.55 + rng() * 0.12),
-            depth - 1,
-          );
-    }
-    for (let i = 0; i < 7; i++)
-      stem(w * 0.5, h * 0.95, (i - 3) * 0.27, 52 + rng() * 17, 3);
-  });
-}
 export function closeCanopies(scene, ground) {
   const bins = new Map(),
     obj = new T.Object3D(),
-    wood = new T.MeshLambertMaterial({ color: "#746956" }),
+    wood = facade("oak"),
     green = new T.MeshLambertMaterial({
-      map: leafCluster(),
-      alphaTest: 0.29,
+      map: foliageTexture(),
+      vertexColors: true,
+      alphaTest: 0.32,
       side: T.DoubleSide,
       emissive: 0x111808,
     });
+  // Both sides of a bent spray use the lighting normal of the broad crown.
+  green.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      T.ShaderChunk.normal_fragment_begin.replace(
+        "normal *= faceDirection;",
+        "",
+      ),
+    );
+  };
   const groups = [];
   for (let variant = 0; variant < 3; variant++) {
     const rng = random(129 + variant * 97),
@@ -72,7 +31,14 @@ export function closeCanopies(scene, ground) {
       up = new T.Vector3(0, 1, 0);
     function limb(a, b, r, s) {
       const d = b.clone().sub(a),
-        g = new T.CylinderGeometry(s, r, d.length(), 7);
+        g = new T.CylinderGeometry(s, r, d.length(), 8, 1, true);
+      const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++)
+        uv.setXY(
+          i,
+          uv.getX(i) * Math.max(0.32, r * 30),
+          uv.getY(i) * d.length() * 8,
+        );
       g.applyQuaternion(
         new T.Quaternion().setFromUnitVectors(up, d.normalize()),
       );
@@ -80,8 +46,26 @@ export function closeCanopies(scene, ground) {
       g.translate(mid.x, mid.y, mid.z);
       bark.push(g);
     }
-    const fork = new T.Vector3(0.014, 0.31, 0);
-    limb(new T.Vector3(), fork, 0.045, 0.028);
+    const base = new T.Vector3(0.006, 0.075, -0.003);
+    const fork = new T.Vector3(0.022 * (variant - 1), 0.32, 0.016);
+    limb(new T.Vector3(), base, 0.059, 0.039);
+    limb(base, fork, 0.04, 0.029);
+    for (let i = 0; i < 6; i++) {
+      const a = ((i + rng() * 0.4) * Math.PI) / 3,
+        length = 0.073 + rng() * 0.055;
+      const mid = new T.Vector3(
+        Math.cos(a) * length * 0.45,
+        0.021,
+        Math.sin(a) * length * 0.45,
+      );
+      limb(base, mid, 0.021, 0.014);
+      limb(
+        mid,
+        new T.Vector3(length * Math.cos(a), 0.002, length * Math.sin(a)),
+        0.015,
+        0.0045,
+      );
+    }
     for (let j = 0; j < 12; j++) {
       const theta = (j + 0.3 * rng()) * 2.4,
         r = 0.16 + rng() * 0.19;
@@ -90,7 +74,11 @@ export function closeCanopies(scene, ground) {
         0.39 + rng() * 0.13,
         Math.sin(theta) * r * 0.66,
       );
-      limb(fork, joint, 0.021, 0.012);
+      const origin = base.clone().lerp(fork, 0.55 + rng() * 0.45);
+      const crook = origin.clone().lerp(joint, 0.43);
+      crook.y += 0.02 + rng() * 0.026;
+      limb(origin, crook, 0.025, 0.018);
+      limb(crook, joint, 0.018, 0.011);
       for (let k = 0; k < 3; k++) {
         const angle = theta + (k - 1) * 0.47;
         const end = new T.Vector3(
@@ -99,19 +87,47 @@ export function closeCanopies(scene, ground) {
           Math.sin(angle) * r,
         );
         limb(joint, end, 0.013, 0.005);
-        for (let h = 0; h < 6; h++) {
+        for (let h = 0; h < 5; h++) {
           const leaf = new T.PlaneGeometry(
             0.22 + rng() * 0.13,
             0.22 + rng() * 0.1,
+            2,
+            1,
           );
-          leaf.rotateX(rng() * 1.8 - 0.6);
-          leaf.rotateY(rng() * 6.28);
-          leaf.rotateZ(rng() * 0.55 - 0.275);
+          const pos = leaf.attributes.position,
+            uvs = leaf.attributes.uv;
+          for (let i = 0; i < pos.count; i++) {
+            const u = uvs.getX(i) * 2 - 1,
+              v = uvs.getY(i);
+            pos.setZ(i, 0.043 * (1 - u * u) + 0.016 * v);
+            pos.setY(i, pos.getY(i) - 0.027 * u * u);
+          }
+          // Outer sprays follow the branch. Interior sprays rise toward the light.
+          leaf.rotateZ((rng() - 0.5) * 0.7);
+          leaf.rotateX(0.3 + (h % 2 ? 0.57 : 0.19) + rng() * 0.72);
+          leaf.rotateY(Math.PI * 0.5 - angle + (rng() - 0.5) * 1.9);
           leaf.translate(
             end.x + (rng() - 0.5) * 0.13,
             end.y + rng() * 0.13,
             end.z + (rng() - 0.5) * 0.13,
           );
+          const normals = leaf.attributes.normal,
+            n = new T.Vector3();
+          for (let i = 0; i < normals.count; i++) {
+            n.set(
+              pos.getX(i) * 1.7,
+              0.35 + (pos.getY(i) - 0.55) * 0.9,
+              pos.getZ(i) * 1.7,
+            ).normalize();
+            normals.setXYZ(i, n.x, n.y, n.z);
+          }
+          const colors = new Float32Array(pos.count * 3);
+          for (let i = 0; i < pos.count; i++) {
+            const light =
+              0.51 + 0.42 * pos.getY(i) + 0.09 * pos.getX(i) + rng() * 0.07;
+            colors.set([light * 0.97, light, light * 0.92], i * 3);
+          }
+          leaf.setAttribute("color", new T.BufferAttribute(colors, 3));
           leaves.push(leaf);
         }
       }

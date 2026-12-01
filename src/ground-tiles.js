@@ -26,6 +26,7 @@ export function groundTiles(
     return texture;
   });
   const materials = base.map((t) => groundMaterial(t, grain, photography));
+  const roofs = base.map((t) => groundMaterial(t, grain, photography, false));
   const resident = new Map(),
     pending = new Set(),
     retryAfter = new Map();
@@ -43,7 +44,7 @@ export function groundTiles(
     for (const [id, texture] of resident) {
       if (resident.size <= limit) break;
       if (wanted.includes(id)) continue;
-      materials[id].map = base[id];
+      materials[id].map = roofs[id].map = base[id];
       resident.delete(id);
       texture.dispose();
     }
@@ -67,7 +68,7 @@ export function groundTiles(
           }
           texture.colorSpace = SRGBColorSpace;
           texture.anisotropy = samples;
-          materials[id].map = texture;
+          materials[id].map = roofs[id].map = texture;
           resident.set(id, texture);
           trim();
           invalidate();
@@ -136,5 +137,5 @@ export function groundTiles(
     retryAfter.clear();
     pump();
   });
-  return { materials, update };
+  return { materials, roofs, update };
 }

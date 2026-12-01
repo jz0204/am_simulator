@@ -1,4 +1,5 @@
 import * as T from "three";
+import { asset } from "./assets.js";
 
 export function random(seed) {
   return () => {
@@ -17,104 +18,70 @@ export function painted(width, height, draw, repeat = false) {
   if (repeat) texture.wrapS = texture.wrapT = T.RepeatWrapping;
   return texture;
 }
-export function facade(style) {
-  const palettes = {
-    brick: ["#ad846b", "#754f40", "#cfb99c"],
-    stone: ["#c9baa2", "#a69883", "#d8cbb4"],
-    glass: ["#a6aaa6", "#7e8581", "#d2d0c3"],
-    garage: ["#c4bdb0", "#918d83", "#d7d1c4"],
-    small: ["#c0b3a0", "#9e8874", "#e0d2bf"],
-  };
-  const [base, mortar, trim] = palettes[style];
-  const texture = painted(
-    512,
-    256,
-    (ctx, w, h) => {
-      const rng = random(592);
-      ctx.fillStyle = base;
-      ctx.fillRect(0, 0, w, h);
-      if (style === "brick" || style === "small") {
-        ctx.fillStyle = mortar;
-        ctx.fillRect(0, 0, w, h);
-        for (let r = 0; r < 32; r++)
-          for (let c = -1; c < 16; c++) {
-            const x = c * 34 + (r % 2) * 17;
-            ctx.fillStyle = base;
-            ctx.fillRect(x, r * 8, 33, 7.3);
-            ctx.fillStyle = "rgba(53,39,29," + rng() * 0.16 + ")";
-            ctx.fillRect(x, r * 8, 33, 7.3);
-          }
-      } else {
-        ctx.strokeStyle = mortar;
-        ctx.lineWidth = 1;
-        for (let j = 0; j < h; j += 32) {
-          ctx.beginPath();
-          ctx.moveTo(0, j);
-          ctx.lineTo(w, j);
-          ctx.stroke();
-          for (let i = j % 64 ? 32 : 0; i < w; i += 86) {
-            ctx.beginPath();
-            ctx.moveTo(i, j);
-            ctx.lineTo(i, j + 32);
-            ctx.stroke();
-          }
-        }
-      }
-      const count = style === "glass" ? 6 : 4;
-      for (let j = 0; j < count; j++) {
-        const bay = w / count;
-        const ww =
-          style === "glass"
-            ? bay - 5
-            : style === "garage"
-              ? bay - 12
-              : bay * 0.61;
-        const left = j * bay + (bay - ww) / 2;
-        const top = style === "garage" ? 46 : 38;
-        const hh = style === "garage" ? 131 : 149;
-        ctx.fillStyle = trim;
-        ctx.fillRect(left - 4, top - 5, ww + 8, hh + 12);
-        ctx.fillStyle = "#484842";
-        ctx.fillRect(left, top, ww, hh);
-        const g = ctx.createLinearGradient(0, top, 0, top + hh);
-        if (style === "garage") {
-          g.addColorStop(0, "#383c38");
-          g.addColorStop(1, "#66685e");
-        } else {
-          g.addColorStop(0, "#71858b");
-          g.addColorStop(0.43, "#889999");
-          g.addColorStop(0.46, "#6c7f80");
-          g.addColorStop(1, "#4a5552");
-        }
-        ctx.fillStyle = g;
-        ctx.fillRect(left + 4, top + 5, ww - 8, hh - 10);
-        if (style !== "garage") {
-          ctx.fillStyle = "#c7c5b4";
-          ctx.fillRect(left + ww * 0.5 - 1.6, top, 3.2, hh);
-          ctx.fillRect(left, top + hh * 0.34, ww, 3);
-          if (j % 3 === 1) {
-            ctx.fillStyle = "#b0aea0";
-            ctx.fillRect(left + 3, top + 4, ww - 6, hh * 0.23);
-          }
-        } else {
-          ctx.fillStyle = "#807c70";
-          ctx.fillRect(left, top + hh * 0.64, ww, 5);
-        }
-        ctx.fillStyle = "#44433745";
-        ctx.fillRect(left - 4, top + hh + 7, ww + 8, 5);
-      }
-      ctx.fillStyle = trim;
-      ctx.fillRect(0, 0, w, 5);
-      ctx.fillStyle = mortar;
-      ctx.fillRect(0, 6, w, 3);
-      for (let n = 0; n < 5500; n++) {
-        ctx.fillStyle = rng() > 0.5 ? "#fff1" : "#0001";
-        ctx.fillRect(rng() * w, rng() * h, 1, 1);
-      }
-    },
-    true,
+const surfaces = new Map();
+let surfaceLoader, surfaceAnisotropy, surfaceChanged, useRelief;
+export function configureSurfaces(loader, anisotropy, quality, invalidate) {
+  surfaceLoader = loader;
+  surfaceAnisotropy = anisotropy;
+  surfaceChanged = invalidate;
+  setSurfaceQuality(quality);
+}
+function textureFor(name, isColor) {
+  const texture = surfaceLoader.load(
+    asset("/data/materials/" + name + ".webp"),
+    surfaceChanged,
   );
-  return new T.MeshLambertMaterial({ map: texture, side: T.DoubleSide });
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.anisotropy = surfaceAnisotropy;
+  if (isColor) texture.colorSpace = T.SRGBColorSpace;
+  return texture;
+}
+function applyRelief(entry) {
+  if (useRelief && !entry.relief)
+    entry.relief = textureFor(entry.style + "-relief", false);
+  const texture = useRelief ? entry.relief : null;
+  if (entry.material.bumpMap === texture) return;
+  entry.material.bumpMap = entry.material.specularMap = texture;
+  entry.material.needsUpdate = true;
+}
+export function setSurfaceQuality(quality) {
+  const detail = quality === "high" || quality === "ultra";
+  if (detail === useRelief) return;
+  useRelief = detail;
+  surfaces.forEach(applyRelief);
+}
+let leaves;
+export function groundGrain() {
+  return textureFor("ground-grain", false);
+}
+export function foliageTexture() {
+  return (leaves ??= textureFor("foliage", true));
+}
+export function facade(style) {
+  if (!surfaces.has(style)) {
+    const bark = style === "oak";
+    const material = new T.MeshPhongMaterial({
+      map: textureFor(bark ? "oak-bark" : style, true),
+      side: T.DoubleSide,
+      shininess: bark ? 7 : 38,
+      specular: bark ? 0x191b16 : 0x565855,
+      bumpScale: bark ? 0.075 : 0.045,
+    });
+    // Red holds displacement, green holds the glazing and polished-metal mask.
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <specularmap_fragment>",
+        T.ShaderChunk.specularmap_fragment.replace(
+          "texelSpecular.r",
+          "texelSpecular.g",
+        ),
+      );
+    };
+    const entry = { style, material, relief: null };
+    surfaces.set(style, entry);
+    applyRelief(entry);
+  }
+  return surfaces.get(style).material;
 }
 export function signage(
   text,

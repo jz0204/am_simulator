@@ -1,65 +1,7 @@
 import * as T from "three";
-import { painted, random } from "./materials.js";
+import { facade, foliageTexture, painted, random } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-function leafSpray() {
-  return painted(256, 256, (c, w, h) => {
-    const rng = random(37);
-    function twig(x, y, angle, length, depth) {
-      const xx = x + Math.sin(angle) * length,
-        yy = y - Math.cos(angle) * length;
-      c.strokeStyle = depth > 1 ? "#665f40" : "#717247";
-      c.lineWidth = depth + 1;
-      c.beginPath();
-      c.moveTo(x, y);
-      c.lineTo(xx, yy);
-      c.stroke();
-      for (let i = 1; i <= 7; i++) {
-        const f = i / 8,
-          l = 12 + rng() * 9;
-        for (const side of [-1, 1]) {
-          const a = angle + side * (0.5 + rng() * 0.55),
-            sx = x + (xx - x) * f,
-            sy = y + (yy - y) * f;
-          const green = 71 + Math.floor(rng() * 50);
-          c.save();
-          c.translate(sx, sy);
-          c.rotate(a);
-          c.beginPath();
-          c.moveTo(0, 0);
-          c.quadraticCurveTo(-l * 0.51, -l * 0.45, 0, -l);
-          c.quadraticCurveTo(l * 0.48, -l * 0.42, 0, 0);
-          c.fillStyle =
-            "rgb(" +
-            Math.round(green * 0.79) +
-            "," +
-            green +
-            "," +
-            Math.round(green * 0.5) +
-            ")";
-          c.fill();
-          c.strokeStyle = "#d2c78577";
-          c.lineWidth = 0.7;
-          c.beginPath();
-          c.moveTo(0, -1);
-          c.lineTo(0, -l * 0.85);
-          c.stroke();
-          c.restore();
-        }
-      }
-      if (depth)
-        for (const s of [-1, 0, 1])
-          twig(
-            xx,
-            yy,
-            angle + s * (0.54 + rng() * 0.22),
-            length * (0.53 + rng() * 0.15),
-            depth - 1,
-          );
-    }
-    twig(w * 0.5, h, -0.08, 82, 3);
-  });
-}
 // Spreading live oak with curving scaffold limbs, flared roots and leaf sprays.
 function centuryOak(scene, ground) {
   const rng = random(1924),
@@ -71,29 +13,6 @@ function centuryOak(scene, ground) {
     idx = [];
   const origin = new T.Vector3(67.1, ground(67.1, -246), -246),
     local = new T.Group();
-  const barkTex = painted(
-    256,
-    512,
-    (c, w, h) => {
-      c.fillStyle = "#695b46";
-      c.fillRect(0, 0, w, h);
-      for (let i = 0; i < 2000; i++) {
-        let x = rng() * w,
-          y = rng() * h;
-        c.strokeStyle = rng() > 0.45 ? "#423e30a0" : "#9c8f7394";
-        c.lineWidth = 0.6 + rng() * 3;
-        c.beginPath();
-        c.moveTo(x, y);
-        for (let j = 0; j < 4; j++) {
-          x += rng() * 5 - 2.5;
-          y += rng() * 10;
-          c.lineTo(x, y);
-        }
-        c.stroke();
-      }
-    },
-    true,
-  );
   function limb(points, radii) {
     const curve = new T.CatmullRomCurve3(points);
     const n = points.length * 4,
@@ -243,10 +162,7 @@ function centuryOak(scene, ground) {
       p = vec(Math.cos(a) * r, 10 + rng() * 2.7, Math.sin(a) * r);
     cluster(p, 2.1);
   }
-  const wood = new T.Mesh(
-    mergeGeometries(bark),
-    new T.MeshLambertMaterial({ map: barkTex, side: T.DoubleSide }),
-  );
+  const wood = new T.Mesh(mergeGeometries(bark), facade("oak"));
   wood.castShadow = wood.receiveShadow = true;
   local.add(wood);
   const g = new T.BufferGeometry();
@@ -259,7 +175,7 @@ function centuryOak(scene, ground) {
     g.setAttribute(name, new T.Float32BufferAttribute(arr, n));
   g.setIndex(idx);
   const mat = new T.MeshLambertMaterial({
-    map: leafSpray(),
+    map: foliageTexture(),
     vertexColors: true,
     side: T.DoubleSide,
     alphaTest: 0.45,
@@ -277,9 +193,10 @@ function centuryOak(scene, ground) {
   scene.add(local);
   return local;
 }
-export function groundMaterial(map, detail, photography) {
+export function groundMaterial(map, detail, photography, terrain = true) {
   const m = new T.MeshLambertMaterial({ map });
   m.onBeforeCompile = (s) => {
+    s.uniforms.terrainSurface = { value: terrain };
     s.uniforms.fineGround = { value: detail };
     s.uniforms.photoOrigin = photography.origin;
     s.uniforms.nearPhoto = photography.photo;
@@ -291,7 +208,7 @@ export function groundMaterial(map, detail, photography) {
         "#include <begin_vertex>\ngroundXZ=(modelMatrix*vec4(position,1.)).xz;",
       );
     s.fragmentShader =
-      "varying vec2 groundXZ; uniform vec2 photoOrigin; uniform sampler2D nearPhoto, landCover, fineGround;\n" +
+      "varying vec2 groundXZ; uniform vec2 photoOrigin; uniform sampler2D nearPhoto, landCover, fineGround; uniform bool terrainSurface;\n" +
       s.fragmentShader.replace(
         "#include <map_fragment>",
         `
@@ -305,20 +222,30 @@ export function groundMaterial(map, detail, photography) {
           float weight=smoothstep(0.,.045,edge);
           vec3 cover=texture2D(landCover,at).rgb;
           vec3 shade=aerial;
-          if(dist<115.){
-            float fine=texture2D(fineGround,groundXZ*.53).r-.5;
+          if(terrainSurface && dist<115.){
+            vec3 grains=texture2D(fineGround,groundXZ*.43).rgb-.5;
+            float fine=grains.r;
             float broad=texture2D(fineGround,groundXZ*.071).g-.5;
             vec2 align=mat2(.83,.557,-.557,.83)*groundXZ;
-            float grass=texture2D(fineGround,align*.34).b;
+            float grass=texture2D(fineGround,align*.27).b;
             float nearFade=1.-smoothstep(32.,115.,dist);
             float luma=dot(aerial,vec3(.28,.57,.15));
             float green=smoothstep(.03,.22,(aerial.g-aerial.b)/max(.045,aerial.g))*smoothstep(.83,1.,aerial.g/max(.045,aerial.r));
             float grassWeight=max(cover.g,green*(1.-max(cover.r,max(cover.g,min(1.,cover.b*3.)))));
-            vec3 lawn=mix(aerial,vec3(.19,.235,.09)*(.65+luma),.67)*(1.+(grass-.5)*.75+fine*.35);
+            vec3 lawn=mix(aerial,vec3(.19,.235,.09)*(.72+.77*luma),.76)*(1.+(grass-.5)*1.31+fine*.14);
             vec3 surface=mix(aerial*(1.+fine*.86+broad*.16),lawn,grassWeight);
             vec2 seams=abs(fract(align/2.2+.5)-.5)*2.2;
             float joint=1.-smoothstep(.008,.025,min(seams.x,seams.y));
-            vec3 concrete=mix(aerial,vec3(.44,.405,.33)*(.77+.45*luma),.82)*(1.+fine*.45+broad*.12-joint*.25);
+            vec3 concrete=mix(aerial,vec3(.44,.405,.33)*(.77+.45*luma),.82)*(1.+grains.g*.72+broad*.20-joint*.25);
+            // Mid-blue marks mapped streets and parking. Low-frequency color keeps
+            // their weathering while suppressing parked cars baked into the aerial.
+            float paved=smoothstep(.03,.30,cover.b)*(1.-smoothstep(.36,.64,cover.b));
+            if(paved>.01){
+              vec3 broadPhoto=texture2D(nearPhoto,at,4.).rgb;
+              float paint=max(0.,luma-dot(broadPhoto,vec3(.28,.57,.15))-.12);
+              vec3 road=mix(vec3(.19,.19,.18),broadPhoto,.26)*(1.+fine*.83+broad*.12)+paint*.55;
+              surface=mix(surface,road,.91*paved);
+            }
             surface=mix(surface,concrete,cover.r);
             vec3 water=mix(aerial,vec3(.085,.19,.18),.6)*(1.+.13*sin(groundXZ.x*2.9+groundXZ.y*5.+broad*5.));
             surface=mix(surface,water,smoothstep(.4,.97,cover.b));
@@ -330,38 +257,6 @@ export function groundMaterial(map, detail, photography) {
       );
   };
   return m;
-}
-export function microTexture() {
-  const rng = random(511);
-  const t = painted(
-    256,
-    256,
-    (c, w, h) => {
-      const im = c.createImageData(w, h);
-      for (let i = 0; i < im.data.length; i += 4) {
-        const v = 76 + rng() * 102;
-        im.data[i] = v;
-        im.data[i + 1] = 80 + 85 * rng();
-        im.data[i + 2] = 90 + 65 * rng();
-        im.data[i + 3] = 255;
-      }
-      c.putImageData(im, 0, 0);
-      for (let i = 0; i < 11000; i++) {
-        const x = rng() * w,
-          y = rng() * h,
-          light = rng() > 0.45;
-        c.strokeStyle = light ? "rgba(148,147,215,.65)" : "rgba(93,104,50,.72)";
-        c.lineWidth = 0.6 + rng() * 1.2;
-        c.beginPath();
-        c.moveTo(x, y);
-        c.lineTo(x - 2 + rng() * 5, y - 2 - rng() * 6);
-        c.stroke();
-      }
-    },
-    true,
-  );
-  t.colorSpace = T.NoColorSpace;
-  return t;
 }
 function streetSurfaces(scene, data, ground) {
   const paths = painted(

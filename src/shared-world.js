@@ -8,7 +8,7 @@ const rounded = (x, scale = 10) => Math.round(x * scale) / scale;
 const colors = ["#344b6b", "#4c6243", "#74394d", "#8b6148", "#53577c"];
 function skin(scene, id, name) {
   const h = [...id].reduce((n, c) => n + c.charCodeAt(0), 0);
-  const avatar = createPlayer(scene, colors[h % colors.length]);
+  const avatar = createPlayer(scene, colors[h % colors.length], h % 4);
   const canvas = document.createElement("canvas");
   canvas.width = 384;
   canvas.height = 64;

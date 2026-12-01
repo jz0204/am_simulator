@@ -46,7 +46,13 @@ export function campusExteriors(scene, data, ground) {
     return e;
   }
   for (const b of data.buildings) {
-    if (b.surveyModel || b.n === "Kyle Field" || b.n === "Reed Arena") continue;
+    if (
+      b.surveyModel ||
+      b.customExterior ||
+      b.n === "Kyle Field" ||
+      b.n === "Reed Arena"
+    )
+      continue;
     const ring = b.r[0],
       signed = ring.reduce(
         (sum, [x, z], i) =>

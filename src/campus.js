@@ -1,12 +1,19 @@
+import { furnitureGeometries } from "./street-furniture.js";
 import { lawn } from "./lawn.js";
 import * as T from "three";
 import { plantTrees } from "./trees.js";
 import { instanceLayer, fillLayer } from "./instances.js";
 import { asset } from "./assets.js";
 import { parkedCars } from "./parking.js";
-import { facade, fieldTexture } from "./materials.js";
+import {
+  configureSurfaces,
+  groundGrain,
+  setSurfaceQuality,
+  facade,
+  fieldTexture,
+} from "./materials.js";
 import { addLandmarks } from "./architecture.js";
-import { addPlazaDetails, microTexture } from "./plaza.js";
+import { addPlazaDetails } from "./plaza.js";
 import { surveyedStructures } from "./structures.js";
 import { campusExteriors } from "./exteriors.js";
 import { campusPhotography } from "./photography.js";
@@ -61,6 +68,11 @@ export async function fetchMap() {
       outer: true,
     }),
   );
+  // The anonymous survey footprint remains collidable under the custom carillon.
+  const tower = data.extraBuildings.find((b) =>
+    ringContains(b.r[0], -243.7, 66.6),
+  );
+  if (tower) tower.customExterior = true;
   data.buildings.push(...data.extraBuildings);
   data.structureIndex = structureIndex;
   for (const [i] of structureIndex.objects)
@@ -445,51 +457,10 @@ function streetDetails(scene, data, ground) {
       .push({ x, z, matrix: obj.matrix.clone(), color: new T.Color(color) });
   }
   function lamp(x, z) {
-    const y = ground(x, z);
-    add("c", x, y + 2.95, z, 0.085, 5.9, 0.085, "#444c46");
-    add("c", x, y + 0.27, z, 0.2, 0.55, 0.2, "#50564d");
-    add("c", x, y + 5.96, z, 0.33, 0.4, 0.33, "#efe4bc");
-    add("c", x, y + 6.23, z, 0.39, 0.13, 0.39, "#40483f");
+    add("lamp", x, ground(x, z), z, 1, 1, 1, "#ffffff");
   }
   function bench(x, z, rot = 0) {
-    const y = ground(x, z),
-      c = Math.cos(rot),
-      s = Math.sin(rot);
-    for (let i = -1; i <= 1; i++)
-      add(
-        "b",
-        x + i * 0.17 * s,
-        y + 0.48,
-        z + i * 0.17 * c,
-        1.85,
-        0.09,
-        0.15,
-        "#82684d",
-        rot,
-      );
-    for (const side of [-1, 1])
-      add(
-        "b",
-        x + side * 0.62 * c,
-        y + 0.23,
-        z - side * 0.62 * s,
-        0.13,
-        0.46,
-        0.58,
-        "#454c44",
-        rot,
-      );
-    add(
-      "b",
-      x + 0.27 * s,
-      y + 0.85,
-      z + 0.27 * c,
-      1.85,
-      0.32,
-      0.09,
-      "#80694f",
-      rot,
-    );
+    add("bench", x, ground(x, z), z, 1, 1, 1, "#ffffff", rot);
   }
   for (const [type, x, z] of data.fixtures) {
     const y = ground(x, z);
@@ -497,15 +468,8 @@ function streetDetails(scene, data, ground) {
       add("c", x, y + 0.41, z, 0.16, 0.82, 0.16, "#585b53");
       add("c", x, y + 0.72, z, 0.166, 0.075, 0.166, "#c7bc99");
     }
-    if (type === "waste_basket") {
-      add("c", x, y + 0.44, z, 0.52, 0.88, 0.52, "#47534b");
-      add("c", x, y + 0.91, z, 0.57, 0.1, 0.57, "#323c35");
-    }
-    if (type === "fire_hydrant") {
-      add("c", x, y + 0.44, z, 0.23, 0.78, 0.23, "#a75539");
-      add("c", x, y + 0.8, z, 0.28, 0.11, 0.28, "#a68b54");
-      add("b", x, y + 0.56, z, 0.41, 0.14, 0.16, "#a87049");
-    }
+    if (type === "waste_basket") add("basket", x, y, z, 1, 1, 1, "#ffffff");
+    if (type === "fire_hydrant") add("hydrant", x, y, z, 1, 1, 1, "#ffffff");
     if (type === "traffic_signals") {
       add("c", x, y + 2.6, z, 0.11, 5.2, 0.11, "#747973");
       add("b", x, y + 5, z, 0.35, 1.05, 0.3, "#b09951");
@@ -590,34 +554,54 @@ function streetDetails(scene, data, ground) {
     );
   const layers = new Map();
   const material = new T.MeshLambertMaterial();
+  const furniture = furnitureGeometries(),
+    finish = new T.MeshLambertMaterial({ vertexColors: true });
   for (const [kind, items] of groups) {
-    layers.set(
-      kind,
-      instanceLayer(
+    const prop = furniture[kind];
+    const geometry =
+      prop?.near ??
+      (kind === "b" ? box : kind === "rack-arch" ? rackArch : cylinder);
+    layers.set(kind, {
+      near: instanceLayer(
         scene,
-        kind === "b" ? box : kind === "rack-arch" ? rackArch : cylinder,
-        material,
+        geometry,
+        prop ? finish : material,
         items.length,
       ),
-    );
+      far: prop ? instanceLayer(scene, prop.far, finish, items.length) : null,
+    });
   }
+  const detailRange = { mobile: 35, balanced: 48, high: 72, ultra: 110 };
   let lastX = Infinity,
     lastZ = Infinity,
-    lastRadius = -1;
+    lastRadius = -1,
+    lastQuality;
   return (eye, altitude, quality) => {
     const radius = altitude > 110 ? 0 : quality === "mobile" ? 135 : 260;
-    if (radius === lastRadius && Math.hypot(eye.x - lastX, eye.z - lastZ) < 24)
+    if (
+      radius === lastRadius &&
+      quality === lastQuality &&
+      Math.hypot(eye.x - lastX, eye.z - lastZ) < 10
+    )
       return;
     lastRadius = radius;
+    lastQuality = quality;
     lastX = eye.x;
     lastZ = eye.z;
+    const nearSquared = detailRange[quality] ** 2;
     for (const [kind, items] of groups) {
-      const near = radius
-        ? items.filter(
-            (it) => (it.x - eye.x) ** 2 + (it.z - eye.z) ** 2 < radius * radius,
-          )
-        : [];
-      fillLayer(layers.get(kind), near);
+      const layer = layers.get(kind),
+        near = [],
+        far = [];
+      if (radius)
+        for (const item of items) {
+          const ds = (item.x - eye.x) ** 2 + (item.z - eye.z) ** 2;
+          if (ds >= radius * radius) continue;
+          if (layer.far && ds > nearSquared) far.push(item);
+          else near.push(item);
+        }
+      fillLayer(layer.near, near, !layer.far);
+      if (layer.far) fillLayer(layer.far, far, false);
     }
   };
 }
@@ -626,6 +610,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
   world.add(scene);
   const loader = new T.TextureLoader(),
     aniso = Math.min(12, renderer.capabilities.getMaxAnisotropy());
+  configureSurfaces(loader, aniso, profile, invalidate);
   let small = profile === "mobile" || profile === "balanced";
   const initialSamples = small ? Math.min(4, aniso) : aniso;
   const [
@@ -672,7 +657,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     loader,
     atlas,
     regionAtlas,
-    microTexture(),
+    groundGrain(),
     aniso,
     invalidate,
     photography,
@@ -692,12 +677,16 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     scene,
     new Int16Array(rv),
     new Uint32Array(ri),
-    tiles.materials,
+    tiles.roofs,
     data.buildings,
     data.structureIndex.replacedRoofs,
   );
-  surveyedStructures(scene, data, structureMesh, tiles.materials, ground);
-  const { blocked, updateCoping } = architecture(scene, data, ground);
+  surveyedStructures(scene, data, structureMesh, tiles.roofs, ground);
+  const { blocked: buildingBlocked, updateCoping } = architecture(
+    scene,
+    data,
+    ground,
+  );
   const updateAreaTerrain = districtTerrain(
     scene,
     ground,
@@ -706,9 +695,9 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
   );
   const updateAreaBuildings = districtBuildings(
     scene,
-    data.extraBuildings.filter((b) => !b.surveyModel),
+    data.extraBuildings.filter((b) => !b.surveyModel && !b.customExterior),
     ground,
-    tiles.materials,
+    tiles.roofs,
   );
   const { oakSprite, updateTrees } = plantTrees(
     scene,
@@ -751,7 +740,12 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
   const updateExteriors = campusExteriors(scene, data, ground);
   const updateFixtures = streetDetails(scene, data, ground);
   const updateCars = parkedCars(scene, data.cars, ground);
-  const { fieldY, updateSeating } = addLandmarks(scene, ground, world, field);
+  const { fieldY, updateSeating, portico } = addLandmarks(
+    scene,
+    ground,
+    world,
+    field,
+  );
   const updatePlaza = addPlazaDetails(scene, data, ground, oakSprite);
   function onField(x, z) {
     const dx = x - 175.4,
@@ -760,11 +754,14 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
       s = Math.sin(0.694);
     return Math.abs(c * dx - s * dz) < 32 && Math.abs(s * dx + c * dz) < 63;
   }
-  const walkHeight = (x, z) => (onField(x, z) ? fieldY : ground(x, z));
+  const walkHeight = (x, z) =>
+    onField(x, z) ? fieldY : Math.max(ground(x, z), portico.height(x, z));
+  const blocked = (x, z) => portico.blocked(x, z) || buildingBlocked(x, z);
   const updateView = (p, focus, walking, quality) => {
     photography.update(p, focus, quality, ground);
     grass(p, quality);
     updateTextureQuality(quality);
+    setSurfaceQuality(quality);
     updateAreaTerrain(tiles.update(p, focus, quality));
     updateAreaBuildings(p, focus, quality);
     updateTrees(p, focus, quality);

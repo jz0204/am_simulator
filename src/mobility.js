@@ -566,7 +566,13 @@ export class CampusActivity {
       const h = this.ground(a.x, a.z) + 0.035;
       const far =
         Math.hypot(a.x - eye.x, a.z - eye.z) >
-        (mobile ? 32 : quality === "balanced" ? 52 : 95);
+        (mobile
+          ? 24
+          : quality === "balanced"
+            ? 39
+            : quality === "ultra"
+              ? 76
+              : 56);
       if (a.mode === CAR) m.car(a, h, far);
       else m.person(a, h, a.mode === SCOOTER, far);
     }

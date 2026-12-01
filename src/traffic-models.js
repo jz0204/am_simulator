@@ -1,42 +1,16 @@
 import * as T from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { model, loft, rod } from "./model-geometry.js";
+import { studentParts, studentPose, studentRig } from "./students.js";
+import { carGeometry, carMaterial, distantCarGeometry } from "./cars.js";
 import { painted, signage } from "./materials.js";
 
 const material = new T.MeshLambertMaterial({ vertexColors: true });
 const temp = new T.Object3D(),
-  tone = new T.Color(),
   identity = new T.Color(0xffffff);
 const pavement = "#383b39",
   silver = "#a8b0ad",
   glass = "#526a71";
 
-function model(draw) {
-  const pieces = [];
-  function part(g, color, x, y, z, rx = 0, ry = 0, rz = 0) {
-    if (g.index) g = g.toNonIndexed();
-    temp.position.set(x, y, z);
-    temp.rotation.set(rx, ry, rz);
-    temp.scale.setScalar(1);
-    temp.updateMatrix();
-    g.applyMatrix4(temp.matrix);
-    tone.set(color);
-    const colors = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) tone.toArray(colors, i);
-    g.setAttribute("color", new T.BufferAttribute(colors, 3));
-    pieces.push(g);
-  }
-  const box = (x, y, z, w, h, d, c, rx = 0, ry = 0, rz = 0) =>
-    part(new T.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
-  const cylinder = (x, y, z, rt, rb, h, c, rz = 0, rx = 0, n = 8) =>
-    part(new T.CylinderGeometry(rt, rb, h, n), c, x, y, z, rx, 0, rz);
-  const oval = (x, y, z, w, h, d, c, tilt = 0) =>
-    part(new T.SphereGeometry(0.5, 10, 7).scale(w, h, d), c, x, y, z, tilt);
-  draw(box, cylinder, part, oval);
-  const g = mergeGeometries(pieces);
-  pieces.forEach((p) => p.dispose());
-  return g;
-}
 function layer(scene, geometry, cap, mat = material) {
   const m = new T.InstancedMesh(geometry, mat, cap);
   m.count = 0;
@@ -58,34 +32,96 @@ function place(m, x, y, z, yaw, color = identity, pitch = 0, scale = 1) {
   m.setColorAt(m.count, color);
   m.count++;
 }
-function personTorso() {
-  return model((b, c, p, oval) => {
-    oval(0, 1.16, 0, 0.52, 0.62, 0.32, "#eae8de");
-    oval(0, 0.91, 0, 0.39, 0.24, 0.28, "#646c72");
-    c(0, 1.48, 0, 0.078, 0.09, 0.17, "#c99b77");
-    oval(0, 1.63, 0.012, 0.26, 0.31, 0.245, "#d6aa85");
-    oval(0, 1.735, -0.005, 0.265, 0.158, 0.25, "#504237");
-    oval(0, 1.63, -0.082, 0.226, 0.215, 0.1, "#504237");
-    oval(0, 1.63, 0.13, 0.058, 0.069, 0.067, "#cf9f7c");
-    oval(0, 1.21, -0.16, 0.326, 0.46, 0.18, "#665e56");
-    for (const side of [-1, 1]) {
-      oval(side * 0.13, 1.32, 0, 0.043, 0.34, 0.36, "#534e48");
-      oval(side * 0.05, 1.662, 0.126, 0.021, 0.014, 0.014, "#554638");
-    }
-  });
-}
 function wheel(c, x, y, z, r, w) {
   c(x, y, z, r, r, w, pavement, Math.PI / 2, 0, 10);
   c(x, y, z, r * 0.48, r * 0.48, w + 0.015, silver, Math.PI / 2, 0, 8);
 }
-export function scooterGeometry() {
-  return model((b, c) => {
-    b(0, 0.17, -0.04, 0.17, 0.075, 0.65, "#abaaa0");
-    b(0, 0.217, -0.04, 0.135, 0.025, 0.49, pavement);
-    b(0, 0.7, 0.285, 0.045, 1.06, 0.052, "#8f4449", -0.12);
-    b(0, 1.21, 0.225, 0.45, 0.045, 0.05, pavement);
-    wheel(c, 0, 0.116, -0.34, 0.116, 0.052);
-    wheel(c, 0, 0.116, 0.356, 0.116, 0.052);
+export function scooterGeometry(detailed = true) {
+  return model((b, c, p) => {
+    b(0, 0.16, -0.035, 0.174, 0.07, 0.65, "#666f70");
+    b(0, 0.202, -0.035, 0.161, 0.022, 0.58, "#333934");
+    p(
+      rod([0, 0.19, 0.285], [0, 1.187, 0.249], 0.028, 0.022, 10),
+      "#773744",
+      0,
+      0,
+      0,
+    );
+    b(0, 1.19, 0.247, 0.47, 0.036, 0.044, "#414a49");
+    if (!detailed) {
+      for (const z of [-0.35, 0.35]) wheel(c, 0, 0.121, z, 0.12, 0.048);
+      return;
+    }
+    for (const z of [-0.35, 0.35]) {
+      const tire = new T.TorusGeometry(0.088, 0.033, 7, 20);
+      tire.rotateY(Math.PI / 2);
+      p(tire, "#323635", 0, 0.122, z);
+      const rim = new T.TorusGeometry(0.076, 0.011, 5, 18);
+      rim.rotateY(Math.PI / 2);
+      p(rim, "#a8aba1", 0, 0.122, z);
+      for (let i = 0; i < 5; i++) {
+        const a = (i * 2 * Math.PI) / 5;
+        p(
+          rod(
+            [0, 0.122, z],
+            [0, 0.122 + 0.076 * Math.sin(a), z + 0.076 * Math.cos(a)],
+            0.008,
+            0.006,
+            5,
+          ),
+          "#818784",
+          0,
+          0,
+          0,
+        );
+      }
+      c(0, 0.122, z, 0.025, 0.025, 0.073, "#939787", Math.PI / 2);
+      const fender = new T.TorusGeometry(0.132, 0.019, 5, 14, Math.PI * 0.95);
+      fender.rotateY(Math.PI / 2);
+      p(fender, "#525c5a", 0, 0.119, z);
+    }
+    for (const side of [-1, 1]) {
+      p(
+        rod(
+          [side * 0.031, 0.127, 0.35],
+          [side * 0.031, 0.266, 0.314],
+          0.012,
+          0.017,
+        ),
+        "#858d8a",
+        0,
+        0,
+        0,
+      );
+      b(side * 0.185, 1.19, 0.247, 0.102, 0.05, 0.054, "#303536");
+      p(
+        rod(
+          [side * 0.128, 1.166, 0.258],
+          [side * 0.195, 1.145, 0.28],
+          0.006,
+          0.008,
+        ),
+        "#9b9f98",
+        0,
+        0,
+        0,
+      );
+    }
+    const cable = new T.CatmullRomCurve3(
+      [
+        [0.137, 1.168, 0.26],
+        [0.14, 1.02, 0.326],
+        [0.052, 0.8, 0.343],
+        [0.025, 0.293, 0.309],
+      ].map((v) => new T.Vector3(...v)),
+    );
+    p(new T.TubeGeometry(cable, 12, 0.004, 5, false), "#343a38", 0, 0, 0);
+    b(0, 1.207, 0.244, 0.064, 0.019, 0.06, "#303a3d");
+    b(0, 1.219, 0.245, 0.042, 0.005, 0.035, "#9bb6a7");
+    b(0, 1.114, 0.273, 0.053, 0.031, 0.027, "#f1e6c0");
+    b(0, 0.234, -0.415, 0.049, 0.023, 0.014, "#ac4941");
+    for (let j = 0; j < 6; j++)
+      b(0, 0.215, -0.234 + j * 0.073, 0.118, 0.005, 0.009, "#58615d");
   });
 }
 export function makeTrafficModels(scene) {
@@ -123,45 +159,14 @@ export function makeTrafficModels(scene) {
     temp.updateMatrix();
     contacts.setMatrixAt(contacts.count++, temp.matrix);
   }
-  const carBody = pool(
-    model((b, c, p) => {
-      p(
-        new RoundedBoxGeometry(1.78, 0.57, 4.15, 2, 0.16),
-        "#ffffff",
-        0,
-        0.66,
-        0,
-      );
-      p(
-        new RoundedBoxGeometry(1.4, 0.125, 1.85, 2, 0.06),
-        "#ecece5",
-        0,
-        1.27,
-        -0.12,
-      );
-      for (const side of [-1, 1]) {
-        b(side * 0.74, 1.07, -0.12, 0.047, 0.36, 0.095, "#ffffff");
-        b(side * 0.822, 1.01, 0.68, 0.18, 0.095, 0.15, "#eeeeea");
-      }
-    }),
-    92,
-  );
-  const carParts = pool(
-    model((b, c) => {
-      b(0, 1.065, -0.11, 1.47, 0.35, 1.91, glass);
-      b(0, 1.05, 0.84, 1.41, 0.34, 0.14, glass, -0.56);
-      b(0, 1.05, -1.1, 1.4, 0.32, 0.13, glass, 0.53);
-      b(0, 0.53, 2.075, 0.71, 0.12, 0.035, "#343b3c");
-      b(0, 0.64, -2.08, 0.33, 0.13, 0.025, "#e4e1cd");
-      for (const side of [-1, 1]) {
-        wheel(c, side * 0.83, 0.34, 1.23, 0.32, 0.18);
-        wheel(c, side * 0.83, 0.34, -1.23, 0.32, 0.18);
-        b(side * 0.57, 0.7, 2.081, 0.43, 0.14, 0.025, "#f5e9c0");
-        b(side * 0.58, 0.7, -2.081, 0.4, 0.14, 0.025, "#b45c58");
-      }
-    }),
-    92,
-  );
+  const carPaint = carMaterial();
+  const cars = [false, true].map((tall) => {
+    const g = carGeometry(tall);
+    return {
+      body: pool(g.body, 92, carPaint),
+      trim: pool(g.trim, 92, carPaint),
+    };
+  });
   const distantWalk = pool(
     model((b, c) => {
       c(0, 1.14, 0, 0.2, 0.17, 0.58, "#dedbd5", 0, 0, 6);
@@ -171,53 +176,205 @@ export function makeTrafficModels(scene) {
     }),
     275,
   );
-  const distantScooter = pool(scooterGeometry(), 193);
-  const distantCar = pool(
-    model((b) => {
-      b(0, 0.67, 0, 1.78, 0.57, 4.1, "#eceae3");
-      b(0, 1.08, -0.1, 1.4, 0.4, 1.9, "#62757b");
-    }),
-    85,
-  );
-  const torso = pool(personTorso(), 260);
-  const leg = pool(
-    model((b, c, p, oval) => {
-      oval(0, -0.195, 0, 0.183, 0.469, 0.202, "#49515b");
-      oval(0, -0.565, 0, 0.143, 0.45, 0.165, "#4c535d");
-      oval(0, -0.777, 0.048, 0.153, 0.115, 0.26, "#615d54");
-    }),
-    520,
-  );
-  const arm = pool(
-    model((b, c, p, oval) => {
-      oval(0, -0.085, 0, 0.158, 0.24, 0.174, "#b4afa0");
-      oval(0, -0.255, 0.006, 0.099, 0.23, 0.11, "#cf9e79");
-      oval(0, -0.397, 0.035, 0.093, 0.182, 0.101, "#cf9e79", -0.17);
-    }),
-    520,
+  const distantScooter = pool(scooterGeometry(false), 193);
+  const distantCar = pool(distantCarGeometry(), 92);
+  const rig = studentRig();
+  const students = Array.from({ length: 4 }, (_, variant) =>
+    Object.fromEntries(
+      Object.entries(studentParts(variant)).map(([key, geometry]) => [
+        key,
+        pool(geometry, key === "torso" ? 260 : 520),
+      ]),
+    ),
   );
   const scooters = pool(scooterGeometry(), 190);
   const busBody = pool(
-    model((b, c) => {
-      b(0, 1.55, 0, 2.52, 2.46, 11.5, "#dfdaca");
-      b(0, 0.94, 0, 2.54, 0.47, 11.55, "#713040");
-      b(0, 1.23, 0, 2.55, 0.11, 11.54, "#aa8e76");
-      b(0, 2.95, -0.62, 1.73, 0.32, 3.7, "#b4b7ae");
-      b(0, 2.08, 5.765, 2.2, 1.04, 0.06, glass);
-      b(0, 2.5, -5.758, 2.04, 0.48, 0.052, glass);
-      b(0, 2.71, 5.77, 1.85, 0.29, 0.06, "#292c27");
+    model((b, c, p) => {
+      // Round the shoulders and bumper corners while retaining the full-width bus profile.
+      p(
+        loft(
+          [
+            [0.31, 1.19, 5.61],
+            [0.42, 1.25, 5.72],
+            [1.4, 1.26, 5.75],
+            [2.66, 1.246, 5.73],
+            [2.78, 1.19, 5.68],
+            [2.84, 1.07, 5.6],
+          ],
+          64,
+          0.17,
+        ),
+        "#dfdaca",
+        0,
+        0,
+        0,
+      );
+      b(0, 0.91, 0, 2.519, 0.49, 10.96, "#733342");
+      b(0, 1.197, 0, 2.529, 0.073, 10.88, "#a99173");
+      p(
+        loft(
+          [
+            [2.78, 0.86, 1.93],
+            [2.95, 0.85, 1.89],
+            [3.11, 0.72, 1.8],
+          ],
+          24,
+          0.28,
+        ),
+        "#aaafa8",
+        0,
+        0,
+        -0.8,
+      );
+      for (let j = 0; j < 9; j++)
+        b(0, 3.114, -1.93 + j * 0.29, 1.23, 0.012, 0.047, "#777e77");
+      b(0, 2.03, 5.743, 2.22, 1.01, 0.04, "#455b60");
+      b(0, 2.21, 5.771, 2.12, 0.26, 0.013, "#697f82");
+      b(0, 2.08, 5.79, 0.038, 1.03, 0.026, "#363f3f");
+      b(0, 2.45, -5.739, 1.98, 0.45, 0.052, glass);
+      b(0, 2.71, 5.753, 1.89, 0.29, 0.077, "#292c27");
       for (const side of [-1, 1]) {
-        for (const z of [-4.65, -3.28, -1.91, -0.54, 0.83, 2.2, 3.57, 4.9])
-          b(side * 1.267, 2.1, z, 0.033, 0.87, 1.23, glass);
-        wheel(c, side * 1.12, 0.52, -3.19, 0.5, 0.29);
-        wheel(c, side * 1.12, 0.52, 3.63, 0.5, 0.29);
-        b(side * 0.9, 0.84, 5.77, 0.39, 0.2, 0.05, "#f2e4b7");
-        b(side * 1.0, 1.09, -5.77, 0.19, 0.34, 0.05, "#aa5651");
+        for (const z of [-4.71, -3.36, -2.01, -0.66, 0.69, 2.04, 3.39, 4.74]) {
+          b(side * 1.253, 2.037, z, 0.049, 1.065, 1.3, "#414a49");
+          b(side * 1.281, 2.075, z, 0.013, 0.89, 1.19, "#597079");
+          b(side * 1.29, 2.376, z, 0.012, 0.194, 1.17, "#85999a");
+          b(side * 1.294, 2.27, z, 0.012, 0.028, 1.19, "#4b5655");
+        }
+        for (const z of [-3.19, 3.63]) {
+          const arch = new T.TorusGeometry(
+            0.549,
+            0.052,
+            6,
+            18,
+            Math.PI,
+          ).rotateY(Math.PI / 2);
+          p(arch, "#565a54", side * 1.267, 0.49, z);
+          c(
+            side * 1.23,
+            0.5,
+            z,
+            0.49,
+            0.49,
+            0.207,
+            pavement,
+            Math.PI / 2,
+            0,
+            22,
+          );
+          c(
+            side * 1.341,
+            0.5,
+            z,
+            0.302,
+            0.31,
+            0.042,
+            "#a6aaa2",
+            Math.PI / 2,
+            0,
+            18,
+          );
+          c(
+            side * 1.368,
+            0.5,
+            z,
+            0.169,
+            0.21,
+            0.055,
+            "#727c79",
+            Math.PI / 2,
+            0,
+            12,
+          );
+          for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4;
+            c(
+              side * 1.375,
+              0.5 + 0.247 * Math.cos(a),
+              z + 0.247 * Math.sin(a),
+              0.033,
+              0.032,
+              0.016,
+              "#535c58",
+              Math.PI / 2,
+              0,
+              6,
+            );
+          }
+        }
+        b(side * 0.93, 0.92, 5.73, 0.346, 0.25, 0.08, "#666d67");
+        for (const x of [0.86, 1.0])
+          b(side * x, 0.958, 5.782, 0.114, 0.106, 0.021, "#ede3c5");
+        b(side * 1.05, 1.125, -5.742, 0.142, 0.42, 0.035, "#a84942");
+        p(
+          rod(
+            [side * 1.1, 2.39, 5.24],
+            [side * 1.43, 2.33, 5.24],
+            0.021,
+            0.019,
+          ),
+          "#3f4746",
+          0,
+          0,
+          0,
+        );
+        b(side * 1.443, 2.19, 5.24, 0.12, 0.292, 0.16, "#465150");
+        b(side * 1.443, 2.19, 5.144, 0.09, 0.226, 0.017, "#a3b4b0");
+        p(
+          rod(
+            [side * 0.91, 1.572, 5.792],
+            [side * 0.36, 2.1, 5.793],
+            0.016,
+            0.011,
+          ),
+          "#303a37",
+          0,
+          0,
+          0,
+        );
+        p(
+          rod(
+            [side * 0.12, 2.07, 5.802],
+            [side * 0.67, 2.19, 5.805],
+            0.011,
+            0.012,
+          ),
+          "#2c3534",
+          0,
+          0,
+          0,
+        );
+        for (let j = 0; j < 6; j++)
+          b(
+            side * 1.266,
+            0.47 + j * 0.066,
+            -4.67,
+            0.023,
+            0.026,
+            0.91,
+            "#6c736a",
+          );
       }
-      for (const z of [4.27, 4.91, -0.2, 0.39])
-        b(1.295, 1.61, z, 0.035, 1.73, 0.52, "#35474b");
+      for (const z of [4.29, 4.89, -0.19, 0.41]) {
+        b(1.297, 1.4, z, 0.041, 1.98, 0.587, "#37423f");
+        b(1.323, 1.73, z, 0.017, 1.12, 0.475, "#607a7e");
+        b(1.324, 0.7, z, 0.018, 0.41, 0.469, "#5c6158");
+        b(1.338, 1.77, z, 0.012, 0.033, 0.48, "#45504c");
+      }
+      for (let j = 0; j < 9; j++)
+        b(0, 1.12 + j * 0.084, -5.752, 1.6, 0.033, 0.025, "#68746c");
+      for (const side of [-1, 1])
+        b(side * 0.83, 2.693, 5.779, 0.116, 0.045, 0.038, "#d49b4d");
+      b(0, 0.476, 5.741, 2.29, 0.206, 0.14, "#777c74");
+      b(0, 0.52, -5.741, 2.3, 0.19, 0.14, "#777c74");
     }),
     40,
+  );
+  const busVinyl = pool(
+    new T.PlaneGeometry(3.48, 0.37),
+    80,
+    new T.MeshLambertMaterial({
+      map: signage("AggieSpirit", "#733342", "#fff3da", 512, 64),
+    }),
   );
   const pole = pool(
     model((b, c) => {
@@ -257,8 +414,9 @@ export function makeTrafficModels(scene) {
         return;
       }
       shadow(a.x, h, a.z, a.yaw, 2.6, 5.15);
-      place(carBody, a.x, h, a.z, a.yaw, paint[a.shade % paint.length]);
-      place(carParts, a.x, h, a.z, a.yaw);
+      const car = cars[Number(a.shade % 4 === 0)];
+      place(car.body, a.x, h, a.z, a.yaw, paint[a.shade % paint.length]);
+      place(car.trim, a.x, h, a.z, a.yaw);
     },
     person(a, h, riding, far) {
       if (far) {
@@ -268,52 +426,33 @@ export function makeTrafficModels(scene) {
         return;
       }
       shadow(a.x, h, a.z, a.yaw, 0.81, riding ? 1.55 : 0.72);
-      const size = 0.91 + (a.shade % 11) * 0.016,
-        clothing = clothes[a.shade % clothes.length],
-        s = Math.sin(a.yaw),
-        c = Math.cos(a.yaw);
-      if (riding) {
-        place(scooters, a.x, h, a.z, a.yaw, identity, -(a.bump || 0) * 0.15);
-        h += 0.19;
-      }
-      const stride = riding ? 0 : Math.sin(a.gait) * Math.min(1, a.speed) * 0.4;
-      place(
-        torso,
-        a.x,
-        h + Math.abs(stride) * 0.04,
-        a.z,
-        a.yaw,
-        clothing,
-        (a.bump || 0) * 0.42,
-        size,
-      );
-      for (const side of [-1, 1]) {
-        const legZ = riding ? side * 0.11 : 0;
-        place(
-          leg,
-          a.x + c * side * 0.104 * size + s * legZ,
-          h + 0.82 * size,
-          a.z - s * side * 0.104 * size + c * legZ,
-          a.yaw,
-          identity,
-          stride * side,
-          size,
-        );
-        place(
-          arm,
-          a.x + c * side * 0.24 * size,
-          h + 1.39 * size,
-          a.z - s * side * 0.24 * size,
-          a.yaw,
-          identity,
-          riding ? -0.67 : -side * stride * 0.8,
-          size,
-        );
-      }
+      const size = 0.94 + (a.shade % 9) * 0.014;
+      if (riding) place(scooters, a.x, h, a.z, a.yaw, identity, 0, size);
+      rig.root.position.set(a.x, h, a.z);
+      rig.root.scale.setScalar(size);
+      rig.root.rotation.y = a.yaw;
+      studentPose(rig, a.gait, Math.min(1, a.speed), riding, 0, a.bump || 0);
+      const layers = students[a.shade % students.length];
+      for (const [key, pool] of Object.entries(layers))
+        for (const bone of rig.bones[key]) {
+          if (pool.count < pool.instanceMatrix.count)
+            pool.setMatrixAt(pool.count++, bone.matrixWorld);
+        }
     },
     bus(b, h) {
       shadow(b.x, h, b.z, b.yaw, 3.5, 12.6);
       place(busBody, b.x, h, b.z, b.yaw);
+      for (const side of [-1, 1]) {
+        const x = side * 1.264,
+          z = -1.3;
+        place(
+          busVinyl,
+          b.x + x * Math.cos(b.yaw) + z * Math.sin(b.yaw),
+          h + 0.911,
+          b.z - x * Math.sin(b.yaw) + z * Math.cos(b.yaw),
+          b.yaw + (side * Math.PI) / 2,
+        );
+      }
       let sign = signs.get(b.route.number);
       if (!sign) {
         const tex = signage(

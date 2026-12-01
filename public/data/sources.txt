@@ -43,4 +43,21 @@ https://transport.tamu.edu/Transit/
 https://aggiespirit.ts.tamu.edu/RouteMap
 
 Representation
-The scene models outdoor spaces. Materials, landmark details, people and vehicles use original models. Facades, window patterns and undocumented entrances are reconstructions. Roofs use lidar measurements, map heights or fallback dimensions. Tree locations and crown sizes approximate survey observations. Individual buildings and site features may have changed since the surveys.
+The scene models outdoor spaces. Landmark details, people, vehicles and street furniture use original models. Facades, window patterns and undocumented entrances are reconstructions. Roofs use lidar measurements, map heights or fallback dimensions. Tree locations and crown sizes approximate survey observations. Individual buildings and site features may have changed since the surveys.
+
+Surface material credits
+Self-hosted material maps use CC0 scans from Poly Haven. Building bays combine brick and sandstone with reconstructed glazing. The leaf spray uses individual photographed leaves. Fine ground grain combines asphalt, concrete and grass. These materials illustrate surface finishes across the campus.
+
+Rob Tuytel — Red Bricks 04, White Sandstone Bricks 03, Asphalt 02 and Concrete Floor 02
+https://polyhaven.com/a/red_bricks_04
+https://polyhaven.com/a/white_sandstone_bricks_03
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/concrete_floor_02
+
+Charlotte Baglioni — Jolcham Oak Bark 01 and Grass Ground
+https://polyhaven.com/a/jolcham_oak_bark_01
+https://polyhaven.com/a/grass_ground
+
+Rob Tuytel and Rico Cilliers — Island Tree 01
+https://polyhaven.com/a/island_tree_01
+https://polyhaven.com/license
