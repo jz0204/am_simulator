@@ -1,3 +1,6 @@
+import { Simulator } from "../src/simulator.js";
+import { CollisionGrid } from "../src/collisions.js";
+import { Vector3 } from "three";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -99,4 +102,44 @@ test("the next bell leaves the arrival station with a choice of four destination
     history.push(next);
   }
   assert.equal(choices.size, 4);
+});
+
+test("a rider can knock someone over, recover and remount in the same scored transfer", () => {
+  const localBody = { x: 0, z: 0, yaw: 0, mode: 4 },
+    victim = { id: 17, x: 0, z: 1, yaw: 0, mode: 2, edge: {} };
+  const grid = new CollisionGrid();
+  grid.add(victim);
+  const sim = Object.assign(Object.create(Simulator.prototype), {
+    player: new Vector3(),
+    trip: classTrip(0),
+    riding: true,
+    walking: true,
+    scooterSpeed: 10,
+    yaw: 0,
+    avatarYaw: 0,
+    activityEnabled: true,
+    campus: { blocked: () => false, walkHeight: () => 0, onField: () => false },
+    activity: {
+      localBody,
+      settings: { speed: 1 },
+      playerBlocked: (x, z, yaw, mode, previous) =>
+        grid.hit(x, z, yaw, mode, localBody, previous),
+      simulate() {},
+    },
+    shared: { update: () => [] },
+    invalidate() {},
+  });
+  sim.advance(0, 0.5);
+  assert.ok(victim.flight && localBody.flight);
+  assert.deepEqual([...sim.trip.knocked], [17]);
+  assert.equal(sim.trip.falls, 1);
+  sim.mountScooter();
+  assert.equal(sim.riding, false);
+  for (let k = 0; k < 30; k++) sim.simulate(0.1);
+  assert.equal(localBody.flight, null);
+  sim.mountScooter();
+  assert.equal(sim.riding, true);
+  assert.equal(sim.trip.status, "active");
+  assert.equal(sim.trip.violations, 0);
+  assert.equal(sim.trip.score, 100);
 });
