@@ -11,29 +11,21 @@ export function missionSidewalk(x, z) {
   return Boolean(sidewalkBits.charCodeAt(index >> 3) & (1 << (index & 7)));
 }
 
-// Endpoints use published classroom assignments. The bell combines archived
-// sections into a fictional day; its countdown is scaled for gameplay.
-const archived = [
-  ["BLOC 163", "HRBB 124", "MATH 311 → CSCE 312", "12:25 PM", "12:45 PM"],
-  ["HRBB 124", "ZACH 590", "CSCE 312 lecture → lab", "2:00 PM", "2:35 PM"],
-  ["ZACH 598", "BLOC 160", "CSCE 312 lab → MATH 304", "1:30 PM", "1:50 PM"],
+// Room assignments with a course code are from archived TAMU syllabi.
+const classrooms = [
+  { room: "BLOC 163", course: "MATH 311" },
+  { room: "HRBB 124", course: "CSCE 312" },
+  { room: "ZACH 590", course: "CSCE 312 lab" },
+  { room: "Academic Building", course: "Seminar" },
+  { room: "Evans Library", course: "Research workshop" },
 ];
-const stations = [
-  "Blocker Hall",
-  "Bright Building",
-  "Zachry Center",
-  "Academic Plaza",
-  "Evans Library",
+const archived = [
+  { ...classrooms[1], bell: "12:45 PM" },
+  { ...classrooms[2], bell: "2:35 PM" },
+  { room: "BLOC 160", course: "MATH 304", bell: "1:50 PM" },
 ];
 export const classes = routes.map(
-  ({ origin, destination }, i) =>
-    archived[i] ?? [
-      stations[origin],
-      stations[destination],
-      "Campus transfer",
-      null,
-      null,
-    ],
+  ({ destination }, i) => archived[i] ?? classrooms[destination],
 );
 export function nextTransfer(index, history, random = Math.random) {
   if (index == null) {
@@ -170,7 +162,7 @@ export function setupClassChange(sim, updateMode) {
   let index = 0,
     oldSettings,
     oldEnabled,
-    delay = 0,
+    nextIndex,
     last = 0;
 
   function start() {
@@ -197,7 +189,7 @@ export function setupClassChange(sim, updateMode) {
       sim.activity.configure({ density: 1.16, madness: true, speed: 1 });
       sim.setActivity(true);
     }
-    delay = 0;
+    nextIndex = undefined;
     last = performance.now();
     if (el("simulation-dialog").open) el("simulation-dialog").close();
     panel.hidden = false;
@@ -215,13 +207,9 @@ export function setupClassChange(sim, updateMode) {
     index = nextTransfer(null, history);
     start();
   };
-  el("result-auto").onchange = () => {
-    el("class-auto").checked = el("result-auto").checked;
-    delay = 0;
-  };
   el("result-done").onclick = () => el("class-end").click();
   el("result-next").onclick = () => {
-    index = nextTransfer(index, history);
+    index = nextIndex;
     start();
   };
   el("class-again").onclick = quick.onclick;
@@ -241,38 +229,29 @@ export function setupClassChange(sim, updateMode) {
     if (!t) return;
     const dt = Math.min(1, Math.max(0, (time - last) / 1000));
     last = time;
-    if (!sim.panel && !document.hidden) {
-      if (t.status === "active") {
-        const p = sim.player;
-        tickTrip(
-          t,
-          dt,
-          p.x,
-          p.z,
-          sim.riding,
-          Math.abs(sim.scooterSpeed),
-          sim.riding &&
-            (sim.campus.sidewalk(p.x, p.z) ?? missionSidewalk(p.x, p.z)),
-        );
-      } else if (
-        t.status === "won" &&
-        el("class-auto").checked &&
-        (delay += dt) >= 8
-      ) {
-        index = nextTransfer(index, history);
-        start();
-        return;
-      }
+    if (t.status === "active" && !sim.panel && !document.hidden) {
+      const p = sim.player;
+      tickTrip(
+        t,
+        dt,
+        p.x,
+        p.z,
+        sim.riding,
+        Math.abs(sim.scooterSpeed),
+        sim.riding &&
+          (sim.campus.sidewalk(p.x, p.z) ?? missionSidewalk(p.x, p.z)),
+      );
     }
     const active = t.status === "active",
       p = t.points[Math.min(t.next, t.points.length - 1)];
     const dx = p[0] - sim.player.x,
       dz = p[1] - sim.player.z;
+    const lesson = classes[index];
     el("class-title").textContent =
-      classes[index][0] +
-      " → " +
-      classes[index][1] +
-      (classes[index][4] ? " · " + classes[index][4] : "");
+      lesson.course +
+      " · " +
+      lesson.room +
+      (lesson.bell ? " · " + lesson.bell : "");
     el("map-name").textContent = active
       ? Math.round(Math.hypot(dx, dz) + t.distanceLeft[t.next]) + " m to class"
       : "Campus map";
@@ -290,14 +269,11 @@ export function setupClassChange(sim, updateMode) {
               : "Mount your scooter"
             : sim.riding
               ? "Dismount before the walk"
-              : "Walk to " + (p[2] === 2 ? classes[index][1] : "the street")) +
+              : "Walk to " + (p[2] === 2 ? lesson.room : "the street")) +
         " · " +
         Math.round(Math.hypot(dx, dz)) +
         " m"
-      : t.message +
-        (t.status === "won" && el("class-auto").checked
-          ? " · next bell in " + Math.max(0, 8 - Math.floor(delay)) + "s"
-          : "");
+      : t.message;
     if (active && (sim.activity.localBody.flight || sim.recovery > 0))
       el("class-hint").textContent = "Getting up…";
     if (t.violations > recorded) {
@@ -315,12 +291,10 @@ export function setupClassChange(sim, updateMode) {
         el("result-next").focus({ preventScroll: true });
       }
       panel.hidden = true;
-      el("result-next").textContent = el("class-auto").checked
-        ? "Next transfer · " + Math.max(0, 8 - Math.floor(delay)) + "s"
-        : "Next transfer";
-      el("result-auto").checked = el("class-auto").checked;
-      el("result-route").textContent =
-        classes[index][0] + " → " + classes[index][1];
+      nextIndex ??= nextTransfer(index, history);
+      el("result-route").textContent = lesson.course + " · " + lesson.room;
+      const upcoming = classes[nextIndex];
+      el("upcoming-room").textContent = upcoming.course + " · " + upcoming.room;
       el("result-people").textContent = t.knocked.size;
       el("result-falls").textContent = t.falls;
       el("result-score").textContent = t.score + "/100";

@@ -1,6 +1,7 @@
 import { touchesBuilding } from "./collisions.js";
 import { createArrival } from "./arrival.js";
-import { failTrip } from "./class-change.js";
+import { classroomView } from "./classroom.js";
+import { classes, failTrip } from "./class-change.js";
 import { resolveImpact, stepFall, fallPose } from "./impact.js";
 import { skies as lighting, campusSky } from "./daylight.js";
 import { bounds, inWorld } from "./world.js";
@@ -890,66 +891,76 @@ export class Simulator {
       this.dirty = false;
       const cp = this.camera.position,
         t = this.walking ? this.player : this.controls.target;
-      const span = this.walking
-        ? this.profile === "balanced"
-          ? 62
-          : 84
-        : Math.max(105, Math.min(540, cp.distanceTo(t) * 0.83));
-      const shift = Math.hypot(
-        t.x - this.shadowCenter.x,
-        t.z - this.shadowCenter.y,
-      );
-      const interval = this.profile === "balanced" ? 240 : 140;
-      const movingShadow =
-        this.walking &&
-        shift > 0.22 &&
-        (time - (this.lastShadowDraw || 0) > interval || !continuous);
-      if (
-        shift > span * 0.21 ||
-        Math.abs(span - (this.shadowSpan || 0)) > 8 ||
-        movingShadow ||
-        (this.walking &&
-          this.activityEnabled &&
-          this.profile !== "mobile" &&
-          time - (this.lastShadowDraw || 0) > 350)
-      ) {
-        this.shadowSpan = span;
-        this.lastShadowDraw = time;
-        this.shadowCenter.set(t.x, t.z);
-        const texel = (2 * span) / this.sun.shadow.mapSize.x;
-        this.sun.target.position.set(
-          Math.round(t.x / texel) * texel,
-          this.campus.ground(t.x, t.z),
-          Math.round(t.z / texel) * texel,
-        );
-        this.sun.position
-          .copy(this.sun.target.position)
-          .addScaledVector(this.lightDir, 750);
-        Object.assign(this.sun.shadow.camera, {
-          left: -span,
-          right: span,
-          top: span,
-          bottom: -span,
-        });
-        this.sun.shadow.camera.updateProjectionMatrix();
-        this.renderer.shadowMap.needsUpdate = true;
-      }
-      this.sky.position.copy(cp);
-      if (!this.reduced) this.sky.material.uniforms.time.value = time * 0.001;
       this.camera.getWorldDirection(this.direction);
       const bearing =
         (Math.atan2(this.direction.x, -this.direction.z) / rad + 360) % 360;
-      this.campus.updateView(cp, t, this.walking, this.profile);
-      this.activity.update(
-        this.walking ? this.player : cp,
-        t,
-        this.walking,
-        this.profile,
-        !(this.walking && this.campus.onField(t.x, t.z)),
-      );
-      this.campus.updateWater(this.camera, this.profile, time);
-      this.arrival.update(this.reduced ? 0 : time * 0.001);
-      this.renderer.render(this.scene, this.camera);
+      if (this.trip?.status === "won") {
+        this.drawClassroom ??= classroomView();
+        this.drawClassroom(
+          this.renderer,
+          this.camera.aspect,
+          classes[this.trip.index],
+          this.lightName,
+        );
+      } else {
+        const span = this.walking
+          ? this.profile === "balanced"
+            ? 62
+            : 84
+          : Math.max(105, Math.min(540, cp.distanceTo(t) * 0.83));
+        const shift = Math.hypot(
+          t.x - this.shadowCenter.x,
+          t.z - this.shadowCenter.y,
+        );
+        const interval = this.profile === "balanced" ? 240 : 140;
+        const movingShadow =
+          this.walking &&
+          shift > 0.22 &&
+          (time - (this.lastShadowDraw || 0) > interval || !continuous);
+        if (
+          shift > span * 0.21 ||
+          Math.abs(span - (this.shadowSpan || 0)) > 8 ||
+          movingShadow ||
+          (this.walking &&
+            this.activityEnabled &&
+            this.profile !== "mobile" &&
+            time - (this.lastShadowDraw || 0) > 350)
+        ) {
+          this.shadowSpan = span;
+          this.lastShadowDraw = time;
+          this.shadowCenter.set(t.x, t.z);
+          const texel = (2 * span) / this.sun.shadow.mapSize.x;
+          this.sun.target.position.set(
+            Math.round(t.x / texel) * texel,
+            this.campus.ground(t.x, t.z),
+            Math.round(t.z / texel) * texel,
+          );
+          this.sun.position
+            .copy(this.sun.target.position)
+            .addScaledVector(this.lightDir, 750);
+          Object.assign(this.sun.shadow.camera, {
+            left: -span,
+            right: span,
+            top: span,
+            bottom: -span,
+          });
+          this.sun.shadow.camera.updateProjectionMatrix();
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+        this.sky.position.copy(cp);
+        if (!this.reduced) this.sky.material.uniforms.time.value = time * 0.001;
+        this.campus.updateView(cp, t, this.walking, this.profile);
+        this.activity.update(
+          this.walking ? this.player : cp,
+          t,
+          this.walking,
+          this.profile,
+          !(this.walking && this.campus.onField(t.x, t.z)),
+        );
+        this.campus.updateWater(this.camera, this.profile, time);
+        this.arrival.update(this.reduced ? 0 : time * 0.001);
+        this.renderer.render(this.scene, this.camera);
+      }
       this.onState({
         x: this.walking ? t.x : cp.x,
         z: this.walking ? t.z : cp.z,

@@ -25,7 +25,10 @@ vec3 sidewalkFinish(vec2 p,vec2 world,float border,float grit,float footprint){
   float joint=thinJoint(min(slab.x,slab.y),.013,footprint);
   vec3 stone=vec3(.43,.402,.343)*(1.+grit*.71);
   stone*=.97+.058*stoneHash(floor(p/vec2(2.5,2.12)+.5));
-  stone*=1.-joint*.39;
+  float pitch=min(slab.x,slab.y);
+  float bevel=(1.-smoothstep(.014,.033,pitch))*(1.-joint)*(1.-smoothstep(.018,.065,footprint));
+  float brush=sin(p.y*380.+1.8*sin(p.x*3.))*(1.-smoothstep(.004,.015,footprint));
+  stone*=1.-joint*.39+bevel*.17+brush*.024;
   float plaza=1.-smoothstep(83.,97.,length((world-vec2(73.,-221.))*vec2(.87,1.02)));
   float corps=1.-smoothstep(98.,115.,length((world-vec2(565.,-43.))*vec2(.9,1.04)));
   float edge=(1.-smoothstep(.35,.44,border))*max(plaza,corps);

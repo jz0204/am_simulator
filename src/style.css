@@ -1640,6 +1640,25 @@ body:not(.arrived) #world {
   border-radius: 8px;
   box-shadow: 0 14px 48px #24181466;
 }
+#class-result:not([hidden])
+  ~ :is(.place-card, .camera-tools, #joystick, #scooter-brake) {
+  display: none;
+}
+@media (min-width: 760px) {
+  #class-result {
+    left: 24px;
+    top: 49%;
+    transform: translateY(-50%);
+    width: 305px;
+  }
+}
+@media (max-width: 759px) and (min-height: 640px) {
+  #class-result {
+    top: auto;
+    bottom: 12px;
+    transform: translateX(-50%);
+  }
+}
 #class-result h2 {
   margin: 0;
   font:
@@ -1676,9 +1695,8 @@ body:not(.arrived) #world {
 #class-record:not([hidden]) ~ .camera-tools {
   transform: translateY(33px);
 }
-#result-auto-label {
-  display: block;
-  margin-bottom: 12px;
+#class-result .upcoming-class {
+  margin: 14px 0 10px;
   font-size: 13px;
 }
 

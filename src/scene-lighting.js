@@ -38,18 +38,12 @@ function crownStamp(seed) {
   }
   return surface;
 }
-function lampStamp() {
+function groundStamp(channel, falloff) {
   const surface = canvas(96),
     c = surface.getContext("2d"),
     g = c.createRadialGradient(48, 48, 0, 48, 48, 48);
-  for (const [t, a] of [
-    [0, 0.96],
-    [0.21, 0.82],
-    [0.45, 0.49],
-    [0.72, 0.16],
-    [1, 0],
-  ])
-    g.addColorStop(t, "rgba(0,255,0," + a + ")");
+  for (const [t, a] of falloff)
+    g.addColorStop(t, "rgba(" + channel + "," + a + ")");
   c.fillStyle = g;
   c.fillRect(0, 0, 96, 96);
   return surface;
@@ -58,7 +52,20 @@ export function sceneLighting(scene, ground) {
   const trees = new Map(),
     lamps = new Map(),
     stamps = [17, 31, 67, 107].map(crownStamp),
-    pool = lampStamp();
+    pool = groundStamp("0,255,0", [
+      [0, 0.96],
+      [0.21, 0.82],
+      [0.45, 0.49],
+      [0.72, 0.16],
+      [1, 0],
+    ]),
+    rootShade = groundStamp("0,0,255", [
+      [0, 0.98],
+      [0.18, 0.82],
+      [0.45, 0.39],
+      [0.76, 0.12],
+      [1, 0],
+    ]);
   const map = canvas(640),
     c = map.getContext("2d", { alpha: false }),
     texture = new T.CanvasTexture(map);
@@ -227,9 +234,13 @@ export function sceneLighting(scene, ground) {
         c.stroke();
       }
     });
+    c.globalCompositeOperation = "lighter";
+    collect(trees, x, z, extent * 0.72, ([tx, tz, h, w]) => {
+      const radius = Math.max(1, w * 0.29);
+      c.drawImage(rootShade, tx - radius, tz - radius, radius * 2, radius * 2);
+    });
     halos.count = 0;
     if (night.value) {
-      c.globalCompositeOperation = "lighter";
       collect(lamps, x, z, extent * 0.72, ([lx, lz]) => {
         c.drawImage(pool, lx - 10, lz - 10, 20, 20);
         if (halos.count < halos.instanceMatrix.count)
@@ -264,8 +275,9 @@ export function sceneLighting(scene, ground) {
           `
         vec2 p=(patchXZ-patchOrigin)/240.;
         float e=min(min(p.x,p.y),min(1.-p.x,1.-p.y));
-        vec2 shade=texture2D(lightPatch,vec2(p.x,1.-p.y)).rg*smoothstep(0.,.10,e);
+        vec3 shade=texture2D(lightPatch,vec2(p.x,1.-p.y)).rgb*smoothstep(0.,.10,e);
         outgoingLight*=1.-vec3(1.,.92,.80)*shade.r*canopyShade*(1.-.75*lampPower);
+        outgoingLight*=1.-.37*shade.b;
         outgoingLight+=diffuseColor.rgb*vec3(1.10,.56,.18)*shade.g*lampPower;
         #include <opaque_fragment>
       `,

@@ -127,7 +127,18 @@ archived = [(0, 1), (1, 2), (2, 0)]
 pairs = archived + [
     pair for pair in permutations(range(len(stations)), 2) if pair not in archived
 ]
-runs = [route(stations[a], stations[b]) for a, b in pairs]
+# Continue beyond the street graph onto the Academic Building steps and the
+# library entrance walk. Each path also serves as the exit for the next class.
+entry_walks = {
+    3: [(103.1, -219.2), (107.7, -223.0)],
+    4: [(320.0, -346.0)],
+}
+runs = [
+    [[*p, 0, 0] for p in reversed(entry_walks.get(a, []))]
+    + route(stations[a], stations[b])
+    + [[*p, 2, 0] for p in entry_walks.get(b, [])]
+    for a, b in pairs
+]
 records = [
     {"origin": a, "destination": b, "points": run}
     for (a, b), run in zip(pairs, runs, strict=True)

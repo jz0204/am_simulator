@@ -126,11 +126,17 @@ export function facade(style) {
               `
           #include <emissivemap_fragment>
           float glazing=smoothstep(.39,.63,texture2D(roomMap,vMapUv).g);
+          vec2 bay=vMapUv*vec2(${bays}.0,1.);
+          vec2 pane=fract(bay);
+          vec2 room=floor(bay);
+          float seed=fract(sin(dot(room,vec2(41.73,19.17)))*4387.917);
+          // Average fine blind slats into a solid shade at street-view distances.
+          float filterWidth=max(fwidth(bay.y),.001);
+          float shadeLevel=.83-.42*fract(seed*11.27);
+          float blind=step(.57,seed)*smoothstep(shadeLevel-filterWidth,shadeLevel+filterWidth,pane.y);
           if(nightRooms>.01 && glazing>.01){
-            vec2 room=floor(vMapUv*vec2(${bays}.0,1.));
-            float seed=fract(sin(dot(room,vec2(41.73,19.17)))*4387.917);
             vec3 warm=mix(vec3(.89,.44,.135),vec3(.99,.78,.48),fract(seed*19.3));
-            totalEmissiveRadiance+=warm*glazing*smoothstep(.48,.53,seed)*(.47+.68*seed)*nightRooms;
+            totalEmissiveRadiance+=warm*glazing*smoothstep(.48,.53,seed)*(.47+.68*seed)*nightRooms*(1.-.54*blind);
           }
         `,
             )
@@ -142,6 +148,17 @@ export function facade(style) {
             vec3 sky=mix(glassHorizon,glassSky,sqrt(clamp(reflected.y,0.,1.)));
             float treeline=.07+.047*sin(reflected.x*31.+reflected.z*14.)+.022*sin(reflected.z*79.);
             vec3 outdoors=mix(vec3(.042,.070,.055),sky*.61,smoothstep(treeline-.04,treeline+.04,reflected.y));
+            vec3 face=inverseTransformDirection(normal,viewMatrix);
+            vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+            float parallax=dot(eye,vec3(face.z,0.,-face.x))*.12;
+            float wallEdge=${style === "glass" ? ".03" : ".185"};
+            float innerEdge=min(pane.x-wallEdge,1.-wallEdge-pane.x);
+            float reveal=smoothstep(0.,.105,innerEdge)*smoothstep(0.,.10,.87-pane.y);
+            float divider=1.-smoothstep(.025,.105,abs(pane.x+parallax-(.25+.5*fract(seed*8.1))));
+            outgoingLight*=mix(1.,(.76+.24*reveal)*(1.-.23*divider),glazing);
+            float slats=cos(pane.y*169.)*(1.-smoothstep(.009,.038,filterWidth));
+            vec3 fabric=mix(vec3(.22,.205,.173),vec3(.37,.345,.291),seed)*(.92+.08*slats);
+            outgoingLight=mix(outgoingLight,fabric,glazing*blind*(.72-.33*nightRooms));
             float fresnel=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
             outgoingLight=mix(outgoingLight,outdoors,glazing*(.40+.37*fresnel)*(1.-nightRooms*.91));
           }

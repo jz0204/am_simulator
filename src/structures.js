@@ -49,6 +49,7 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       id = tileFor(x, z);
     if (id < 0) continue;
     const floor = ground(x, z);
+    building.entranceWalls = [];
     let base = Infinity;
     for (let i = start; i < start + count; i++)
       base = Math.min(base, points[3 * i + 1] * 0.05);
@@ -66,6 +67,31 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       const norm = u.subVectors(b, a).cross(v.subVectors(c, a)).normalize(),
         dy = Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y);
       const roof = norm.y > 0.6 && (a.y + b.y + c.y) / 3 > floor + 1.5;
+      // Store the actual wall plane at door height. Survey roof overhangs can
+      // extend several metres past the recessed ground-floor facade.
+      if (Math.abs(norm.y) < 0.12 && dy > 1.4) {
+        const doorLevel =
+          ground((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3) + 1.45;
+        if (
+          Math.min(a.y, b.y, c.y) <= doorLevel &&
+          Math.max(a.y, b.y, c.y) >= doorLevel
+        ) {
+          for (const [p, q] of [
+            [a, b],
+            [b, c],
+            [c, a],
+          ]) {
+            if (
+              Math.abs(p.y - q.y) > 0.25 ||
+              Math.hypot(q.x - p.x, q.z - p.z) < 2.4
+            )
+              continue;
+            const side = Math.sign((q.z - p.z) * norm.x - (q.x - p.x) * norm.z);
+            building.entranceWalls.push([[p.x, p.z], [q.x, q.z], side]);
+            break;
+          }
+        }
+      }
       // Extend only near-grade bottom edges of vertical measured faces.
       if (!roof && Math.abs(norm.y) < 0.25 && dy > 1) {
         for (const [p, q] of [

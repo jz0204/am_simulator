@@ -47,13 +47,18 @@ export function campusExteriors(scene, data, ground) {
   }
   for (const b of data.buildings) {
     if (
-      b.surveyModel ||
       b.soffit !== undefined ||
       b.customExterior ||
       b.n === "Kyle Field" ||
       b.n === "Reed Arena"
     )
       continue;
+    if (b.surveyModel) {
+      for (const [a, end, side] of b.entranceWalls || []) {
+        line("wall", a, end, { side, b, doors: [], entranceOnly: true });
+      }
+      continue;
+    }
     const ring = b.r[0],
       signed = ring.reduce(
         (sum, [x, z], i) =>
@@ -90,23 +95,33 @@ export function campusExteriors(scene, data, ground) {
     return [along, Math.hypot(x - e.x - e.dx * along, z - e.z - e.dz * along)];
   }
   for (const [x, z] of data.detail.doors) {
-    let best = 2.8,
+    let best = 6,
       match,
-      d;
-    for (const e of cells.get(key(x, z)) || []) {
-      if (e.type !== "wall" || e.length < 1.5) continue;
+      station;
+    // A recessed entry may lie across a spatial-index cell boundary.
+    const nearby = new Set();
+    for (const u of [x - 6, x + 6])
+      for (const v of [z - 6, z + 6])
+        for (const e of cells.get(key(u, v)) || []) nearby.add(e);
+    for (const e of nearby) {
+      if (e.type !== "wall" || e.length < 2.4) continue;
       const [along, gap] = distance(e, x, z);
-      if (gap < best) {
-        match = e;
-        best = gap;
-        d = along;
-      }
+      if (gap >= best || (!e.entranceOnly && gap > 2.8)) continue;
+      match = e;
+      best = gap;
+      station = T.MathUtils.clamp(along, 1.2, e.length - 1.2);
     }
     if (match) {
-      match.doors.push(d);
+      if (match.doors.every((s) => Math.abs(s - station) > 2.2))
+        match.doors.push(station);
       doorCandidates.delete(match.b);
     }
   }
+  for (const [cell, walls] of cells)
+    cells.set(
+      cell,
+      walls.filter((w) => !w.entranceOnly || w.doors.length),
+    );
   for (const w of doorCandidates.values()) w.doors.push(w.length * 0.5);
   for (const [kind, path] of data.detail.curbs)
     for (let i = 1; i < path.length; i++)
@@ -120,22 +135,27 @@ export function campusExteriors(scene, data, ground) {
   for (const [x, z, r] of data.detail.fountains)
     index({ type: "jet", x, z, r }, x, z);
   const material = new T.MeshLambertMaterial(),
-    boxes = new T.InstancedMesh(new T.BoxGeometry(), material, 18000),
+    geometry = new T.BoxGeometry(),
+    boxes = new T.InstancedMesh(geometry, material, 18000),
+    portals = new T.InstancedMesh(geometry, material, 3072),
     obj = new T.Object3D(),
     color = new T.Color();
-  boxes.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  boxes.frustumCulled = false;
-  boxes.count = 0;
-  boxes.receiveShadow = true;
-  scene.add(boxes);
-  function box(x, y, z, w, h, d, yaw, tint, tilt = 0) {
-    if (boxes.count === boxes.instanceMatrix.count) return;
+  portals.castShadow = true;
+  for (const mesh of [boxes, portals]) {
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+  function box(x, y, z, w, h, d, yaw, tint, tilt = 0, mesh = boxes) {
+    if (mesh.count === mesh.instanceMatrix.count) return;
     obj.position.set(x, y, z);
     obj.rotation.set(0, yaw, tilt, "YXZ");
     obj.scale.set(w, h, d);
     obj.updateMatrix();
-    boxes.setMatrixAt(boxes.count, obj.matrix);
-    boxes.setColorAt(boxes.count++, color.set(tint));
+    mesh.setMatrixAt(mesh.count, obj.matrix);
+    mesh.setColorAt(mesh.count++, color.set(tint));
   }
   let fx, fz, range;
   function facade(e, lo, hi) {
@@ -157,74 +177,106 @@ export function campusExteriors(scene, data, ground) {
         tint,
       );
     }
-    const floor = ground(
-      e.x + dx * (lo + hi) * 0.5,
-      e.z + dz * (lo + hi) * 0.5,
-    );
-    if (e.top - floor < 2.4) return;
-    const length = hi - lo;
-    if (length > 0.15) {
-      part((lo + hi) / 2, 0.165, 0.06, length, 0.33, 0.12, "#a79a85");
-      box(
-        e.x + (dx * (lo + hi)) / 2,
-        e.top - 0.1,
-        e.z + (dz * (lo + hi)) / 2,
-        length,
-        0.22,
-        0.4,
-        yaw,
-        "#c1b49d",
+    if (!e.entranceOnly) {
+      const floor = ground(
+        e.x + dx * (lo + hi) * 0.5,
+        e.z + dz * (lo + hi) * 0.5,
       );
-    }
-    let start =
-      (Math.ceil((lo + e.baseU) / spacing - 0.5) + 0.5) * spacing - e.baseU;
-    for (let s = start; s <= hi; s += spacing) {
-      if (s < 0.46 || s > e.length - 0.46) continue;
-      const width = b.s === "glass" ? spacing * 0.92 : spacing * 0.63;
-      for (
-        let level = 0;
-        floor + level + 3.1 < e.top + 0.22 && level < 38;
-        level += 3.8
-      ) {
-        if (!level && e.doors.some((d) => Math.abs(d - s) < 1.45)) continue;
-        const sill = level + 0.96,
-          top = level + 3.23;
-        part(s, sill, 0.095, width + 0.18, 0.12, 0.24, "#b2a590");
-        if (b.s === "garage") continue;
-        part(s, top, 0.075, width + 0.18, 0.1, 0.2, "#c7b8a0");
-        part(
-          s - width * 0.5,
-          (top + sill) / 2,
-          0.053,
-          0.072,
-          top - sill,
-          0.11,
-          "#897f70",
+      if (e.top - floor < 2.4) return;
+      const length = hi - lo;
+      if (length > 0.15) {
+        part((lo + hi) / 2, 0.165, 0.06, length, 0.33, 0.12, "#a79a85");
+        box(
+          e.x + (dx * (lo + hi)) / 2,
+          e.top - 0.1,
+          e.z + (dz * (lo + hi)) / 2,
+          length,
+          0.22,
+          0.4,
+          yaw,
+          "#c1b49d",
         );
-        part(
-          s + width * 0.5,
-          (top + sill) / 2,
-          0.053,
-          0.072,
-          top - sill,
-          0.11,
-          "#897f70",
-        );
-        if (b.s === "glass")
-          part(s, (top + sill) / 2, 0.085, 0.044, top - sill, 0.16, "#727d7c");
+      }
+      let start =
+        (Math.ceil((lo + e.baseU) / spacing - 0.5) + 0.5) * spacing - e.baseU;
+      for (let s = start; s <= hi; s += spacing) {
+        if (s < 0.46 || s > e.length - 0.46) continue;
+        const width = b.s === "glass" ? spacing * 0.92 : spacing * 0.63;
+        for (
+          let level = 0;
+          floor + level + 3.1 < e.top + 0.22 && level < 38;
+          level += 3.8
+        ) {
+          if (!level && e.doors.some((d) => Math.abs(d - s) < 1.45)) continue;
+          const sill = level + 0.96,
+            top = level + 3.23;
+          part(s, sill, 0.095, width + 0.18, 0.12, 0.24, "#b2a590");
+          if (b.s === "garage") continue;
+          part(s, top, 0.075, width + 0.18, 0.1, 0.2, "#c7b8a0");
+          part(
+            s - width * 0.5,
+            (top + sill) / 2,
+            0.053,
+            0.072,
+            top - sill,
+            0.11,
+            "#897f70",
+          );
+          part(
+            s + width * 0.5,
+            (top + sill) / 2,
+            0.053,
+            0.072,
+            top - sill,
+            0.11,
+            "#897f70",
+          );
+          if (b.s === "glass")
+            part(
+              s,
+              (top + sill) / 2,
+              0.085,
+              0.044,
+              top - sill,
+              0.16,
+              "#727d7c",
+            );
+        }
       }
     }
     for (const s of e.doors) {
       if (s < lo || s > hi) continue;
-      part(s, 1.22, 0.035, 1.64, 2.44, 0.09, "#494845");
-      part(s, 1.25, 0.094, 1.49, 2.3, 0.062, "#50666c");
-      part(s, 0.37, 0.135, 1.49, 0.52, 0.07, "#676861");
-      for (const offset of [-0.76, 0, 0.76])
-        part(s + offset, 1.22, 0.143, 0.05, 2.44, 0.082, "#a0a49a");
-      for (const offset of [-0.115, 0.115])
-        part(s + offset, 1.02, 0.195, 0.035, 0.33, 0.06, "#d2c8b3");
-      part(s, 2.51, 0.29, 2.2, 0.15, 0.85, "#a69c8c");
-      part(s, 0.055, 0.36, 1.97, 0.11, 0.76, "#c4b7a3");
+      const x = e.x + dx * s,
+        z = e.z + dz * s,
+        base = ground(x, z);
+      function door(offset, level, front, w, h, d, tint) {
+        box(
+          x + dx * offset + nx * front,
+          base + level,
+          z + dz * offset + nz * front,
+          w,
+          h,
+          d,
+          yaw,
+          tint,
+          0,
+          portals,
+        );
+      }
+      door(0, 1.49, 0.06, 2.12, 2.98, 0.14, "#393632");
+      door(0, 0.035, 0.48, 2.38, 0.13, 1.02, "#b9af9c");
+      for (const side of [-1, 1]) {
+        door(side * 1.04, 1.46, 0.16, 0.17, 2.92, 0.36, "#b3a58e");
+        door(side * 0.47, 1.23, 0.145, 0.9, 2.32, 0.055, "#4a6368");
+        door(side * 0.47, 0.28, 0.193, 0.88, 0.39, 0.044, "#636965");
+        door(side * 0.47, 1.08, 0.246, 0.67, 0.054, 0.075, "#c4c4b4");
+        door(side * 0.85, 2.88, 0.46, 0.085, 0.15, 0.86, "#565b56");
+      }
+      door(0, 1.22, 0.2, 0.07, 2.4, 0.075, "#a5a69d");
+      door(0, 2.61, 0.15, 1.89, 0.32, 0.075, "#617a80");
+      door(0, 2.4, 0.22, 1.96, 0.09, 0.12, "#a5a69d");
+      door(0, 2.98, 0.69, 2.39, 0.095, 1.52, "#504d48");
+      door(0, 3.075, 0.69, 2.39, 0.105, 1.52, "#b9ac96");
       if (!b.n) continue;
       let sign = signs.get(b);
       if (!sign) {
@@ -236,13 +288,18 @@ export function campusExteriors(scene, data, ground) {
             side: T.DoubleSide,
           }),
         );
+        sign.visible = false;
         signs.set(b, sign);
         scene.add(sign);
       }
-      const x = e.x + dx * s,
-        z = e.z + dz * s;
+      if (
+        sign.visible &&
+        Math.hypot(sign.position.x - fx, sign.position.z - fz) <
+          Math.hypot(x - fx, z - fz)
+      )
+        continue;
       sign.visible = true;
-      sign.position.set(x + 0.13 * nx, ground(x, z) + 2.88, z + 0.13 * nz);
+      sign.position.set(x + 0.2 * nx, base + 3.39, z + 0.2 * nz);
       sign.rotation.y = Math.atan2(nx, nz);
     }
   }
@@ -307,7 +364,7 @@ export function campusExteriors(scene, data, ground) {
     fx = eye.x;
     fz = eye.z;
     range = targetRange;
-    boxes.count = 0;
+    boxes.count = portals.count = 0;
     signs.forEach((s) => (s.visible = false));
     const nearby = new Set();
     for (
@@ -341,9 +398,11 @@ export function campusExteriors(scene, data, ground) {
       if (e.type === "wall") facade(e, lo, hi);
       else linear(e, lo, hi);
     }
-    boxes.visible = boxes.count > 0;
-    boxes.instanceMatrix.needsUpdate = true;
-    if (boxes.instanceColor) boxes.instanceColor.needsUpdate = true;
+    for (const mesh of [boxes, portals]) {
+      mesh.visible = mesh.count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
     for (const [b, s] of signs)
       if (!s.visible) {
         s.removeFromParent();

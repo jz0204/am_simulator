@@ -262,7 +262,10 @@ export function groundMaterial(
             // A subtle mowing pattern reads as a lawn in motion. High-frequency
             // texture stays at blade scale, while the survey supplies the outline.
             float stripe=.5+.5*cos(align.x*.84+sin(align.y*.043)*.16);
-            vec3 lawn=vec3(.126,.257,.087)*(.87+.18*luma+.057*stripe)*(1.+turf*.40+grains.r*.13);
+            float moisture=.5+.5*sin(align.x*.068+.9*sin(align.y*.11))*cos(align.y*.081)+broad*.27;
+            float worn=(1.-smoothstep(.11,1.05,abs(border)))*.23;
+            vec3 grass=mix(vec3(.109,.227,.084),vec3(.162,.264,.082),smoothstep(.15,.92,moisture));
+            vec3 lawn=mix(grass,vec3(.255,.239,.125),worn)*(.87+.18*luma+.057*stripe)*(1.+turf*.40+grains.r*.13);
             vec3 surface=mix(mix(plan,aerial,.13),lawn,grassWeight);
             surface=mix(surface,streetFinish(groundXZ,align,border,grains.r,broad,footprint),road);
             surface=mix(surface,sidewalkFinish(align,groundXZ,border,grains.g,footprint),walk);

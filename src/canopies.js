@@ -80,7 +80,8 @@ export function closeCanopies(scene, ground) {
     }
     for (let j = 0; j < 12; j++) {
       const theta = (j + 0.3 * rng()) * 2.4,
-        r = 0.16 + rng() * 0.19;
+        r = (0.16 + rng() * 0.19) * [1.15, 0.88, 1.02][variant],
+        rise = [0.54, 0.65, 0.58][variant] + 0.045 * Math.sin(theta + variant);
       const joint = new T.Vector3(
         Math.cos(theta) * r * 0.66,
         0.39 + rng() * 0.13,
@@ -92,10 +93,10 @@ export function closeCanopies(scene, ground) {
       limb(origin, crook, 0.025, 0.018);
       limb(crook, joint, 0.018, 0.011);
       for (let k = 0; k < 3; k++) {
-        const angle = theta + (k - 1) * 0.47;
+        const angle = theta + (k - 1) * (0.32 + 0.28 * rng());
         const end = new T.Vector3(
           Math.cos(angle) * r,
-          0.57 + rng() * 0.23,
+          rise + rng() * 0.18 + 0.24 * (0.3 - r),
           Math.sin(angle) * r,
         );
         limb(joint, end, 0.013, 0.005);
@@ -137,7 +138,11 @@ export function closeCanopies(scene, ground) {
           for (let i = 0; i < pos.count; i++) {
             const light =
               0.51 + 0.42 * pos.getY(i) + 0.09 * pos.getX(i) + rng() * 0.07;
-            colors.set([light * 0.97, light, light * 0.92], i * 3);
+            const sun = T.MathUtils.smoothstep(pos.getY(i), 0.42, 0.87);
+            colors.set(
+              [light * (0.85 + 0.18 * sun), light, light * (0.97 - 0.13 * sun)],
+              i * 3,
+            );
           }
           leaf.setAttribute("color", new T.BufferAttribute(colors, 3));
           leaves.push(leaf);

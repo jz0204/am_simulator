@@ -119,17 +119,16 @@
             <dd id="result-early"></dd>
           </div>
         </dl>
-        <label id="result-auto-label"
-          ><input type="checkbox" id="result-auto" /> Schedule the next
-          transfer</label
-        >
-        <button id="result-next">Next transfer</button>
+        <p class="upcoming-class">
+          Next class · <strong id="upcoming-room"></strong>
+        </p>
+        <button id="result-next">Run to next class</button>
         <button id="result-done">Free roam</button>
       </section>
       <button id="class-quick" hidden>
         <i data-icon="class-run"></i>Run to class
       </button>
-      <aside id="class-hud" hidden aria-label="Class change">
+      <aside id="class-hud" hidden aria-label="Run to class">
         <strong id="class-title"></strong><span id="class-clock"></span>
         <div>
           <b id="class-arrow" aria-hidden="true">↑</b>
@@ -441,25 +440,20 @@
       </div>
       <div class="controls-body sim-body">
         <fieldset>
-          <legend>Class change</legend>
+          <legend>Run to class</legend>
           <p>
             Follow the gold route. Ride the street, walk the sidewalks and stop
             at signs. Crashes cost time. Get back up and remount to continue.
             Violations cost points. Reach the glowing ring before the bell.
           </p>
-          <label
-            ><input type="checkbox" id="class-auto" checked /> Schedule the next
-            run after arrival</label
-          >
-          <button id="class-start" class="settings-link">
-            Start random run
-          </button>
+          <button id="class-start" class="settings-link">Run to class</button>
           <details>
             <summary>Timetable and riding rules</summary>
             <p>
-              Trips pair archived classroom assignments into a fictional day.
-              The other station pairs are practice transfers. Reach the marked
-              entrance or plaza on foot to finish.
+              Three runs pair archived classroom assignments. Other runs use
+              practice timetables, including a seminar in the Academic Building
+              and a research workshop at Evans Library. Walk through the
+              entrance marker to arrive in the classroom.
             </p>
             <p>
               <a
