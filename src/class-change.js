@@ -58,7 +58,7 @@ export function classTrip(index) {
     (length[0] + length[2]) / 4.0 +
       length[1] / 8.2 +
       points.filter((p) => p[3]).length * 4 +
-      34,
+      38,
   );
   return {
     index,
@@ -114,17 +114,10 @@ export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
       return;
     }
   }
-  if (
-    d >
-    (point[3] && t.cleared
-      ? 8
-      : t.next === t.points.length - 1
-        ? 5
-        : point[2] === 1 || t.points[t.next + 1][2] !== point[2]
-          ? 2.5
-          : 7)
-  )
-    return;
+  // Follow bends to the corner before pointing across the next street or facade.
+  const radius =
+    point[3] && t.cleared ? 8 : t.next === t.points.length - 1 ? 5 : 2.5;
+  if (d > radius) return;
   if (point[2] === 1) {
     if (!riding) return;
   } else if (riding) return;
