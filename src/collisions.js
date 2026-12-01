@@ -1,0 +1,68 @@
+// Ground-plane oriented boxes, in metres, centred on each rendered body.
+// Each full-size bus fits within one grid cell of every possible contact.
+const shapes = {
+  1: [0.94, 2.11],
+  2: [0.3, 0.25],
+  4: [0.33, 0.57],
+  8: [1.29, 5.82],
+};
+const size = 14;
+const key = (x, z) => Math.floor(x / size) * 2048 + Math.floor(z / size);
+function overlap(x, z, yaw, mode, b) {
+  const [w, l] = shapes[mode],
+    [bw, bl] = shapes[b.mode];
+  const dx = b.x - x,
+    dz = b.z - z;
+  if (Math.abs(dx) > w + l + bw + bl || Math.abs(dz) > w + l + bw + bl)
+    return 0;
+  const sin = Math.sin(yaw),
+    cos = Math.cos(yaw),
+    bs = Math.sin(b.yaw),
+    bc = Math.cos(b.yaw);
+  const ac = Math.abs(sin * bs + cos * bc),
+    as = Math.abs(sin * bc - cos * bs);
+  return Math.min(
+    w + bw * ac + bl * as - Math.abs(dx * cos - dz * sin),
+    l + bw * as + bl * ac - Math.abs(dx * sin + dz * cos),
+    bw + w * ac + l * as - Math.abs(dx * bc - dz * bs),
+    bl + w * as + l * ac - Math.abs(dx * bs + dz * bc),
+  );
+}
+export class CollisionGrid {
+  cells = new Map();
+  locations = new Map();
+  clear() {
+    this.cells.clear();
+    this.locations.clear();
+  }
+  add(b) {
+    if (!shapes[b.mode]) return;
+    const at = key(b.x, b.z),
+      old = this.locations.get(b);
+    if (at === old) return;
+    if (old !== undefined) this.cells.get(old)?.delete(b);
+    if (!this.cells.has(at)) this.cells.set(at, new Set());
+    this.cells.get(at).add(b);
+    this.locations.set(b, at);
+  }
+  hit(x, z, yaw, mode, ignore, previous) {
+    const at = key(x, z);
+    for (let c = -1; c <= 1; c++)
+      for (let r = -1; r <= 1; r++) {
+        const list = this.cells.get(at + 2048 * c + r);
+        if (!list) continue;
+        for (const b of list) {
+          if (b === ignore || b.gone) continue;
+          const depth = overlap(x, z, yaw, mode, b);
+          if (
+            depth > 0.002 &&
+            (!previous ||
+              depth >
+                overlap(previous.x, previous.z, previous.yaw, mode, b) - 0.0001)
+          )
+            return b;
+        }
+      }
+    return null;
+  }
+}

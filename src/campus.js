@@ -1,3 +1,4 @@
+import { lawn } from "./lawn.js";
 import * as T from "three";
 import { plantTrees } from "./trees.js";
 import { instanceLayer, fillLayer } from "./instances.js";
@@ -746,6 +747,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
         });
     }
   }
+  const grass = lawn(scene, photography, ground);
   const updateExteriors = campusExteriors(scene, data, ground);
   const updateFixtures = streetDetails(scene, data, ground);
   const updateCars = parkedCars(scene, data.cars, ground);
@@ -761,6 +763,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
   const walkHeight = (x, z) => (onField(x, z) ? fieldY : ground(x, z));
   const updateView = (p, focus, walking, quality) => {
     photography.update(p, focus, quality, ground);
+    grass(p, quality);
     updateTextureQuality(quality);
     updateAreaTerrain(tiles.update(p, focus, quality));
     updateAreaBuildings(p, focus, quality);

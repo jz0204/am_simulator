@@ -1446,3 +1446,131 @@ body:not(.arrived) #world {
     height: min(43dvh, 415px);
   }
 }
+
+.sim-body fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.sim-body legend,
+.room-body label {
+  font:
+    600 13px "DM Sans",
+    Arial,
+    sans-serif;
+  color: var(--ink);
+  margin-bottom: 10px;
+  display: block;
+}
+.traffic-mode {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #e6dfd3;
+  border-radius: 7px;
+  margin: 3px 0 10px;
+}
+.traffic-mode label {
+  flex: 1;
+  position: relative;
+  text-align: center;
+  cursor: pointer;
+}
+.traffic-mode input {
+  position: absolute;
+  opacity: 0;
+}
+.traffic-mode span {
+  display: block;
+  border-radius: 4px;
+  padding: 10px 5px;
+  font-size: 13px;
+}
+.traffic-mode input:checked + span,
+.room-primary {
+  background: var(--wine);
+  color: #fff8e9;
+}
+.traffic-mode input:focus-visible + span {
+  outline: 2px solid var(--ink);
+}
+.setting-note {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 8px 0 14px;
+  color: #64584c;
+}
+.sim-body select,
+.room-body input {
+  border: 1px solid #bfb9ab;
+  border-radius: 4px;
+  padding: 7px 9px;
+  color: var(--ink);
+  background: #fffdf7;
+  font: inherit;
+}
+.sim-body select {
+  font-size: 13px;
+}
+.room-body input {
+  min-width: 0;
+  width: 100%;
+}
+.room-body form {
+  margin-top: 22px;
+}
+.room-line {
+  display: flex;
+  gap: 8px;
+}
+.room-line button,
+.room-primary,
+.settings-link {
+  border-radius: 5px;
+  padding: 9px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.room-line button,
+.settings-link {
+  color: var(--wine);
+  background: #e9e1d6;
+}
+.room-primary {
+  margin-top: 10px;
+}
+.room-body p,
+.room-body ul {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.room-body ul {
+  padding-left: 20px;
+}
+#room-code,
+#active-code {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+#room-open.is-live {
+  color: var(--wine);
+}
+@media (max-width: 850px) {
+  #simulation-open span,
+  #room-open span {
+    display: none;
+  }
+  .mast-actions {
+    gap: 8px;
+  }
+}
+@media (max-width: 620px) {
+  .mast-actions {
+    gap: 0;
+  }
+  .primary-nav .nav-item span {
+    display: none;
+  }
+}

@@ -1,0 +1,96 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CollisionGrid } from "../src/collisions.js";
+import {
+  CampusActivity,
+  StreetNetwork,
+  Transit,
+  FOOT,
+  SCOOTER,
+} from "../src/mobility.js";
+
+test("oriented vehicle boxes span cells and let overlapping walkers step out", () => {
+  const grid = new CollisionGrid(),
+    bus = { x: 13.9, z: 0, mode: 8, yaw: Math.PI / 2 };
+  grid.add(bus);
+  assert.equal(grid.hit(19, 0, 0, FOOT), bus);
+  assert.equal(grid.hit(13.9, 2.3, 0, FOOT), null);
+  assert.equal(grid.hit(19.8, 0, 0, FOOT, null, { x: 19, z: 0, yaw: 0 }), null);
+  bus.x = 50;
+  grid.add(bus);
+  assert.equal(grid.hit(19, 0, 0, FOOT), null);
+});
+test("a speeding scooter stops at a crossing pedestrian and resumes when clear", () => {
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, 0, 0],
+      [0, 80, 0],
+    ],
+    ways: [[0, 6, 0, 0, 1]],
+  });
+  const sim = new CampusActivity(
+    graph,
+    new Transit([]),
+    () => 0,
+    () => false,
+    null,
+  );
+  const a = {
+    id: 1,
+    mode: SCOOTER,
+    edge: graph.out[0][0],
+    zone: 0,
+    s: 10,
+    offset: 0,
+    yaw: 0,
+    speed: 12,
+    cruise: 5,
+    gait: 0,
+    wait: 0,
+    cooldown: 0,
+    bump: 0,
+  };
+  sim.position(a);
+  sim.actors = [a];
+  sim.settings.madness = true;
+  const walker = { x: a.x, z: 13, yaw: 0, mode: FOOT };
+  sim.rebuild([walker]);
+  for (let i = 0; i < 5; i++) sim.move(0.05, walker, true);
+  assert.ok(sim.contacts > 0);
+  assert.ok(a.speed === 0 && a.z < walker.z);
+  assert.equal(sim.grid.hit(a.x, a.z, a.yaw, a.mode, a), null);
+  sim.rebuild([]);
+  for (let i = 0; i < 75; i++) sim.move(0.05, walker, false);
+  assert.ok(a.z > 20);
+});
+test("a scheduled bus holds its route position at contact and resumes without jumping", () => {
+  const route = {
+    number: "01",
+    line: [
+      [0, 0],
+      [0, 300],
+      [0, 0],
+    ],
+    stops: [
+      ["A", 0, 0, 0],
+      ["B", 0, 300, 1],
+    ],
+    campus: true,
+  };
+  const transit = new Transit([route]),
+    bus = transit.buses[0];
+  bus.phase = 0;
+  transit.update(34);
+  const grid = new CollisionGrid(),
+    walker = { x: bus.x, z: bus.z + 6.3, yaw: 0, mode: FOOT };
+  grid.add(walker);
+  grid.add(bus);
+  const z = bus.z;
+  for (let i = 1; i <= 20; i++) transit.update(34 + i * 0.05, grid);
+  assert.ok(bus.z - z < 1);
+  assert.ok(bus.delay > 0.7);
+  grid.clear();
+  const stopped = bus.z;
+  transit.update(35.05, grid);
+  assert.ok(bus.z > stopped && bus.z < stopped + 1);
+});

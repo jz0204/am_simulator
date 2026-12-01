@@ -1,4 +1,8 @@
 const paths = {
+  people:
+    '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5"/>',
+  sliders:
+    '<path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h2m4 0h12"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>',
   scooter:
     '<circle cx="4.6" cy="18.5" r="2.6"/><circle cx="19.4" cy="18.5" r="2.6"/><path d="M5 15.7h7.4l4.4-5.4m2.6 8.2-3.2-14h-3.1"/>',
   orbit:

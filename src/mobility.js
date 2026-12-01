@@ -1,3 +1,4 @@
+import { CollisionGrid } from "./collisions.js";
 const CELL = 180;
 export const CAR = 1,
   FOOT = 2,
@@ -177,12 +178,17 @@ export class Transit {
           id: r.number + "-" + (i + 1),
         });
     });
+    this.lastTime = 0;
     this.update(0);
   }
-  update(clock) {
+  update(clock, grid) {
+    const elapsed = Math.max(0, clock - this.lastTime);
+    this.lastTime = clock;
     for (const bus of this.buses) {
       const r = bus.route,
-        t = (clock + bus.phase) % r.period;
+        t =
+          (((clock + bus.phase - (bus.delay || 0)) % r.period) + r.period) %
+          r.period;
       let stop = r.legs.findIndex((l) => t < l.t + l.duration);
       if (stop < 0) stop = r.legs.length - 1;
       const l = r.legs[stop],
@@ -211,9 +217,23 @@ export class Transit {
       const dx = (b[0] - a[0]) / (len || 1),
         dz = (b[1] - a[1]) / (len || 1),
         s = distance - r.cumulative[lo];
-      bus.x = a[0] + dx * s - dz * 1.35;
-      bus.z = a[1] + dz * s + dx * 1.35;
-      bus.yaw = Math.atan2(dx, dz);
+      const x = a[0] + dx * s - dz * 1.35,
+        z = a[1] + dz * s + dx * 1.35,
+        yaw = Math.atan2(dx, dz);
+      bus.mode = 8;
+      if (
+        grid &&
+        elapsed &&
+        Math.abs(x - bus.x) + Math.abs(z - bus.z) > 0.001 &&
+        grid.hit(x, z, yaw, 8, bus, bus)
+      ) {
+        bus.delay = (bus.delay || 0) + elapsed;
+        continue;
+      }
+      bus.x = x;
+      bus.z = z;
+      bus.yaw = yaw;
+      grid?.add(bus);
       bus.dwell = travel <= 0;
       bus.stop = stop;
       bus.nextStop = bus.dwell ? stop : (stop + 1) % r.stops.length;
@@ -229,6 +249,12 @@ export class CampusActivity {
     this.blocked = blocked;
     this.models = models;
     this.actors = [];
+    this.grid = new CollisionGrid();
+    this.nextId = 1;
+    this.contacts = 0;
+    this.settings = { density: 1, speed: 1, madness: false };
+    this.centers = [];
+    this.localBody = { x: 0, z: 0, yaw: 0, mode: FOOT };
     this.clock = 0;
     this.lastStock = -Infinity;
     this.lastX = Infinity;
@@ -237,7 +263,8 @@ export class CampusActivity {
   position(a) {
     const { edge: e, s } = a;
     const lane =
-      a.mode === CAR
+      (a.offset || 0) +
+      (a.mode === CAR
         ? e.kind >= 3
           ? 2.0
           : e.kind === 1
@@ -245,37 +272,44 @@ export class CampusActivity {
             : 1.45
         : a.mode === SCOOTER && e.kind > 0
           ? 2.15
-          : 0.23;
+          : 0.23);
     a.x = e.x + e.dx * s - Math.cos(a.yaw) * lane;
     a.z = e.z + e.dz * s + Math.sin(a.yaw) * lane;
   }
-  stock(x, z, radius, mobile) {
+  stock(x, z, radius, mobile, zone) {
     const graph = this.graph,
       candidates = graph.nearby(x, z, radius).sort((a, b) => a.d - b.d);
-    this.actors = this.actors.filter(
-      (a) => !a.gone && Math.hypot(a.x - x, a.z - z) < radius * 1.32,
-    );
+    const { density, madness } = this.settings;
+    const local = this.actors.filter((a) => a.zone === zone);
     for (const [mode, cap] of [
-      [CAR, mobile ? 32 : 50],
-      [FOOT, mobile ? 54 : 86],
-      [SCOOTER, mobile ? 14 : 22],
+      [CAR, mobile ? 22 : 42],
+      [FOOT, mobile ? 34 : 60],
+      [SCOOTER, madness ? (mobile ? 65 : 108) : mobile ? 12 : 22],
     ]) {
       const edges = candidates.filter(({ e }) => Boolean(e.flags & mode));
       const target = Math.min(
-        cap,
+        Math.round(cap * density),
         Math.ceil(
-          edges.reduce((s, { e }) => s + e.len, 0) /
-            (mode === CAR ? 70 : mode === FOOT ? 35 : 130),
+          (edges.reduce((s, { e }) => s + e.len, 0) /
+            (mode === CAR ? 70 : mode === FOOT ? 35 : madness ? 8 : 130)) *
+            density,
         ),
       );
-      let need = target - this.actors.filter((a) => a.mode === mode).length;
+      const cohort = local.filter((a) => a.mode === mode);
+      for (const a of cohort.slice(target)) a.gone = true;
+      let need = target - cohort.length;
       for (
         let attempts = 0;
         need > 0 && edges.length && attempts < cap * 6;
         attempts++
       ) {
         const selected =
-          edges[Math.floor(graph.random() ** 1.8 * edges.length)].e;
+          edges[
+            Math.floor(
+              graph.random() ** (madness && mode === SCOOTER ? 3.5 : 1.8) *
+                edges.length,
+            )
+          ].e;
         const edge =
           selected.reverse.flags & mode && graph.random() < 0.5
             ? selected.reverse
@@ -288,6 +322,11 @@ export class CampusActivity {
               : 3.6 + graph.random() * 2.0;
         const a = {
           mode,
+          zone,
+          id: this.nextId++,
+          offset: mode === CAR ? 0 : (graph.random() - 0.5) * 0.68,
+          bump: 0,
+          cooldown: 0,
           edge,
           s: graph.random() * edge.len,
           yaw: Math.atan2(edge.dx, edge.dz),
@@ -301,7 +340,8 @@ export class CampusActivity {
         this.position(a);
         if (
           this.blocked(a.x, a.z) ||
-          this.actors.some(
+          this.grid.hit(a.x, a.z, a.yaw, mode) ||
+          local.some(
             (b) =>
               b.mode === mode &&
               (a.x - b.x) ** 2 + (a.z - b.z) ** 2 < (mode === CAR ? 50 : 1.7),
@@ -309,6 +349,8 @@ export class CampusActivity {
         )
           continue;
         this.actors.push(a);
+        local.push(a);
+        this.grid.add(a);
         need--;
       }
     }
@@ -320,13 +362,20 @@ export class CampusActivity {
         if (!lanes.has(a.edge.id)) lanes.set(a.edge.id, []);
         lanes.get(a.edge.id).push(a);
       }
-    const localBuses = this.transit.buses.filter(
-      (b) => Math.hypot(b.x - this.lastX, b.z - this.lastZ) < 820,
+    const localBuses = this.transit.buses.filter((b) =>
+      this.centers.some((p) => Math.hypot(b.x - p.x, b.z - p.z) < 820),
     );
     for (const a of this.actors) {
+      if (a.gone) continue;
+      a.bump = Math.max(0, a.bump - dt * 1.9);
+      a.cooldown = Math.max(0, a.cooldown - dt);
+      if (a.cooldown > 0) continue;
       const e = a.edge,
         remaining = e.len - a.s;
-      let speed = a.mode === CAR ? e.limit * a.cruise : a.cruise;
+      let speed =
+        a.mode === CAR
+          ? e.limit * a.cruise
+          : a.cruise * (a.mode === SCOOTER && this.settings.madness ? 2.45 : 1);
       let clearDistance = Infinity;
       if (a.mode === CAR) {
         let gap = Infinity;
@@ -373,9 +422,18 @@ export class CampusActivity {
           if (approach < 0.35) a.wait += dt;
         } else if (remaining < 3.2) a.cleared = true;
       }
-      a.speed += clamp(speed - a.speed, -5 * dt, 2.1 * dt);
+      a.speed += clamp(
+        speed - a.speed,
+        -5 * dt,
+        (a.mode === SCOOTER && this.settings.madness ? 6 : 2.1) * dt,
+      );
       let distance = Math.min(clearDistance, Math.max(0, a.speed * dt));
       if (distance === clearDistance) a.speed = 0;
+      if (!distance) continue;
+      const oldX = a.x,
+        oldZ = a.z,
+        oldYaw = a.yaw,
+        oldS = a.s;
       a.gait += distance * 3.7;
       for (let hops = 0; hops < 12 && distance > 0; hops++) {
         const room = a.edge.len - a.s;
@@ -397,9 +455,102 @@ export class CampusActivity {
       a.yaw +=
         wrap(Math.atan2(a.edge.dx, a.edge.dz) - a.yaw) * Math.min(1, dt * 8);
       this.position(a);
+      const previous = { x: oldX, z: oldZ, yaw: oldYaw };
+      const other = this.grid.hit(a.x, a.z, a.yaw, a.mode, a, previous);
+      if (other || this.blocked(a.x, a.z)) {
+        a.edge = e;
+        a.s = oldS;
+        a.x = oldX;
+        a.z = oldZ;
+        a.yaw = oldYaw;
+        a.bump = clamp(a.speed * 0.16, 0.18, 1);
+        a.speed = 0;
+        a.cooldown = a.mode === CAR ? 0.38 : 0.24 + this.graph.random() * 0.42;
+        if (other) {
+          this.contacts++;
+          if (other.id && other.edge) other.bump = Math.max(other.bump, 0.32);
+        }
+        if (a.mode !== CAR) {
+          const old = a.offset;
+          a.offset = clamp(
+            old +
+              (this.graph.random() > 0.5 ? 1 : -1) *
+                (0.32 + this.graph.random() * 0.46),
+            -1.15,
+            1.15,
+          );
+          this.position(a);
+          if (
+            this.blocked(a.x, a.z) ||
+            this.grid.hit(a.x, a.z, a.yaw, a.mode, a, previous)
+          ) {
+            a.offset = old;
+            a.x = oldX;
+            a.z = oldZ;
+          }
+        }
+      }
+      this.grid.add(a);
     }
   }
-  update(dt, eye, focus, walking, quality, visible) {
+  configure(settings) {
+    Object.assign(this.settings, settings);
+    this.lastStock = -Infinity;
+  }
+  rebuild(bodies) {
+    this.grid.clear();
+    for (const b of this.transit.buses) this.grid.add(b);
+    for (const a of this.actors) if (!a.gone) this.grid.add(a);
+    for (const b of bodies) this.grid.add(b);
+  }
+  simulate(dt, eye, focus, walking, quality, bodies) {
+    const mobile = quality === "mobile",
+      radius = walking ? (mobile ? 220 : 315) : mobile ? 430 : 590;
+    const centers = [focus];
+    for (const b of bodies)
+      if (centers.every((p) => Math.hypot(p.x - b.x, p.z - b.z) > radius))
+        centers.push(b);
+    this.rebuild(bodies);
+    if (
+      centers.length !== this.centers.length ||
+      centers.some(
+        (p, i) =>
+          Math.hypot(p.x - this.centers[i]?.x, p.z - this.centers[i]?.z) > 48,
+      ) ||
+      this.clock - this.lastStock > 2.2 ||
+      walking !== this.wasWalking ||
+      this.quality !== quality
+    ) {
+      this.actors = this.actors.filter(
+        (a) =>
+          !a.gone &&
+          centers[a.zone] &&
+          Math.hypot(a.x - centers[a.zone].x, a.z - centers[a.zone].z) <
+            radius * 1.32,
+      );
+      this.rebuild(bodies);
+      centers.forEach((p, i) => this.stock(p.x, p.z, radius, mobile, i));
+      this.actors = this.actors.filter((a) => !a.gone);
+      this.rebuild(bodies);
+      this.centers = centers.map((p) => ({ x: p.x, z: p.z }));
+      this.wasWalking = walking;
+      this.quality = quality;
+      this.lastStock = this.clock;
+      this.lastX = focus.x;
+      this.lastZ = focus.z;
+    }
+    const steps = Math.ceil(dt / 0.055);
+    for (let i = 0; i < steps; i++) {
+      const step = dt / steps;
+      this.clock += step;
+      this.transit.update(this.clock, this.grid);
+      this.move(step, eye, walking);
+    }
+  }
+  playerBlocked(x, z, yaw, mode, previous) {
+    return this.grid.hit(x, z, yaw, mode, this.localBody, previous);
+  }
+  update(eye, focus, walking, quality, visible) {
     const m = this.models;
     m.begin();
     if (!visible) {
@@ -410,23 +561,14 @@ export class CampusActivity {
       z = focus.z,
       mobile = quality === "mobile",
       radius = walking ? (mobile ? 220 : 315) : mobile ? 430 : 590;
-    if (
-      Math.hypot(x - this.lastX, z - this.lastZ) > 48 ||
-      this.clock - this.lastStock > 2.2 ||
-      walking !== this.wasWalking
-    ) {
-      this.stock(x, z, radius, mobile);
-      this.lastStock = this.clock;
-      this.lastX = x;
-      this.lastZ = z;
-      this.wasWalking = walking;
-    }
-    if (dt > 0) this.move(dt, eye, walking);
     for (const a of this.actors) {
-      if (a.gone) continue;
+      if (a.gone || Math.hypot(a.x - x, a.z - z) > radius * 1.32) continue;
       const h = this.ground(a.x, a.z) + 0.035;
-      if (a.mode === CAR) m.car(a, h);
-      else m.person(a, h, a.mode === SCOOTER);
+      const far =
+        Math.hypot(a.x - eye.x, a.z - eye.z) >
+        (mobile ? 32 : quality === "balanced" ? 52 : 95);
+      if (a.mode === CAR) m.car(a, h, far);
+      else m.person(a, h, a.mode === SCOOTER, far);
     }
     for (const bus of this.transit.buses)
       if (Math.hypot(bus.x - x, bus.z - z) < (walking ? 520 : 1100))

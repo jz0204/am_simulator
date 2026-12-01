@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { scooterGeometry } from "./traffic-models.js";
 
 // Coordinates are relative to the student's feet. The student faces local -Z.
-export function createPlayer(scene) {
+export function createPlayer(scene, shirtColor = "#68283d") {
   const root = new T.Group(),
     body = new T.Group(),
     paint = new T.MeshLambertMaterial({ vertexColors: true });
@@ -31,7 +31,7 @@ export function createPlayer(scene) {
     pieces.forEach((p) => p.dispose());
     return mesh;
   }
-  const shirt = "#68283d",
+  const shirt = shirtColor,
     denim = "#36434c",
     skin = "#b97e58",
     hair = "#392a26",
@@ -87,6 +87,27 @@ export function createPlayer(scene) {
   scooter.rotation.y = Math.PI;
   scooter.scale.setScalar(1.13);
   root.add(scooter);
+  const shadowCanvas = document.createElement("canvas");
+  shadowCanvas.width = shadowCanvas.height = 64;
+  const ctx = shadowCanvas.getContext("2d"),
+    fade = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  fade.addColorStop(0, "rgba(40,34,28,.5)");
+  fade.addColorStop(1, "rgba(40,34,28,0)");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 64, 64);
+  const contact = new T.Mesh(
+    new T.PlaneGeometry(1, 1),
+    new T.MeshBasicMaterial({
+      map: new T.CanvasTexture(shadowCanvas),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    }),
+  );
+  contact.rotation.x = -Math.PI / 2;
+  contact.position.y = 0.028;
+  root.add(contact);
   let phase = 0;
   return {
     root,
@@ -95,6 +116,7 @@ export function createPlayer(scene) {
       root.position.copy(position);
       root.rotation.y = yaw;
       scooter.visible = riding;
+      contact.scale.set(0.75, riding ? 1.36 : 0.72, 1);
       const active = travel > 0.0001;
       body.position.set(
         0,

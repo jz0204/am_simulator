@@ -1,4 +1,5 @@
 import "./style.css";
+import { setupPlay } from "./play-panel.js";
 import { asset } from "./assets.js";
 import { places, numberFor } from "./places.js";
 import { icon, mountIcons } from "./icons.js";
@@ -353,6 +354,7 @@ function onState(s) {
   if (!$("loading").hidden) {
     $("loading").hidden = true;
     document.body.classList.add("arrived");
+    sim.onArrival?.();
   }
   const renderSize = sim.canvas.width + " × " + sim.canvas.height + " px";
   if ($("render-size").textContent !== renderSize)
@@ -569,6 +571,8 @@ window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (k === "v") switchMode();
   else if (k === "e") ride();
+  else if (k === "t" && !sim.flat) openDialog("simulation-dialog");
+  else if (k === "p" && !sim.flat) openDialog("room-dialog");
   else if (k === "m") openDialog("map-dialog");
   else if (k === "g") openDialog("guide-dialog");
   else if (k === "?") openDialog("controls-dialog");
@@ -650,6 +654,10 @@ async function init() {
   visit(index, false);
   if (!sim.flat) sim.switchMode();
   updateMode();
+  if (!sim.flat) setupPlay(sim, openDialog, updateMode);
+  else
+    for (const id of ["simulation-open", "room-open", "controls-simulation"])
+      $(id).hidden = true;
   sim.start();
 }
 init().catch((error) => {

@@ -1,6 +1,7 @@
 import { bounds, inWorld } from "./world.js";
 import { CampusActivity, StreetNetwork, Transit, clamp } from "./mobility.js";
 import { makeTrafficModels } from "./traffic-models.js";
+import { SharedWorld } from "./shared-world.js";
 import { createPlayer } from "./player.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -88,6 +89,7 @@ export class Simulator {
       makeTrafficModels(sim.scene),
     );
     sim.avatar = createPlayer(sim.scene);
+    sim.shared = new SharedWorld(sim);
     return sim;
   }
   constructor(canvas, onState) {
@@ -95,6 +97,12 @@ export class Simulator {
     this.onState = onState;
     this.touch = matchMedia("(pointer:coarse)").matches;
     this.quality = "auto";
+    this.automaticProfile = this.touch
+      ? "mobile"
+      : (navigator.deviceMemory && navigator.deviceMemory <= 4) ||
+          (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)
+        ? "balanced"
+        : "high";
     this.motionRatio = 1.25;
     this.moving = false;
     this.activeFrames = 0;
@@ -180,11 +188,7 @@ export class Simulator {
     this.resizeCanvas();
   }
   get profile() {
-    return this.quality === "auto"
-      ? this.touch
-        ? "mobile"
-        : "high"
-      : this.quality;
+    return this.quality === "auto" ? this.automaticProfile : this.quality;
   }
   schedule() {
     if (
@@ -201,7 +205,8 @@ export class Simulator {
     this.schedule();
   }
   setQuality(quality) {
-    if (!["auto", "balanced", "high", "ultra"].includes(quality)) return;
+    if (!["auto", "mobile", "balanced", "high", "ultra"].includes(quality))
+      return;
     this.quality = quality;
     this.renderer.shadowMap.enabled = this.profile !== "mobile";
     const sizes = { mobile: 512, balanced: 1024, high: 2048, ultra: 4096 };
@@ -235,9 +240,15 @@ export class Simulator {
         ? Math.min(native, this.moving ? this.motionRatio : 1.75)
         : this.quality === "ultra"
           ? Math.max(native, 1.5)
-          : this.quality === "balanced"
-            ? Math.min(native, 1)
-            : native;
+          : this.profile === "balanced"
+            ? Math.min(
+                native,
+                this.moving && this.quality === "auto" ? this.motionRatio : 1,
+                1,
+              )
+            : this.quality === "auto" && this.moving
+              ? Math.min(native, this.motionRatio)
+              : native;
     const ratio = Math.min(
       requested,
       Math.sqrt(pixels / (w * h)),
@@ -496,6 +507,61 @@ export class Simulator {
     this.pitch = 0.16;
     this.invalidate();
   }
+  roomPose() {
+    return this.shared.pose();
+  }
+  shareWorld(pose) {
+    return this.shared.snapshot(pose);
+  }
+  receiveWorld(snapshot) {
+    this.shared.receive(snapshot);
+  }
+  arriveAtRoom([x, z, yaw]) {
+    const a = Math.random() * Math.PI * 2;
+    this.travelTo(x + Math.sin(a) * 2.8, z + Math.cos(a) * 2.8, false, {
+      x: x - Math.sin(yaw) * 25,
+      z: z - Math.cos(yaw) * 25,
+    });
+  }
+  leaveRoom() {
+    if (!this.shared) return;
+    if (this.shared.traffic.size || this.wasGuest) {
+      this.activity.actors = [];
+      this.activity.lastStock = -Infinity;
+      this.wasGuest = false;
+    }
+    this.shared.clear();
+    this.invalidate();
+  }
+  simulate(dt) {
+    const a = this.activity,
+      p = this.player,
+      people = this.shared.update(dt);
+    Object.assign(a.localBody, {
+      x: p.x,
+      z: p.z,
+      yaw: this.avatarYaw,
+      mode: this.riding ? 4 : 2,
+    });
+    const bodies =
+      this.walking || this.room?.role === "host"
+        ? [a.localBody, ...people]
+        : people;
+    if (this.room?.role === "guest") {
+      this.wasGuest = true;
+      a.rebuild(bodies);
+      return;
+    }
+    const t = this.walking ? p : this.controls.target;
+    a.simulate(
+      this.activityEnabled ? dt * a.settings.speed : 0,
+      p,
+      t,
+      this.walking,
+      this.profile,
+      bodies,
+    );
+  }
   setActivity(enabled) {
     this.activityEnabled = enabled;
     this.simLast = 0;
@@ -509,7 +575,7 @@ export class Simulator {
     this.invalidate();
   }
   scheduleActivity() {
-    if (this.activityEnabled && !document.hidden) {
+    if ((this.activityEnabled || this.room?.members.size) && !document.hidden) {
       const delay = this.panel
         ? 350
         : this.walking
@@ -527,9 +593,18 @@ export class Simulator {
       n = Math.max(1, Math.ceil(Math.hypot(x, z) / 0.38));
     const oldX = p.x,
       oldZ = p.z;
+    const mode = this.riding ? 4 : 2,
+      a = this.activity;
+    const blocked = (x, z) =>
+      this.campus.blocked(x, z) ||
+      a.playerBlocked(x, z, this.avatarYaw, mode, {
+        x: p.x,
+        z: p.z,
+        yaw: this.avatarYaw,
+      });
     for (let i = 0; i < n; i++) {
-      if (!this.campus.blocked(p.x + x / n, p.z)) p.x += x / n;
-      if (!this.campus.blocked(p.x, p.z + z / n)) p.z += z / n;
+      if (x && !blocked(p.x + x / n, p.z)) p.x += x / n;
+      if (z && !blocked(p.x, p.z + z / n)) p.z += z / n;
     }
     p.y = this.campus.walkHeight(p.x, p.z);
     this.stepDistance = Math.hypot(p.x - oldX, p.z - oldZ);
@@ -694,13 +769,11 @@ export class Simulator {
       clearTimeout(this.ambientTimer);
       if (document.hidden) return;
       this.inFrame = true;
-      const simDt =
-        this.activityEnabled && this.simLast
-          ? Math.min((time - this.simLast) / 1000, 0.35)
-          : 0;
+      const simDt = this.simLast
+        ? Math.min((time - this.simLast) / 1000, 0.35)
+        : 0;
       this.simLast = time;
-      this.activity.clock += simDt;
-      this.transit.update(this.activity.clock);
+      this.simulate(simDt);
       if (this.panel) {
         this.mapTick?.();
         this.inFrame = false;
@@ -754,7 +827,7 @@ export class Simulator {
           damped ||
           Math.abs(this.scooterSpeed) > 0.02,
       );
-      if (this.profile === "mobile")
+      if (this.profile === "mobile" || this.quality === "auto")
         this.adaptResolution(
           continuous || this.dragging || this.looking,
           elapsed,
@@ -795,7 +868,6 @@ export class Simulator {
         (Math.atan2(this.direction.x, -this.direction.z) / rad + 360) % 360;
       this.campus.updateView(cp, t, this.walking, this.profile);
       this.activity.update(
-        simDt,
         this.walking ? this.player : cp,
         t,
         this.walking,

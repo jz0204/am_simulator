@@ -162,14 +162,31 @@ export function makeTrafficModels(scene) {
     }),
     92,
   );
-  const torso = pool(personTorso(), 190);
+  const distantWalk = pool(
+    model((b, c) => {
+      c(0, 1.14, 0, 0.2, 0.17, 0.58, "#dedbd5", 0, 0, 6);
+      c(0, 1.62, 0, 0.12, 0.105, 0.27, "#d4ab87", 0, 0, 6);
+      for (const side of [-1, 1])
+        b(side * 0.1, 0.44, 0, 0.13, 0.82, 0.15, "#55565c");
+    }),
+    275,
+  );
+  const distantScooter = pool(scooterGeometry(), 193);
+  const distantCar = pool(
+    model((b) => {
+      b(0, 0.67, 0, 1.78, 0.57, 4.1, "#eceae3");
+      b(0, 1.08, -0.1, 1.4, 0.4, 1.9, "#62757b");
+    }),
+    85,
+  );
+  const torso = pool(personTorso(), 260);
   const leg = pool(
     model((b, c, p, oval) => {
       oval(0, -0.195, 0, 0.183, 0.469, 0.202, "#49515b");
       oval(0, -0.565, 0, 0.143, 0.45, 0.165, "#4c535d");
       oval(0, -0.777, 0.048, 0.153, 0.115, 0.26, "#615d54");
     }),
-    365,
+    520,
   );
   const arm = pool(
     model((b, c, p, oval) => {
@@ -177,9 +194,9 @@ export function makeTrafficModels(scene) {
       oval(0, -0.255, 0.006, 0.099, 0.23, 0.11, "#cf9e79");
       oval(0, -0.397, 0.035, 0.093, 0.182, 0.101, "#cf9e79", -0.17);
     }),
-    365,
+    520,
   );
-  const scooters = pool(scooterGeometry(), 61);
+  const scooters = pool(scooterGeometry(), 190);
   const busBody = pool(
     model((b, c) => {
       b(0, 1.55, 0, 2.52, 2.46, 11.5, "#dfdaca");
@@ -234,19 +251,29 @@ export function makeTrafficModels(scene) {
     begin() {
       for (const m of layers) m.count = 0;
     },
-    car(a, h) {
+    car(a, h, far) {
+      if (far) {
+        place(distantCar, a.x, h, a.z, a.yaw, paint[a.shade % paint.length]);
+        return;
+      }
       shadow(a.x, h, a.z, a.yaw, 2.6, 5.15);
       place(carBody, a.x, h, a.z, a.yaw, paint[a.shade % paint.length]);
       place(carParts, a.x, h, a.z, a.yaw);
     },
-    person(a, h, riding) {
+    person(a, h, riding, far) {
+      if (far) {
+        const color = clothes[a.shade % clothes.length];
+        place(distantWalk, a.x, h + (riding ? 0.18 : 0), a.z, a.yaw, color);
+        if (riding) place(distantScooter, a.x, h, a.z, a.yaw);
+        return;
+      }
       shadow(a.x, h, a.z, a.yaw, 0.81, riding ? 1.55 : 0.72);
       const size = 0.91 + (a.shade % 11) * 0.016,
         clothing = clothes[a.shade % clothes.length],
         s = Math.sin(a.yaw),
         c = Math.cos(a.yaw);
       if (riding) {
-        place(scooters, a.x, h, a.z, a.yaw);
+        place(scooters, a.x, h, a.z, a.yaw, identity, -(a.bump || 0) * 0.15);
         h += 0.19;
       }
       const stride = riding ? 0 : Math.sin(a.gait) * Math.min(1, a.speed) * 0.4;
@@ -257,7 +284,7 @@ export function makeTrafficModels(scene) {
         a.z,
         a.yaw,
         clothing,
-        0,
+        (a.bump || 0) * 0.42,
         size,
       );
       for (const side of [-1, 1]) {

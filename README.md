@@ -15,10 +15,10 @@ The development server uses port 3000. Imagery, models, routes, fonts and other 
 
 ```sh
 npm run build
-npm run preview
+npm start
 ```
 
-Serve the contents of `dist/` from a static host. The build works at a domain root or in a subdirectory. For a single downloadable file with embedded assets, run `npm run build:offline` and open `dist/aggieland.html` in a WebGL 2 browser.
+The production server serves the build and multiplayer rooms on port 3000. Set `PORT` to change it. For HTTPS hosting, forward WebSocket upgrades on `/campus-rooms` to this server. You can also serve the contents of `dist/` from a static host. The build works at a domain root or in a subdirectory. For a single downloadable file with embedded assets, run `npm run build:offline` and open `dist/aggieland.html` in a WebGL 2 browser.
 
 ## Explore
 
@@ -27,7 +27,14 @@ Serve the contents of `dist/` from a static host. The build works at a domain ro
 - Choose **Ride a scooter** or press **E** to mount or dismount. W accelerates, S brakes and then reverses, A and D steer, and Space brakes. On touchscreens, use the movement pad and brake button. The scooter reaches 17 m/s on pavement and 10 m/s on grass.
 - Open **Campus map** with **M**. Select **Entire campus**, tap a location, and choose **Walk here** or **Ride here**. Select an **AggieSpirit route** to see its alignment, stops and moving buses. Choose a named stop to explore it or **Watch bus** to follow a vehicle currently inside the map.
 - Press **G** for the searchable landmark guide, **?** for controls and **F** for fullscreen. Each landmark has a linkable URL fragment such as `#academic-building`.
-- Choose a lighting preset for a different time of day. **Controls → Render quality** adjusts aerial detail and shadows. Automatic adjusts rendering resolution during touchscreen movement and sharpens the image at rest. **Animate campus traffic** pauses or resumes traffic. Animation also pauses when the tab is hidden.
+- Choose a lighting preset for a different time of day. Open **Simulation** (T) to select Low, Medium, High, Ultra or Automatic graphics quality. Low reduces aerial texture resolution, switches off shadow maps and draws cheaper distant models. Medium, High and Ultra add grass geometry where the site plan records lawn. Quality preferences stay on the device.
+- In **Simulation**, choose Everyday or **Scooter Madness**, Quiet, Normal or Busy traffic, and playback speeds from ½× to 2×. **Animate campus traffic** pauses the simulation. Player movement stays independent. Scooter Madness increases the number and speed of riders. Oriented collision boxes stop walkers, cars, buses and scooters at contact. Riders wobble, hesitate and try to move around queues.
+
+## Play together
+
+Choose **Play together** (P), enter a name and create a room. Friends can open the invite link or enter its eight-character code on the same site. Up to eight players can join. Friends appear as named third-person avatars, can ride scooters and share the host’s traffic, bus clock and collision outcomes. The host can change simulation settings. Each player controls their own graphics quality. Closing the host’s session ends the room.
+
+The included Node server relays room messages over a same-origin WebSocket, including on networks that restrict peer connections. A static deployment uses PeerJS Cloud for signaling and WebRTC for gameplay. These services are contacted when a player creates or joins a room. WebRTC availability depends on the participants’ network and browser settings. To connect a static host to your own running room server, set `VITE_ROOM_RELAY_URL` to its `wss://…/campus-rooms` URL at build time and set `ROOM_ORIGINS` on the server to the comma-separated list of allowed web origins. `npm test` runs the collision regressions.
 
 ## Campus and transit
 

@@ -42,7 +42,7 @@ export function campusPhotography(invalidate, anisotropy) {
   function atlas(rows, channel, size) {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = size * 2;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { willReadFrequently: channel === 1 });
     rows.forEach((images, i) =>
       ctx.drawImage(
         images[channel],
