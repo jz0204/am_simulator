@@ -731,7 +731,7 @@ export async function createCampus(
       groundSampler(new Int16Array(heightmap)),
     ),
   );
-  const lighting = sceneLighting(scene, ground);
+  const lighting = sceneLighting(scene, ground, data.buildings);
   const water = campusWater(world, renderer, ground, data.land);
   const photography = campusPhotography(invalidate, aniso);
   const tiles = groundTiles(
@@ -792,6 +792,7 @@ export async function createCampus(
     () => fetchAsset("area-trees.bin", "arrayBuffer"),
     invalidate,
     lighting,
+    renderer.getContext().getContextAttributes().antialias,
   );
   let revision = 0;
   function updateTextureQuality(quality) {

@@ -6,7 +6,8 @@ float stoneHash(vec2 id){
   return fract((p.x+p.y)*p.z);
 }
 float thinJoint(float distanceToJoint,float width,float footprint){
-  return 1.-smoothstep(width*.45-footprint*.45,width+footprint*.55,distanceToJoint);
+  float coverage=1.-smoothstep(width*.45-footprint*.45,width+footprint*.55,distanceToJoint);
+  return coverage*min(1.,2.*width/max(footprint,.0001));
 }
 vec3 brickPaving(vec2 p,float grain,float footprint){
   vec2 brick=vec2(.233,.110);
@@ -24,7 +25,7 @@ vec3 sidewalkFinish(vec2 p,vec2 world,float border,float grit,float footprint){
   vec2 slab=abs(fract(p/vec2(2.5,2.12)+.5)-.5)*vec2(2.5,2.12);
   float joint=thinJoint(min(slab.x,slab.y),.013,footprint);
   vec3 stone=vec3(.43,.402,.343)*(1.+grit*.71);
-  stone*=.97+.058*stoneHash(floor(p/vec2(2.5,2.12)+.5));
+  stone*=.97+.058*stoneHash(floor(p/vec2(2.5,2.12)));
   float pitch=min(slab.x,slab.y);
   float bevel=(1.-smoothstep(.014,.033,pitch))*(1.-joint)*(1.-smoothstep(.018,.065,footprint));
   float brush=sin(p.y*380.+1.8*sin(p.x*3.))*(1.-smoothstep(.004,.015,footprint));

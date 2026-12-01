@@ -11,12 +11,14 @@ export function plantTrees(
   loadRegion,
   invalidate,
   lighting,
+  multisampled,
 ) {
   const cells = new Map(),
-    close = closeCanopies(scene, ground);
+    close = closeCanopies(scene, ground, multisampled);
   const material = new T.MeshLambertMaterial({
     map: texture,
-    alphaTest: 0.39,
+    alphaTest: 0.36,
+    alphaToCoverage: multisampled,
     emissive: 0x111609,
   });
   material.onBeforeCompile = (s) => {

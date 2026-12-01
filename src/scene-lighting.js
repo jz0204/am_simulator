@@ -48,7 +48,7 @@ function groundStamp(channel, falloff) {
   c.fillRect(0, 0, 96, 96);
   return surface;
 }
-export function sceneLighting(scene, ground) {
+export function sceneLighting(scene, ground, buildings) {
   const trees = new Map(),
     lamps = new Map(),
     stamps = [17, 31, 67, 107].map(crownStamp),
@@ -97,6 +97,77 @@ export function sceneLighting(scene, ground) {
         i++
       )
         for (const p of grid.get(i + "," + j) || []) each(p);
+  }
+  // Cache wall segments by location. The same ground-light texture can carry
+  // foundation contact shade and Low's approximate building shadows.
+  const walls = new Map();
+  for (const building of buildings) {
+    if (building.water || building.soffit !== undefined) continue;
+    for (const ring of building.r) {
+      for (let i = 0; i < ring.length; i++) {
+        const [x, z, roof] = ring[i],
+          [endX, endZ] = ring[(i + 1) % ring.length];
+        const count = Math.ceil(Math.hypot(endX - x, endZ - z) / cellSize);
+        for (let j = 0; j < count; j++) {
+          const ax = x + ((endX - x) * j) / count,
+            az = z + ((endZ - z) * j) / count;
+          const bx = x + ((endX - x) * (j + 1)) / count,
+            bz = z + ((endZ - z) * (j + 1)) / count;
+          insert(walls, [
+            (ax + bx) / 2,
+            (az + bz) / 2,
+            ax,
+            az,
+            bx,
+            bz,
+            Math.max(0, roof - ground(ax, az)),
+          ]);
+        }
+      }
+    }
+  }
+  function wallShade(x, z, low) {
+    const foot = new Path2D(),
+      cast = new Path2D();
+    collect(
+      walls,
+      x,
+      z,
+      extent * 0.5 + cellSize + 55,
+      ([cx, cz, ax, az, bx, bz, height]) => {
+        const reach = extent * 0.5 + cellSize * 0.5 + (low ? 55 : 2);
+        if (Math.abs(cx - x) > reach || Math.abs(cz - z) > reach) return;
+        foot.moveTo(ax, az);
+        foot.lineTo(bx, bz);
+        if (!low) return;
+        const scale = Math.min(55, height / Math.max(0.22, solar.y));
+        const dx = -scale * solar.x,
+          dz = -scale * solar.z;
+        if ((bx - ax) * dz - (bz - az) * dx < 0) {
+          [ax, bx] = [bx, ax];
+          [az, bz] = [bz, az];
+        }
+        cast.moveTo(ax, az);
+        cast.lineTo(bx, bz);
+        cast.lineTo(bx + dx, bz + dz);
+        cast.lineTo(ax + dx, az + dz);
+        cast.closePath();
+      },
+    );
+    if (low) {
+      c.fillStyle = "rgba(210,0,0,.78)";
+      c.fill(cast);
+    }
+    c.lineCap = "round";
+    for (const [width, alpha] of [
+      [3.6, 0.13],
+      [1.65, 0.23],
+      [0.64, 0.34],
+    ]) {
+      c.lineWidth = width;
+      c.strokeStyle = "rgba(0,0,255," + alpha + ")";
+      c.stroke(foot);
+    }
   }
   const geometry = new T.PlaneGeometry(1, 1);
   const halos = new T.InstancedMesh(
@@ -235,6 +306,7 @@ export function sceneLighting(scene, ground) {
       }
     });
     c.globalCompositeOperation = "lighter";
+    wallShade(x, z, quality === "mobile");
     collect(trees, x, z, extent * 0.72, ([tx, tz, h, w]) => {
       const radius = Math.max(1, w * 0.29);
       c.drawImage(rootShade, tx - radius, tz - radius, radius * 2, radius * 2);
@@ -276,7 +348,7 @@ export function sceneLighting(scene, ground) {
         vec2 p=(patchXZ-patchOrigin)/240.;
         float e=min(min(p.x,p.y),min(1.-p.x,1.-p.y));
         vec3 shade=texture2D(lightPatch,vec2(p.x,1.-p.y)).rgb*smoothstep(0.,.10,e);
-        outgoingLight*=1.-vec3(1.,.92,.80)*shade.r*canopyShade*(1.-.75*lampPower);
+        outgoingLight*=1.-vec3(1.,.87,.71)*shade.r*canopyShade*(1.-.75*lampPower);
         outgoingLight*=1.-.37*shade.b;
         outgoingLight+=diffuseColor.rgb*vec3(1.10,.56,.18)*shade.g*lampPower;
         #include <opaque_fragment>

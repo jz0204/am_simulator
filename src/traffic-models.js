@@ -1,3 +1,4 @@
+import { uploadInstances } from "./instances.js";
 import { fallPose } from "./impact.js";
 import * as T from "three";
 import { model, loft, rod } from "./model-geometry.js";
@@ -521,13 +522,7 @@ export function makeTrafficModels(scene) {
     finish() {
       for (const m of layers) {
         m.visible = m.count > 0;
-        if (!m.visible) continue;
-        for (const attr of [m.instanceMatrix, m.instanceColor])
-          if (attr) {
-            attr.clearUpdateRanges();
-            attr.addUpdateRange(0, m.count * attr.itemSize);
-            attr.needsUpdate = true;
-          }
+        uploadInstances(m);
       }
     },
   };

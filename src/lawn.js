@@ -1,3 +1,4 @@
+import { uploadInstances } from "./instances.js";
 import * as T from "three";
 import { random } from "./materials.js";
 
@@ -104,8 +105,7 @@ export function lawn(scene, photography, ground, lighting) {
           color.setRGB(0.27 + n * 0.14, 0.32 + n * 0.15, 0.2 + n * 0.05),
         );
       }
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    uploadInstances(mesh);
   };
 }
 
@@ -257,6 +257,6 @@ export function pondPlantings(scene, land, ground, lighting) {
         }
       }
     mesh.visible = mesh.count > 0;
-    mesh.instanceMatrix.needsUpdate = true;
+    uploadInstances(mesh);
   };
 }

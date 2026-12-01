@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { PerspectiveCamera, Vector3 } from "three";
+import { Simulator } from "../src/simulator.js";
+
+function walker() {
+  return Object.assign(Object.create(Simulator.prototype), {
+    walking: true,
+    player: new Vector3(),
+    yaw: 0,
+    pitch: 0,
+    avatarYaw: 0,
+    visualYaw: 0,
+    footVX: 0,
+    footVZ: 0,
+    chaseArm: 1,
+    chaseHead: 1.54,
+    stick: { x: 0, z: 0 },
+    keys: new Set(),
+    activity: { localBody: {} },
+    camera: new PerspectiveCamera(),
+    campus: { onField: () => false, walkHeight: () => 0, blocked: () => false },
+    avatar: { pose() {} },
+    invalidate() {},
+    advance(dx, dz) {
+      this.player.x += dx;
+      this.player.z += dz;
+    },
+  });
+}
+
+test("walking, turning, and releasing travel the same distance at 30 and 120 Hz", () => {
+  function path(hz) {
+    const sim = walker();
+    for (const keys of [["w"], ["d", "shift"], []]) {
+      sim.keys = new Set(keys);
+      for (let i = 0; i < hz / 2; i++) sim.updateMovement(1 / hz);
+    }
+    assert.equal(sim.footVX, 0);
+    assert.equal(sim.footVZ, 0);
+    assert.ok(sim.player.x > 4 && sim.player.z < -2);
+    return sim.player;
+  }
+  assert.ok(path(30).distanceTo(path(120)) < 0.004);
+});
+
+test("the chase camera retracts at a wall and eases back without clipping", () => {
+  const sim = walker();
+  sim.campus.blocked = (_x, z) => z >= 2;
+  sim.updateChase(1 / 60);
+  const near = sim.camera.position.z;
+  assert.ok(near < 2);
+  sim.campus.blocked = () => false;
+  sim.updateChase(1 / 60);
+  assert.ok(sim.camera.position.z > near && sim.camera.position.z < 3);
+  for (let i = 0; i < 90; i++) sim.updateChase(1 / 60);
+  assert.ok(sim.camera.position.z > 5.39);
+});
+
+test("a scooter eases into steering and centers its handlebars after release", () => {
+  const s = walker();
+  Object.assign(s, {
+    paveX: 0,
+    paveZ: 0,
+    onPavement: true,
+    steering: 0,
+    scooterSpeed: 0,
+  });
+  s.ride(1 / 60, 1, 0, 0, 0);
+  assert.ok(s.steering < 0 && s.steering > -0.35);
+  for (let i = 0; i < 60; i++) s.ride(1 / 60, 1, 0, 0, 0);
+  assert.ok(s.steering < -0.99);
+  for (let i = 0; i < 60; i++) s.ride(1 / 60, 0, 0, 0, 0);
+  assert.equal(s.steering, 0);
+  assert.equal(s.scooterSpeed, 0);
+});

@@ -56,6 +56,7 @@ export class Simulator {
         ? "balanced"
         : "high";
     this.motionRatio = 1.25;
+    this.motionScale = 1;
     this.moving = false;
     this.activeFrames = 0;
     this.frameAverage = 16.7;
@@ -119,10 +120,15 @@ export class Simulator {
     this.stick = { x: 0, z: 0 };
     this.player = new T.Vector3();
     this.avatarYaw = 0;
+    this.visualYaw = 0;
+    this.footVX = this.footVZ = 0;
+    this.chaseArm = 1;
+    this.chaseHead = 0;
     this.stepDistance = 0;
     this.walking = false;
     this.riding = false;
     this.scooterSpeed = 0;
+    this.steering = 0;
     this.activityEnabled = true;
     this.paveX = Infinity;
     this.paveZ = Infinity;
@@ -160,7 +166,18 @@ export class Simulator {
     if (!["auto", "mobile", "balanced", "high", "ultra"].includes(quality))
       return;
     this.quality = quality;
-    this.renderer.shadowMap.enabled = this.profile !== "mobile";
+    const shadows = this.profile !== "mobile";
+    if (this.renderer.shadowMap.enabled !== shadows) {
+      this.renderer.shadowMap.enabled = shadows;
+      // Shadow receivers use a different shader/sampler layout. Refresh cached
+      // programs before disposing their old depth texture on a live switch.
+      const materials = new Set();
+      this.scene.traverse((object) => {
+        if (object.material)
+          for (const m of [].concat(object.material)) materials.add(m);
+      });
+      for (const m of materials) m.needsUpdate = true;
+    }
     const sizes = { mobile: 512, balanced: 1024, high: 2048, ultra: 4096 };
     const shadowSize = Math.min(
       sizes[this.profile],
@@ -191,22 +208,28 @@ export class Simulator {
       this.profile === "mobile"
         ? Math.min(native, this.moving ? this.motionRatio : 1.75)
         : this.quality === "ultra"
-          ? Math.max(native, 1.5)
+          ? Math.max(native, 1.5) * (this.moving ? this.motionScale : 1)
           : this.profile === "balanced"
             ? Math.min(
                 native,
                 this.moving && this.quality === "auto" ? this.motionRatio : 1,
                 1,
               )
-            : this.quality === "auto" && this.moving
-              ? Math.min(native, this.motionRatio)
-              : native;
+            : this.quality === "high" && this.moving
+              ? native * this.motionScale
+              : this.quality === "auto" && this.moving
+                ? Math.min(native, this.motionRatio)
+                : native;
     const ratio = Math.min(
       requested,
       Math.sqrt(pixels / (w * h)),
       this.renderer.capabilities.maxTextureSize / Math.max(w, h),
     );
-    this.renderer.setDrawingBufferSize(w, h, ratio);
+    if (
+      this.canvas.width !== Math.floor(w * ratio) ||
+      this.canvas.height !== Math.floor(h * ratio)
+    )
+      this.renderer.setDrawingBufferSize(w, h, ratio);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.invalidate();
@@ -253,6 +276,8 @@ export class Simulator {
     });
   }
   clearInput() {
+    this.steering = 0;
+    this.footVX = this.footVZ = 0;
     this.scooterSpeed = 0;
     this.keys.clear();
     this.stick.x = this.stick.z = 0;
@@ -270,11 +295,12 @@ export class Simulator {
     this.sky.material.uniforms.solar.value.copy(this.lightDir);
     this.sun.color.set(l.sun);
     this.sun.intensity = l.strength;
+    this.sun.shadow.intensity = l.twilight ? 0.7 : 0.88;
     this.hemi.color.set(l.skyLight);
     this.hemi.groundColor.set(l.ground);
     this.hemi.intensity = l.ambient;
     this.scene.fog.color.set(l.fog);
-    this.scene.fog.density = l.twilight ? 0.00052 : 0.00034;
+    this.scene.fog.density = l.twilight ? 0.00057 : 0.00048;
     this.campus?.setLighting(this.lightDir, l.twilight);
     this.shadowCenter.x = Infinity;
     this.invalidate();
@@ -357,7 +383,9 @@ export class Simulator {
     if (this.activity) this.activity.localBody.flight = null;
     this.recovery = 0;
     this.transition = null;
+    this.steering = 0;
     [x, z] = this.safePosition(x, z);
+    this.footVX = this.footVZ = 0;
     this.player.set(x, this.campus.walkHeight(x, z), z);
     this.yaw = -Math.atan2(lookX - x, z - lookZ);
     this.avatarYaw = this.yaw;
@@ -366,14 +394,17 @@ export class Simulator {
     this.updateChase();
     this.invalidate();
   }
-  updateChase() {
+  updateChase(dt) {
     const p = this.player;
+    const follow = dt === undefined ? 1 : -Math.expm1(-16 * dt);
+    const delta = this.avatarYaw - this.visualYaw;
+    this.visualYaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * follow;
     this.avatar.pose(
       p,
-      this.avatarYaw,
+      this.visualYaw,
       this.stepDistance,
       this.riding,
-      this.stick.x + Number(this.keys.has("d")) - Number(this.keys.has("a")),
+      this.riding ? -this.steering : 0,
       fallPose(
         this.activity.localBody,
         this.avatarYaw + Math.PI,
@@ -387,9 +418,10 @@ export class Simulator {
       c = Math.cos(this.yaw);
     const horizontal = distance * Math.cos(pitch),
       rise = 0.72 + Math.sin(pitch) * distance;
-    const head = p.y + 1.54,
+    this.chaseHead += (p.y + 1.54 - this.chaseHead) * follow;
+    const head = Math.max(p.y + 1.26, this.chaseHead),
       field = this.campus.onField(p.x, p.z);
-    let arm = 1;
+    let targetArm = 1;
     for (let n = 1; n <= 18; n++) {
       const t = n / 18,
         x = p.x + s * horizontal * t,
@@ -398,16 +430,26 @@ export class Simulator {
         (!field && this.campus.blocked(x, z)) ||
         head + rise * t < this.campus.walkHeight(x, z) + 0.32
       ) {
-        arm = Math.max(0.045, (n - 1) / 18);
+        targetArm = Math.max(0.045, (n - 1) / 18);
         break;
       }
     }
+    // Retract immediately at walls, ease outward when the corridor opens.
+    if (targetArm <= this.chaseArm || dt === undefined)
+      this.chaseArm = targetArm;
+    else this.chaseArm += (targetArm - this.chaseArm) * -Math.expm1(-7 * dt);
+    const arm = this.chaseArm;
     this.camera.position.set(
       p.x + s * horizontal * arm,
       head + rise * arm,
       p.z + c * horizontal * arm,
     );
     this.camera.lookAt(p.x - s * 0.7, head + 0.04, p.z - c * 0.7);
+    return (
+      Math.abs(this.chaseHead - p.y - 1.54) > 0.004 ||
+      arm < targetArm - 0.001 ||
+      Math.abs(Math.sin(delta * 0.5)) > 0.008
+    );
   }
   switchMode() {
     if (this.trip) failTrip(this.trip, "Left street view");
@@ -466,6 +508,8 @@ export class Simulator {
     this.arrival.set(point);
   }
   knockedDown() {
+    this.steering = 0;
+    this.footVX = this.footVZ = 0;
     this.scooterSpeed = 0;
     this.riding = false;
     this.recovery = 0;
@@ -476,6 +520,8 @@ export class Simulator {
   mountScooter() {
     if (this.activity.localBody.flight || this.recovery > 0) return;
     if (!this.walking) this.switchMode();
+    this.footVX = this.footVZ = 0;
+    this.steering = 0;
     this.riding = !this.riding;
     this.avatarYaw = this.yaw;
     this.scooterSpeed = 0;
@@ -673,9 +719,14 @@ export class Simulator {
       acceleration * dt,
     );
     if (Math.abs(this.scooterSpeed) < 0.025) this.scooterSpeed = 0;
+    const targetSteer = clamp(turn - steer, -1, 1);
+    const response = -Math.expm1(-18 * dt);
+    const turnDistance =
+      targetSteer * dt + ((this.steering - targetSteer) * response) / 18;
+    this.steering += (targetSteer - this.steering) * response;
+    if (!targetSteer && Math.abs(this.steering) < 0.002) this.steering = 0;
     this.yaw +=
-      (turn - steer) *
-      dt *
+      turnDistance *
       (1.4 - Math.min(0.52, Math.abs(this.scooterSpeed) * 0.064)) *
       (this.scooterSpeed < -0.1 ? -1 : 1);
     this.pitch = clamp(this.pitch + pitch * dt, -0.16, 0.98);
@@ -687,7 +738,7 @@ export class Simulator {
         Math.abs(dist) * 0.32
     )
       this.scooterSpeed = 0;
-    if (dist || steer || turn || pitch) this.invalidate();
+    if (dist || turnDistance || pitch) this.invalidate();
   }
   gate() {
     const d = Math.hypot(this.player.x - 175.4, this.player.z - 416.9);
@@ -750,18 +801,27 @@ export class Simulator {
         this.invalidate();
       }
 
-      if (!len) return;
-      const speed =
-          (k.has("shift") ||
-          (this.touch && Math.hypot(this.stick.x, this.stick.z) > 0.88)
-            ? 10.5
-            : 5) * dt,
-        s = Math.sin(this.yaw),
+      if (!len && Math.hypot(this.footVX, this.footVZ) < 0.05) {
+        this.footVX = this.footVZ = 0;
+        return;
+      }
+      const speed = k.has("shift") || (this.touch && len > 0.88) ? 10.5 : 5;
+      const s = Math.sin(this.yaw),
         c = Math.cos(this.yaw);
-      const x = (dx * c - dz * s) * speed,
-        z = (-dx * s - dz * c) * speed;
-      this.avatarYaw = Math.atan2(-x, -z);
-      this.advance(x, z, dt > 0 ? Math.hypot(x, z) / dt : 0);
+      const vx = (dx * c - dz * s) * speed,
+        vz = (-dx * s - dz * c) * speed;
+      // Integrate the response over the frame so turn distances agree at
+      // different refresh rates. Releasing the stick brakes more quickly.
+      const rate = len ? 15 : 32,
+        response = -Math.expm1(-rate * dt);
+      const x = vx * dt + ((this.footVX - vx) * response) / rate;
+      const z = vz * dt + ((this.footVZ - vz) * response) / rate;
+      this.footVX += (vx - this.footVX) * response;
+      this.footVZ += (vz - this.footVZ) * response;
+      if (Math.hypot(x, z) > 0.00001) {
+        this.avatarYaw = Math.atan2(-x, -z);
+        this.advance(x, z, Math.hypot(this.footVX, this.footVZ));
+      }
     } else {
       const target = this.controls.target,
         cp = this.camera.position;
@@ -867,16 +927,20 @@ export class Simulator {
         }
       } else {
         this.updateMovement(dt);
-        if (this.walking) this.updateChase();
-        else damped = this.controls.update();
+        if (this.walking) {
+          damped = this.updateChase(dt);
+          if (damped) this.dirty = true;
+        } else damped = this.controls.update();
       }
       const continuous = Boolean(
         this.transition ||
           hasInput ||
+          Math.hypot(this.footVX, this.footVZ) >= 0.05 ||
           damped ||
-          Math.abs(this.scooterSpeed) > 0.02,
+          Math.abs(this.scooterSpeed) > 0.02 ||
+          (this.riding && this.steering !== 0),
       );
-      if (this.profile === "mobile" || this.quality === "auto")
+      if (this.quality !== "balanced")
         this.adaptResolution(
           continuous || this.dragging || this.looking,
           elapsed,
@@ -912,7 +976,13 @@ export class Simulator {
           t.x - this.shadowCenter.x,
           t.z - this.shadowCenter.y,
         );
-        const interval = this.profile === "balanced" ? 240 : 140;
+        // Reuse the last projection between updates. On a slow renderer
+        // drawing the whole campus shadow map on every frame compounds stalls.
+        const interval = clamp(
+          elapsed * 2.1,
+          this.profile === "balanced" ? 240 : 140,
+          1800,
+        );
         const movingShadow =
           this.walking &&
           shift > 0.22 &&
@@ -924,12 +994,17 @@ export class Simulator {
           (this.walking &&
             this.activityEnabled &&
             this.profile !== "mobile" &&
-            time - (this.lastShadowDraw || 0) > 350)
+            time - (this.lastShadowDraw || 0) > Math.max(350, interval))
         ) {
           this.shadowSpan = span;
           this.lastShadowDraw = time;
           this.shadowCenter.set(t.x, t.z);
           const texel = (2 * span) / this.sun.shadow.mapSize.x;
+          this.sun.shadow.radius = clamp(
+            (this.lightName === "Golden hour" ? 0.28 : 0.16) / texel,
+            1.35,
+            4.5,
+          );
           this.sun.target.position.set(
             Math.round(t.x / texel) * texel,
             this.campus.ground(t.x, t.z),
@@ -956,6 +1031,7 @@ export class Simulator {
           this.walking,
           this.profile,
           !(this.walking && this.campus.onField(t.x, t.z)),
+          this.walking ? this.direction : undefined,
         );
         this.campus.updateWater(this.camera, this.profile, time);
         this.arrival.update(this.reduced ? 0 : time * 0.001);
@@ -993,6 +1069,19 @@ export class Simulator {
     if (!moving || !elapsed) return;
     this.frameAverage = 0.8 * this.frameAverage + 0.2 * Math.min(100, elapsed);
     this.activeFrames++;
+    if (this.quality === "high" || this.quality === "ultra") {
+      let next = this.motionScale;
+      if (this.activeFrames >= 12 && this.frameAverage > 25)
+        next = Math.max(0.8, next - (this.frameAverage > 40 ? 0.2 : 0.1));
+      if (this.activeFrames >= 60 && this.frameAverage < 16.8)
+        next = Math.min(1, next + 0.05);
+      if (next !== this.motionScale) {
+        this.motionScale = next;
+        this.activeFrames = 0;
+        this.resizeCanvas();
+      }
+      return;
+    }
     let next = this.motionRatio;
     if (this.activeFrames >= 10 && this.frameAverage > 21)
       next = Math.max(0.75, next - 0.2);

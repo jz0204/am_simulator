@@ -18,11 +18,16 @@ export function fillLayer(mesh, items, paint = true) {
     mesh.setMatrixAt(i, item.matrix);
     if (paint) mesh.setColorAt(i, item.color);
   });
+  uploadInstances(mesh);
+  mesh.computeBoundingSphere();
+}
+
+export function uploadInstances(mesh) {
+  if (!mesh.count) return;
   for (const buffer of [mesh.instanceMatrix, mesh.instanceColor]) {
     if (!buffer) continue;
     buffer.clearUpdateRanges();
     buffer.addUpdateRange(0, mesh.count * buffer.itemSize);
     buffer.needsUpdate = true;
   }
-  mesh.computeBoundingSphere();
 }

@@ -118,8 +118,9 @@ export function facade(style) {
         shader.uniforms.roomMap = entry.windowMap;
         shader.uniforms.glassSky = skyUniforms.zenith;
         shader.uniforms.glassHorizon = skyUniforms.horizon;
+        shader.uniforms.glassSun = skyUniforms.solar;
         shader.fragmentShader =
-          "uniform float nightRooms;uniform sampler2D roomMap;uniform vec3 glassSky,glassHorizon;\n" +
+          "uniform float nightRooms;uniform sampler2D roomMap;uniform vec3 glassSky,glassHorizon,glassSun;\n" +
           shader.fragmentShader
             .replace(
               "#include <emissivemap_fragment>",
@@ -147,6 +148,8 @@ export function facade(style) {
             vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
             vec3 sky=mix(glassHorizon,glassSky,sqrt(clamp(reflected.y,0.,1.)));
             float treeline=.07+.047*sin(reflected.x*31.+reflected.z*14.)+.022*sin(reflected.z*79.);
+            float glint=max(dot(glassSun,reflected),0.);
+            sky+=vec3(.93,.65,.34)*pow(glint,32.)*(1.-nightRooms);
             vec3 outdoors=mix(vec3(.042,.070,.055),sky*.61,smoothstep(treeline-.04,treeline+.04,reflected.y));
             vec3 face=inverseTransformDirection(normal,viewMatrix);
             vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);

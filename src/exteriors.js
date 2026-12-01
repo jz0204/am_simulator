@@ -1,4 +1,6 @@
+import { uploadInstances } from "./instances.js";
 import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { signage } from "./materials.js";
 
 // Index wall faces and linear site features by location, then instance only
@@ -137,7 +139,11 @@ export function campusExteriors(scene, data, ground) {
   const material = new T.MeshLambertMaterial(),
     geometry = new T.BoxGeometry(),
     boxes = new T.InstancedMesh(geometry, material, 18000),
-    portals = new T.InstancedMesh(geometry, material, 3072),
+    portals = new T.InstancedMesh(
+      new RoundedBoxGeometry(1, 1, 1, 1, 0.027),
+      material,
+      3072,
+    ),
     obj = new T.Object3D(),
     color = new T.Color();
   portals.castShadow = true;
@@ -400,8 +406,7 @@ export function campusExteriors(scene, data, ground) {
     }
     for (const mesh of [boxes, portals]) {
       mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      uploadInstances(mesh);
     }
     for (const [b, s] of signs)
       if (!s.visible) {

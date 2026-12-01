@@ -1,4 +1,5 @@
 import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { facade, painted, signage } from "./materials.js";
 
@@ -35,6 +36,13 @@ class Model {
   }
   box(x, y, z, w, h, d, color, rot = 0) {
     this.add(new T.BoxGeometry(w, h, d), [x, y, z], color, [0, rot, 0]);
+  }
+  cutStone(x, y, z, w, h, d, color) {
+    this.add(
+      new RoundedBoxGeometry(w, h, d, 1, Math.min(0.055, h * 0.22)),
+      [x, y, z],
+      color,
+    );
   }
   brickwork(x, y, z, w, h, d, rotation = 0) {
     const g = new T.BoxGeometry(w, h, d);
@@ -561,7 +569,7 @@ function academic(scene, ground) {
   for (let i = 0; i < risers; i++) {
     const x = firstStep + (i + 0.5) * tread,
       h = ((i + 1) * landingHeight) / risers;
-    m.box(x, h / 2, 0, tread + 0.01, h, 19.5, stone);
+    m.cutStone(x, h / 2, 0, tread + 0.01, h, 19.5, stone);
     m.box(x - tread * 0.5, h - 0.036, 0, 0.062, 0.06, 19.54, "#bfad91");
   }
   for (const z of [-8.65, 8.65]) {
@@ -594,12 +602,12 @@ function academic(scene, ground) {
       [13.83, 1.04, 0.91, 0.18],
     ])
       m.cyl(-15.8, yy, z, ra, rb, h, stone, 32);
-    m.box(-15.8, 2.8, z, 2, 0.65, 2, trim);
-    m.box(-15.8, 14.2, z, 2.15, 0.85, 2.15, trim);
+    m.cutStone(-15.8, 2.8, z, 2, 0.65, 2, trim);
+    m.cutStone(-15.8, 14.2, z, 2.15, 0.85, 2.15, trim);
   }
-  m.box(-13.4, 15.0, 0, 7.4, 1.4, 19.8, stone);
-  m.box(-13.4, 15.75, 0, 8.1, 0.45, 20.8, trim);
-  m.box(-13.4, 16.2, 0, 8.6, 0.4, 21.3, stone);
+  m.cutStone(-13.4, 15.0, 0, 7.4, 1.4, 19.8, stone);
+  m.cutStone(-13.4, 15.75, 0, 8.1, 0.45, 20.8, trim);
+  m.cutStone(-13.4, 16.2, 0, 8.6, 0.4, 21.3, stone);
   const pediment = new T.BufferGeometry();
   pediment.setAttribute(
     "position",
@@ -642,7 +650,7 @@ function academic(scene, ground) {
     "#5b5141",
   );
   for (const z of [-6.15, 0, 6.15]) {
-    m.box(-14.34, 5.2, z, 0.55, 5.3, 3.7, trim);
+    m.cutStone(-14.34, 5.2, z, 0.55, 5.3, 3.7, trim);
     m.box(-14.68, 5.2, z, 0.14, 4.9, 3.15, "#474740");
     m.box(-14.77, 5.0, z, 0.08, 4.4, 0.07, "#bca583");
     m.box(-14.8, 6.6, z, 0.09, 0.1, 3.1, "#bca583");

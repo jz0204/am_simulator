@@ -709,7 +709,7 @@ export class CampusActivity {
       this.parked.hit(x, z, yaw, mode, null, previous)
     );
   }
-  update(eye, focus, walking, quality, visible) {
+  update(eye, focus, walking, quality, visible, direction) {
     const m = this.models;
     m.begin();
     if (!visible) {
@@ -723,15 +723,21 @@ export class CampusActivity {
     for (const a of this.actors) {
       if (a.gone || Math.hypot(a.x - x, a.z - z) > radius * 1.32) continue;
       const h = this.ground(a.x, a.z) + 0.035;
+      // Keep nearby shadow casters detailed even behind the player. More
+      // distant actors behind the camera only need their reflection proxy.
+      const dx = a.x - eye.x,
+        dz = a.z - eye.z;
+      const behind = direction && dx * direction.x + dz * direction.z < -20;
       const far =
-        Math.hypot(a.x - eye.x, a.z - eye.z) >
-        (mobile
-          ? 24
-          : quality === "balanced"
-            ? 39
-            : quality === "ultra"
-              ? 76
-              : 56);
+        behind ||
+        Math.hypot(dx, dz) >
+          (mobile
+            ? 24
+            : quality === "balanced"
+              ? 39
+              : quality === "ultra"
+                ? 76
+                : 56);
       if (a.mode === CAR) m.car(a, h, far);
       else m.person(a, h, a.mode === SCOOTER, far);
     }

@@ -10,6 +10,9 @@ export function campusPhotography(invalidate, anisotropy) {
   const cache = new Map(),
     loader = new T.ImageLoader();
   let requested = "",
+    targetX = Infinity,
+    targetZ = Infinity,
+    targetSize = 0,
     version = 0;
   function get(tile, size) {
     const id = tile + "|" + size;
@@ -85,6 +88,16 @@ export function campusPhotography(invalidate, anisotropy) {
     cover,
     update(eye, focus, quality, ground) {
       if (eye.y - ground(eye.x, eye.z) > 170) return;
+      const size = quality === "mobile" || quality === "balanced" ? 1024 : 2048;
+      // The atlas overlaps the next one by 400 m. Leave a little margin
+      // before replacing it, especially when riding along a tile boundary.
+      if (
+        requested &&
+        size === targetSize &&
+        Math.abs(focus.x - targetX) < 230 &&
+        Math.abs(focus.z - targetZ) < 230
+      )
+        return;
       const col = T.MathUtils.clamp(
           Math.floor((focus.x + 4000) / 400 - 0.5),
           0,
@@ -95,10 +108,12 @@ export function campusPhotography(invalidate, anisotropy) {
           0,
           20,
         );
-      const size = quality === "mobile" || quality === "balanced" ? 1024 : 2048;
       const key = col + "," + row + "," + size;
       if (requested === key) return;
       requested = key;
+      targetSize = size;
+      targetX = -4000 + (col + 1) * 400;
+      targetZ = -2400 + (row + 1) * 400;
       const rev = ++version,
         i = row * 16 + col;
       Promise.all([i, i + 1, i + 16, i + 17].map((tile) => get(tile, size)))

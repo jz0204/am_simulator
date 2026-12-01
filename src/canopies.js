@@ -1,15 +1,17 @@
+import { uploadInstances } from "./instances.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { random, foliageTexture, facade } from "./materials.js";
 
-export function closeCanopies(scene, ground) {
+export function closeCanopies(scene, ground, multisampled) {
   const bins = new Map(),
     obj = new T.Object3D(),
     wood = facade("oak"),
     green = new T.MeshLambertMaterial({
       map: foliageTexture(),
       vertexColors: true,
-      alphaTest: 0.32,
+      alphaTest: 0.3,
+      alphaToCoverage: multisampled,
       side: T.DoubleSide,
       emissive: 0x111808,
     });
@@ -43,7 +45,14 @@ export function closeCanopies(scene, ground) {
       up = new T.Vector3(0, 1, 0);
     function limb(a, b, r, s) {
       const d = b.clone().sub(a),
-        g = new T.CylinderGeometry(s, r, d.length(), 8, 1, true);
+        g = new T.CylinderGeometry(
+          s,
+          r,
+          d.length(),
+          r >= 0.025 ? 10 : r >= 0.016 ? 7 : 5,
+          1,
+          true,
+        );
       const uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++)
         uv.setXY(
@@ -210,7 +219,7 @@ export function closeCanopies(scene, ground) {
         }
     for (const m of groups.flat()) {
       m.visible = m.count > 0;
-      m.instanceMatrix.needsUpdate = true;
+      uploadInstances(m);
     }
   }
   return { add, update, center, radius };
