@@ -44,7 +44,7 @@ function worldOK(w) {
     w.actors.every(
       (a) =>
         Array.isArray(a) &&
-        a.length === 9 &&
+        (a.length === 9 || a.length === 10) &&
         a.every(Number.isFinite) &&
         positions.has(a[1]) &&
         inWorld(a[2], a[3], -200),

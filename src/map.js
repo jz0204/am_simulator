@@ -88,6 +88,20 @@ export class CampusMap {
     );
     const px = (x) => (x - cx) * scale + w / 2,
       pz = (z) => (z - cz) * scale + h / 2;
+    if (state?.trip?.status === "active") {
+      const t = state.trip;
+      ctx.beginPath();
+      ctx.moveTo(px(state.x), pz(state.z));
+      for (const [x, z] of t.points.slice(t.next)) ctx.lineTo(px(x), pz(z));
+      ctx.strokeStyle = "#ffca63";
+      ctx.lineWidth = 3 * ratio;
+      ctx.stroke();
+      const [x, z] = t.points[t.next];
+      ctx.fillStyle = "#fff2bc";
+      ctx.beginPath();
+      ctx.arc(px(x), pz(z), 4 * ratio, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (large) {
       ctx.font = 9 * ratio + 'px "IBM Plex Mono", monospace';
       ctx.fillStyle = "#d8d6bba8";

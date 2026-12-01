@@ -1,3 +1,4 @@
+import { setupClassChange } from "./class-change.js";
 import "./style.css";
 import { setupPlay } from "./play-panel.js";
 import { asset } from "./assets.js";
@@ -344,6 +345,7 @@ function renderPins(s) {
 }
 function onState(s) {
   state = s;
+  s.trip = sim?.trip;
   if (!sim) return;
   const altitude = sim.flat ? "—" : String(Math.round(s.alt));
   const heading = String(Math.round(s.bearing) % 360).padStart(3, "0");
@@ -654,8 +656,10 @@ async function init() {
   visit(index, false);
   if (!sim.flat) sim.switchMode();
   updateMode();
-  if (!sim.flat) setupPlay(sim, openDialog, updateMode);
-  else
+  if (!sim.flat) {
+    setupPlay(sim, openDialog, updateMode);
+    setupClassChange(sim, updateMode);
+  } else
     for (const id of ["simulation-open", "room-open", "controls-simulation"])
       $(id).hidden = true;
   sim.start();

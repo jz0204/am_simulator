@@ -107,6 +107,13 @@ export function facade(style) {
         ),
       );
       if (bays) {
+        // Facade V is measured in storeys above the foundation.
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+           float footing = 1.0 - smoothstep(-0.03, 0.32, vMapUv.y);
+           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.75, 0.73, 0.70), footing);`,
+        );
         shader.uniforms.nightRooms = nightRooms;
         shader.uniforms.roomMap = entry.windowMap;
         shader.uniforms.glassSky = skyUniforms.zenith;

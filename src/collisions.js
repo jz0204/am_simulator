@@ -6,6 +6,7 @@ const shapes = {
   4: [0.33, 0.57],
   8: [1.29, 5.82],
 };
+const heights = { 1: 1.55, 2: 1.78, 4: 1.88, 8: 3.25 };
 const size = 14;
 const key = (x, z) => Math.floor(x / size) * 2048 + Math.floor(z / size);
 function overlap(x, z, yaw, mode, b) {
@@ -53,6 +54,14 @@ export class CollisionGrid {
         if (!list) continue;
         for (const b of list) {
           if (b === ignore || b.gone) continue;
+          const bottom =
+            ignore?.flight?.height ?? previous?.flight?.height ?? 0;
+          const otherBottom = b.flight?.height || 0;
+          if (
+            bottom >= otherBottom + heights[b.mode] ||
+            otherBottom >= bottom + heights[mode]
+          )
+            continue;
           const depth = overlap(x, z, yaw, mode, b);
           if (
             depth > 0.002 &&
@@ -65,4 +74,15 @@ export class CollisionGrid {
       }
     return null;
   }
+}
+
+export function touchesBuilding(blocked, x, z, yaw, mode) {
+  if (blocked(x, z)) return true;
+  const [w, l] = shapes[mode],
+    s = Math.sin(yaw),
+    c = Math.cos(yaw);
+  for (const side of [-w, w])
+    for (const end of [-l, l])
+      if (blocked(x + c * side + s * end, z - s * side + c * end)) return true;
+  return false;
 }

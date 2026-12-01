@@ -1,5 +1,5 @@
 import * as T from "three";
-import { areaUV, tiles } from "./world.js";
+import { areaUV, tiles, wallFoot } from "./world.js";
 import { facade } from "./materials.js";
 
 function meshGeometry(vertices, uvs, indices) {
@@ -134,8 +134,8 @@ export function districtBuildings(scene, buildings, ground, roofMaterials) {
         for (let i = 0; i < ring.length; i++) {
           const [x, z, h] = ring[i],
             [xx, zz, hh] = ring[(i + 1) % ring.length],
-            y = ground(x, z) - 0.2,
-            yy = ground(xx, zz) - 0.2;
+            y = wallFoot(ground, x, z, xx, zz),
+            yy = y;
           const a = offset / 11;
           offset += Math.hypot(x - xx, z - zz);
           const c = offset / 11;

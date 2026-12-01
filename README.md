@@ -66,3 +66,11 @@ python scripts/prepare-landscape.py
 ## Credits
 
 Map data © OpenStreetMap contributors, under the Open Database License. Imagery comes from Texas StratMap, the City of College Station and USDA NAIP. Terrain, rooftops and tree crowns use USGS 3DEP. Building models and campus site plans draw on Texas A&M’s published GIS collections. This is an independent campus project. Font licenses are in `public/fonts/`. [Map and transit sources](public/data/sources.txt)
+
+## Class change
+
+Open **Simulation → Class change** for 20 directed transfers between Blocker, Bright, Zachry, Academic Plaza and Evans Library. Three use real classroom assignments from archived sections, paired into a fictional timetable. The other 17 are practice transfers between the stations. A marked doorway or approach path is the finish.
+
+Follow the gold line. Walk to the street, mount the scooter, make a full stop at mapped signs and dismount for the final approach. The top-right counter records traffic violations. Riding on a sidewalk, rolling a stop or missing the bell ends the run. A crash costs travel time. The player gets up and can remount, and hitting another person carries no points penalty. The arrival screen shows unique people knocked over, the player's falls, violations, travel time and time remaining. With automatic scheduling enabled, the next transfer leaves the station just reached.
+
+Lecture and lab assignments come from the [MATH 311 course page](https://people.tamu.edu/~yvorobets/MATH311-2024C/MATH311-504.html), [MATH 304 course page](https://people.tamu.edu/~yvorobets/MATH304/MATH304-508.html), [Spring 2022 CSCE 312 syllabus](https://people.engr.tamu.edu/djimenez/classes/312-Spring22/syllabus.html) and [Fall 2023 CSCE 312 syllabus](https://people.engr.tamu.edu/djimenez/classes/312/syllabus.html). The challenge routes use campus streets. TAMU also permits designated micromobility lanes and paths under its sidewalk restriction effective January 1, 2027. [TAMU micromobility regulations](https://transport.tamu.edu/Alternative/bicycles/regulations.aspx)

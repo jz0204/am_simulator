@@ -61,7 +61,25 @@ export function campusPhotography(invalidate, anisotropy) {
     }
     return tex;
   }
+  let maskTile, maskPixels, blockX, blockZ;
   return {
+    sidewalk(x, z) {
+      const tex = cover.value;
+      if (!tex) return null;
+      const img = tex.image,
+        px = Math.floor(((x - origin.value.x) * img.width) / 800),
+        py = Math.floor(((z - origin.value.y) * img.height) / 800);
+      if (px < 0 || py < 0 || px >= img.width || py >= img.height) return null;
+      const bx = px & ~31,
+        bz = py & ~31;
+      if (tex !== maskTile || bx !== blockX || bz !== blockZ) {
+        maskTile = tex;
+        blockX = bx;
+        blockZ = bz;
+        maskPixels = img.getContext("2d").getImageData(bx, bz, 32, 32).data;
+      }
+      return maskPixels[((py - bz) * 32 + px - bx) * 4] > 160;
+    },
     origin,
     photo,
     cover,

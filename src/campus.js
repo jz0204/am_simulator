@@ -23,7 +23,7 @@ import { campusExteriors } from "./exteriors.js";
 import { campusPhotography } from "./photography.js";
 import { groundTiles } from "./ground-tiles.js";
 import { districtTerrain, districtBuildings } from "./district.js";
-import { inWorld, regionalGround, terrainHeight } from "./world.js";
+import { inWorld, regionalGround, terrainHeight, wallFoot } from "./world.js";
 
 const SIZE = 3200,
   HALF = SIZE / 2,
@@ -304,8 +304,8 @@ function architecture(scene, data, ground) {
       for (let i = 0; i < ring.length; i++) {
         const [x, z, top] = ring[i],
           [nx, nz, end] = ring[(i + 1) % ring.length];
-        const y = floor ?? ground(x, z) - 0.25,
-          yy = floor ?? ground(nx, nz) - 0.25,
+        const y = floor ?? wallFoot(ground, x, z, nx, nz),
+          yy = y,
           L = Math.hypot(nx - x, nz - z);
         if (L < 0.05) continue;
         // Both sides share the same absolute storey grid, including on slopes.
@@ -854,6 +854,7 @@ export async function createCampus(
     blocked,
     updateView,
     onField,
+    sidewalk: photography.sidewalk,
     updateWater: water.update,
     setLighting(dir, night) {
       water.invalidate();

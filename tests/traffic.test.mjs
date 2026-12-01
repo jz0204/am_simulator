@@ -94,3 +94,58 @@ test("a scheduled bus holds its route position at contact and resumes without ju
   transit.update(35.05, grid);
   assert.ok(bus.z > stopped && bus.z < stopped + 1);
 });
+
+test("a car pulls around a fixed obstruction without overlapping it", () => {
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, 0, 0],
+      [0, 90, 0],
+    ],
+    ways: [[3, 1, 10, 0, 1]],
+  });
+  const world = new CampusActivity(
+    graph,
+    new Transit([]),
+    () => 0,
+    () => false,
+    null,
+  );
+  const edge = graph.out[0][0],
+    car = {
+      id: 2,
+      mode: 1,
+      edge,
+      s: 10,
+      yaw: 0,
+      speed: 7,
+      cruise: 0.9,
+      gait: 0,
+      offset: 0,
+      cooldown: 0,
+      bump: 0,
+      wait: 0,
+    };
+  world.position(car);
+  world.actors = [car];
+  world.rebuild([]);
+  world.parked.add({ x: car.x, z: 22, yaw: 0, mode: 1 });
+  let passed = false;
+  for (let i = 0; i < 1200; i++) {
+    world.move(0.05, { x: 80, z: 80 }, false);
+    assert.ok(!world.parked.hit(car.x, car.z, car.yaw, 1));
+    if (car.z > 29) {
+      passed = true;
+      break;
+    }
+  }
+  assert.ok(passed);
+});
+
+test("an airborne rider clears a car roof and lands in its collision volume", () => {
+  const grid = new CollisionGrid(),
+    rider = { mode: SCOOTER, x: 0, z: 0, yaw: 0, flight: { height: 2 } };
+  grid.add(rider);
+  assert.equal(grid.hit(0, 0, 0, 1), null);
+  rider.flight.height = 0.6;
+  assert.equal(grid.hit(0, 0, 0, 1), rider);
+});

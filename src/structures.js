@@ -1,6 +1,6 @@
 import * as T from "three";
 import { facade } from "./materials.js";
-import { tiles } from "./world.js";
+import { tiles, wallFoot } from "./world.js";
 
 // The source scene separates architectural faces but has no façade photography.
 // Apply masonry to its elevations and the corresponding aerial tile to roof faces.
@@ -49,6 +49,9 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       id = tileFor(x, z);
     if (id < 0) continue;
     const floor = ground(x, z);
+    let base = Infinity;
+    for (let i = start; i < start + count; i++)
+      base = Math.min(base, points[3 * i + 1] * 0.05);
     function read(p, i) {
       p.set(
         x + points[3 * i] * 0.05,
@@ -63,6 +66,41 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       const norm = u.subVectors(b, a).cross(v.subVectors(c, a)).normalize(),
         dy = Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y);
       const roof = norm.y > 0.6 && (a.y + b.y + c.y) / 3 > floor + 1.5;
+      // Extend only near-grade bottom edges of vertical measured faces.
+      if (!roof && Math.abs(norm.y) < 0.25 && dy > 1) {
+        for (const [p, q] of [
+          [a, b],
+          [b, c],
+          [c, a],
+        ]) {
+          if (Math.max(p.y, q.y) > base + 0.8 || Math.abs(p.y - q.y) > 0.35)
+            continue;
+          const low = wallFoot(ground, p.x, p.z, q.x, q.z);
+          if (low >= Math.min(p.y, q.y)) continue;
+          const g = batch(id, "trim");
+          g.pos.push(
+            p.x,
+            p.y,
+            p.z,
+            q.x,
+            q.y,
+            q.z,
+            q.x,
+            low,
+            q.z,
+            p.x,
+            p.y,
+            p.z,
+            q.x,
+            low,
+            q.z,
+            p.x,
+            low,
+            p.z,
+          );
+          g.uv.push(0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0);
+        }
+      }
       triangle(
         id,
         roof

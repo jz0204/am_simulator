@@ -188,6 +188,14 @@ export function makeTrafficModels(scene) {
     ),
   );
   const scooters = pool(scooterGeometry(), 190);
+  for (const m of [
+    ...students.flatMap(Object.values),
+    scooters,
+    ...cars.flatMap(Object.values),
+  ]) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+  }
   const busBody = pool(
     model((b, c, p) => {
       // Round the shoulders and bumper corners while retaining the full-width bus profile.
@@ -419,20 +427,39 @@ export function makeTrafficModels(scene) {
       place(car.trim, a.x, h, a.z, a.yaw);
     },
     person(a, h, riding, far) {
-      if (far) {
+      const lift = a.flight?.height || a.airHeight || 0;
+      const layers = students[a.shade % students.length];
+      if (
+        far ||
+        layers.torso.count >= layers.torso.instanceMatrix.count ||
+        (riding && scooters.count >= scooters.instanceMatrix.count)
+      ) {
+        if (
+          distantWalk.count >= distantWalk.instanceMatrix.count ||
+          (riding &&
+            distantScooter.count >= distantScooter.instanceMatrix.count)
+        )
+          return;
         const color = clothes[a.shade % clothes.length];
-        place(distantWalk, a.x, h + (riding ? 0.18 : 0), a.z, a.yaw, color);
-        if (riding) place(distantScooter, a.x, h, a.z, a.yaw);
+        place(
+          distantWalk,
+          a.x,
+          h + lift + (riding ? 0.18 : 0),
+          a.z,
+          a.yaw,
+          color,
+        );
+        if (riding) place(distantScooter, a.x, h + lift, a.z, a.yaw);
         return;
       }
       shadow(a.x, h, a.z, a.yaw, 0.81, riding ? 1.55 : 0.72);
       const size = 0.94 + (a.shade % 9) * 0.014;
-      if (riding) place(scooters, a.x, h, a.z, a.yaw, identity, 0, size);
-      rig.root.position.set(a.x, h, a.z);
+      if (riding) place(scooters, a.x, h + lift, a.z, a.yaw, identity, 0, size);
+      rig.root.position.set(a.x, h + lift, a.z);
+      rig.root.rotation.z = Math.min(0.85, lift * 0.8);
       rig.root.scale.setScalar(size);
       rig.root.rotation.y = a.yaw;
       studentPose(rig, a.gait, Math.min(1, a.speed), riding, 0, a.bump || 0);
-      const layers = students[a.shade % students.length];
       for (const [key, pool] of Object.entries(layers))
         for (const bone of rig.bones[key]) {
           if (pool.count < pool.instanceMatrix.count)

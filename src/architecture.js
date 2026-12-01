@@ -329,6 +329,7 @@ function kyleField(scene, elevation, field) {
       z = (a[1] + b[1]) / 2,
       rot = -Math.atan2(dz, dx);
     const h = 43 - Math.max(0, (Math.abs(z) - 74) / 54) * 9;
+    m.box(x, -3.8, z, length + 0.18, 7.8, 4.98, "#9f9284", rot);
     m.box(x, 4, z, length + 0.2, 8, 5, brick, rot);
     const outer = new T.PlaneGeometry(length + 0.035, 8.2);
     const repeats = Math.max(1, Math.round(length / 10));
@@ -850,6 +851,7 @@ function reed(scene, ground) {
   const m = new Model();
   const shape = [
     new T.Vector2(0.01, 0),
+    new T.Vector2(1, -6),
     new T.Vector2(1, 0),
     new T.Vector2(1, 10.2),
     new T.Vector2(0.94, 13),

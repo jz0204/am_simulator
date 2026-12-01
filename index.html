@@ -86,6 +86,51 @@
       </div>
       <div class="shade" aria-hidden="true"></div>
       <div id="pins"></div>
+      <aside id="class-record" hidden aria-label="Traffic violations">
+        Violations <strong id="class-violations">0</strong
+        ><span id="class-session"></span>
+      </aside>
+      <section id="class-result" hidden aria-labelledby="result-heading">
+        <h2 id="result-heading">Made it before the bell</h2>
+        <p id="result-route"></p>
+        <dl>
+          <div>
+            <dt>People knocked over</dt>
+            <dd id="result-people"></dd>
+          </div>
+          <div>
+            <dt>Times knocked down</dt>
+            <dd id="result-falls"></dd>
+          </div>
+          <div>
+            <dt>Traffic violations</dt>
+            <dd id="result-violations"></dd>
+          </div>
+          <div>
+            <dt>Travel time</dt>
+            <dd id="result-time"></dd>
+          </div>
+          <div>
+            <dt>Time to spare</dt>
+            <dd id="result-early"></dd>
+          </div>
+        </dl>
+        <label id="result-auto-label"
+          ><input type="checkbox" id="result-auto" /> Schedule the next
+          transfer</label
+        >
+        <button id="result-next">Next transfer</button>
+        <button id="result-done">Free roam</button>
+      </section>
+      <aside id="class-hud" hidden aria-label="Class change">
+        <strong id="class-title"></strong><span id="class-clock"></span>
+        <div>
+          <b id="class-arrow" aria-hidden="true">↑</b>
+          <span id="class-hint"></span>
+        </div>
+        <button id="class-again" hidden>Retry run</button>
+        <button id="class-end">End run</button>
+      </aside>
       <div class="scene-location">
         <span class="location-glyph"><i data-icon="pin"></i></span>
         <div>
@@ -387,6 +432,73 @@
         </button>
       </div>
       <div class="controls-body sim-body">
+        <fieldset>
+          <legend>Class change</legend>
+          <label for="class-choice">Classroom transfer</label
+          ><select id="class-choice"></select>
+          <p id="class-info"></p>
+          <p>
+            Follow the gold route. Ride the street, walk the sidewalks and stop
+            at signs. Crashes cost time. Get back up and remount to continue. A
+            traffic violation or missed bell ends the run.
+          </p>
+          <label
+            ><input type="checkbox" id="class-auto" checked /> Schedule the next
+            run after arrival</label
+          >
+          <button id="class-start" class="settings-link">
+            Start timed run
+          </button>
+          <details>
+            <summary>Timetable and riding rules</summary>
+            <p>
+              Trips pair archived classroom assignments into a fictional day.
+              The other station pairs are practice transfers. Reach the marked
+              entrance or plaza on foot to finish.
+            </p>
+            <p>
+              <a
+                href="https://people.tamu.edu/~yvorobets/MATH311-2024C/MATH311-504.html"
+                target="_blank"
+                rel="noopener"
+                >MATH 311</a
+              >
+              ·
+              <a
+                href="https://people.tamu.edu/~yvorobets/MATH304/MATH304-508.html"
+                target="_blank"
+                rel="noopener"
+                >MATH 304</a
+              >
+              ·
+              <a
+                href="https://people.engr.tamu.edu/djimenez/classes/312-Spring22/syllabus.html"
+                target="_blank"
+                rel="noopener"
+                >CSCE 312 lecture</a
+              >
+              ·
+              <a
+                href="https://people.engr.tamu.edu/djimenez/classes/312/syllabus.html"
+                target="_blank"
+                rel="noopener"
+                >CSCE 312 lab</a
+              >
+            </p>
+            <p>
+              TAMU requires stopping at stop signs. Its sidewalk restriction
+              takes effect January 1, 2027 and permits campus streets, marked
+              lanes and designated micromobility paths. The gold routes use
+              streets for riding.
+            </p>
+            <a
+              href="https://transport.tamu.edu/Alternative/bicycles/regulations.aspx"
+              target="_blank"
+              rel="noopener"
+              >TAMU micromobility regulations</a
+            >
+          </details>
+        </fieldset>
         <fieldset id="traffic-settings">
           <legend>Campus traffic</legend>
           <div class="traffic-mode">

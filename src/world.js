@@ -65,3 +65,24 @@ export function terrainHeight(sample) {
       : sample(bx + 16, bz + 16) * (u + v - 1) + b * (1 - v) + c * (1 - u);
   };
 }
+
+// The terrain is planar between grid lines x, z and x+z spaced 16 m apart.
+// The lowest point along a straight wall must be at an end or a grid crossing.
+export function wallFoot(ground, x, z, u, v) {
+  let low = Math.min(ground(x, z), ground(u, v));
+  for (const [a, b] of [
+    [x, u],
+    [z, v],
+    [x + z, u + v],
+  ]) {
+    for (
+      let n = 16 * (Math.floor(Math.min(a, b) / 16) + 1);
+      n < Math.max(a, b);
+      n += 16
+    ) {
+      const t = (n - a) / (b - a);
+      low = Math.min(low, ground(x + (u - x) * t, z + (v - z) * t));
+    }
+  }
+  return low - 0.18;
+}

@@ -66,6 +66,7 @@ export class SharedWorld {
           n.shade,
           rounded(n.gait % 6.283),
           rounded(n.bump),
+          rounded(n.flight?.height || 0, 100),
         ]);
     actors.sort(
       (a, b) =>
@@ -94,10 +95,22 @@ export class SharedWorld {
     s.activityEnabled = settings.enabled;
     s.onRoomSettings?.();
     const active = new Map();
-    for (const [id, mode, x, z, yaw, speed, shade, gait, bump] of w.actors) {
+    for (const [
+      id,
+      mode,
+      x,
+      z,
+      yaw,
+      speed,
+      shade,
+      gait,
+      bump,
+      airHeight = 0,
+    ] of w.actors) {
       const actor = this.traffic.get(id) || { id, x, z, yaw };
       Object.assign(actor, {
         mode,
+        airHeight,
         tx: x,
         tz: z,
         tyaw: yaw,

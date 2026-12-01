@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  classTrip,
+  tickTrip,
+  missionSidewalk,
+  classes,
+  nextTransfer,
+} from "../src/class-change.js";
+import { stepFall, launch } from "../src/impact.js";
+import { wallFoot } from "../src/world.js";
+import { studentPose, studentRig } from "../src/students.js";
+
+for (let index = 0; index < classes.length; index++) {
+  test(
+    "transfer " + (index + 1) + " allows a legal trip with a traffic delay",
+    () => {
+      const t = classTrip(index);
+      let [x, z] = t.points[0];
+      tickTrip(t, 16, x, z, false, 0, false);
+      for (let i = 0; i < 6000 && t.status === "active"; i++) {
+        const [u, v, phase, stop] = t.points[t.next],
+          dx = u - x,
+          dz = v - z,
+          d = Math.hypot(dx, dz);
+        const riding = phase === 1,
+          speed = stop && !t.cleared && d < 6 ? 0 : riding ? 7 : 3.6;
+        const step = Math.min(speed * 0.05, d);
+        if (d) {
+          x += (dx / d) * step;
+          z += (dz / d) * step;
+        }
+        tickTrip(t, 0.05, x, z, riding, speed, missionSidewalk(x, z));
+      }
+      assert.equal(t.status, "won");
+      assert.equal(t.score, 100);
+      assert.ok(t.remaining > 5);
+    },
+  );
+}
+test("sidewalk riding, passing a stop at speed and a missed bell fail separately", () => {
+  const t = classTrip(0);
+  tickTrip(t, 0.25, 0, 0, true, 10, true);
+  assert.equal(t.score, 80);
+  assert.equal(t.violations, 1);
+  assert.equal(t.status, "failed");
+  const s = classTrip(0);
+  s.next = s.points.findIndex((p) => p[3]);
+  const p = s.points[s.next],
+    q = s.points[s.next - 1];
+  const len = Math.hypot(p[0] - q[0], p[1] - q[1]);
+  tickTrip(
+    s,
+    0.1,
+    p[0] + (p[0] - q[0]) / len,
+    p[1] + (p[1] - q[1]) / len,
+    true,
+    7,
+    false,
+  );
+  assert.equal(s.score, 85);
+  assert.equal(s.violations, 1);
+  assert.equal(s.status, "failed");
+  const u = classTrip(0);
+  tickTrip(u, u.limit + 1, 0, 0, false, 0, false);
+  assert.equal(u.status, "failed");
+  assert.equal(u.violations, 0);
+});
+test("airborne bodies land and recover without crossing a wall", () => {
+  for (const mode of [2, 4]) {
+    const body = { x: 0, z: 0, mode };
+    assert.ok(launch(body, 1, 0, 10));
+    stepFall(body, 0.2, (x) => x > 1.5);
+    assert.ok(body.flight.height > 0.4);
+    stepFall(body, 1, (x) => x > 1.5);
+    assert.ok(body.x <= 1.5);
+    assert.equal(body.flight, null);
+  }
+});
+test("posing a crowd rider preserves world elevation", () => {
+  const rig = studentRig();
+  rig.root.position.set(9, 18, -5);
+  studentPose(rig, 1, 0.8, true);
+  assert.equal(rig.root.position.y, 18);
+  assert.ok(rig.bones.torso[0].matrixWorld.elements[13] > 18);
+});
+test("a long facade covers a terrain hollow between its endpoints", () => {
+  assert.ok(wallFoot((x, z) => Math.abs(x - 32) / 5, 0, 0, 64, 0) < 0);
+});
+
+test("the next bell leaves the arrival station with a choice of four destinations", () => {
+  const history = [0],
+    first = classTrip(0).points.at(-1);
+  const choices = new Set();
+  for (let i = 0; i < 4; i++) {
+    const next = nextTransfer(0, history, () => 0.5);
+    assert.deepEqual(classTrip(next).points[0].slice(0, 2), first.slice(0, 2));
+    choices.add(next);
+    history.push(next);
+  }
+  assert.equal(choices.size, 4);
+});
