@@ -16,6 +16,7 @@ from pathlib import Path
 import laspy
 import numpy as np
 from PIL import Image, ImageDraw
+from pavement_masks import bake_pavement
 from pyproj import Transformer
 from shapely import STRtree, contains_xy
 from shapely.geometry import LineString, Point, Polygon, box
@@ -303,6 +304,7 @@ for tile in range(352):
     im.convert("RGB").resize((1024, 1024), Image.Resampling.BOX).save(
         folder / f"{tile}.png", compress_level=7
     )
+bake_pavement(folder)
 convert = Transformer.from_crs(4326, 26914, always_xy=True)
 for file in osm.glob("ways-*.osm"):
     for node in ET.parse(file).iterfind("node[tag]"):

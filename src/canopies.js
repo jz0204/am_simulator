@@ -15,13 +15,25 @@ export function closeCanopies(scene, ground) {
     });
   // Both sides of a bent spray use the lighting normal of the broad crown.
   green.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <normal_fragment_begin>",
-      T.ShaderChunk.normal_fragment_begin.replace(
-        "normal *= faceDirection;",
-        "",
-      ),
-    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <normal_fragment_begin>",
+        T.ShaderChunk.normal_fragment_begin.replace(
+          "normal *= faceDirection;",
+          "",
+        ),
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `
+      #if NUM_DIR_LIGHTS > 0
+        float backLight=max(dot(-directionalLights[0].direction,normalize(vViewPosition)),0.);
+        float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+        outgoingLight+=diffuseColor.rgb*directionalLights[0].color*vec3(.43,.48,.16)*(.10+.62*backLight)*rim;
+      #endif
+      #include <opaque_fragment>
+    `,
+      );
   };
   const groups = [];
   for (let variant = 0; variant < 3; variant++) {
@@ -138,7 +150,7 @@ export function closeCanopies(scene, ground) {
         parts.forEach((p) => p.dispose());
         const mesh = new T.InstancedMesh(geo, i ? green : wood, 512);
         mesh.count = 0;
-        mesh.castShadow = !i;
+        mesh.castShadow = true;
         mesh.frustumCulled = false;
         mesh.receiveShadow = true;
         scene.add(mesh);

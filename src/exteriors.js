@@ -118,31 +118,6 @@ export function campusExteriors(scene, data, ground) {
       for (let i = 1; i < path.length; i++) line(tag, path[i - 1], path[i]);
   for (const [x, z, r] of data.detail.fountains)
     index({ type: "jet", x, z, r }, x, z);
-  // Crossing nodes are shared with road centre lines. Their neighbours give
-  // the local direction of travel even on a curved street.
-  const crossings = new Map();
-  const nodeKey = (x, z) => Math.round(x * 10) + "," + Math.round(z * 10);
-  for (const [type, x, z] of data.fixtures) {
-    if (type === "crossing_marked" || type === "crossing_lines")
-      crossings.set(nodeKey(x, z), { type, x, z });
-  }
-  for (const [kind, path, flags] of data.roads) {
-    if (!(flags & 1)) continue;
-    for (let i = 0; i < path.length; i++) {
-      const [x, z] = path[i],
-        point = crossings.get(nodeKey(x, z));
-      if (!point) continue;
-      const a = path[Math.max(0, i - 1)],
-        b = path[Math.min(path.length - 1, i + 1)],
-        length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (length < 0.1 || (point.kind ?? -1) > kind) continue;
-      point.dx = (b[0] - a[0]) / length;
-      point.dz = (b[1] - a[1]) / length;
-      point.kind = kind;
-    }
-  }
-  for (const p of crossings.values())
-    if (p.kind !== undefined) index(p, p.x, p.z);
   const material = new T.MeshLambertMaterial(),
     boxes = new T.InstancedMesh(new T.BoxGeometry(), material, 18000),
     obj = new T.Object3D(),
@@ -347,34 +322,6 @@ export function campusExteriors(scene, data, ground) {
         for (const it of cells.get(c + "," + r) || []) nearby.add(it);
       }
     for (const e of nearby) {
-      if (e.type.startsWith("crossing_")) {
-        if (Math.hypot(fx - e.x, fz - e.z) >= range) continue;
-        const half = [1.1, 2.1, 3.1, 4.55, 6][e.kind],
-          yaw = Math.atan2(-e.dz, e.dx);
-        if (e.type === "crossing_lines") {
-          for (const sign of [-1, 1]) {
-            const x = e.x + sign * 1.3 * e.dx,
-              z = e.z + sign * 1.3 * e.dz;
-            box(
-              x,
-              ground(x, z) + 0.06,
-              z,
-              0.14,
-              0.025,
-              2 * half,
-              yaw,
-              "#e6e2cf",
-            );
-          }
-        } else {
-          for (let offset = -half + 0.32; offset < half; offset += 0.83) {
-            const x = e.x + offset * e.dz,
-              z = e.z - offset * e.dx;
-            box(x, ground(x, z) + 0.06, z, 2.6, 0.025, 0.42, yaw, "#e6e2cf");
-          }
-        }
-        continue;
-      }
       if (e.type === "jet") {
         if (Math.hypot(fx - e.x, fz - e.z) < range)
           for (let j = 0; j < 9; j++) {

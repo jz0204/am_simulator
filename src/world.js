@@ -48,3 +48,20 @@ export function regionalGround(grid, coreGround) {
     return h * 0.01 * blend + (1 - blend) * coreGround(x, z);
   };
 }
+
+// Walking terrain is drawn as triangles between 16 m grid vertices. Sample
+// the same diagonal for shoes, curb strips and cast shadows on sloping ground.
+export function terrainHeight(sample) {
+  return (x, z) => {
+    const bx = Math.floor(x / 16) * 16,
+      bz = Math.floor(z / 16) * 16;
+    if (x === bx && z === bz) return sample(x, z);
+    const u = (x - bx) / 16,
+      v = (z - bz) / 16,
+      b = sample(bx + 16, bz),
+      c = sample(bx, bz + 16);
+    return u + v < 1
+      ? sample(bx, bz) * (1 - u - v) + b * u + c * v
+      : sample(bx + 16, bz + 16) * (u + v - 1) + b * (1 - v) + c * (1 - u);
+  };
+}

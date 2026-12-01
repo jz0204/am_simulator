@@ -29,10 +29,12 @@ export function createPlayer(scene, shirtColor = "#732f40", variant = 0) {
   fade.addColorStop(1, "rgba(40,34,28,0)");
   ctx.fillStyle = fade;
   ctx.fillRect(0, 0, 64, 64);
+  const contactTexture = new T.CanvasTexture(shadowCanvas);
+  contactTexture.colorSpace = T.SRGBColorSpace;
   const contact = new T.Mesh(
     new T.PlaneGeometry(1, 1),
     new T.MeshBasicMaterial({
-      map: new T.CanvasTexture(shadowCanvas),
+      map: contactTexture,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,

@@ -385,6 +385,7 @@ export function studentParts(variant = 0, shirtColor) {
 export function studentRig() {
   const root = new T.Group(),
     torso = new T.Group();
+  root.position.y = -0.035;
   root.add(torso);
   const bones = {
     torso: [torso],
@@ -447,6 +448,8 @@ function grip(arm, elbow, side) {
 }
 // The rig faces +Z. Poses are shared by the player and the instanced crowd.
 export function studentPose(rig, phase, amount, riding, lean = 0, bump = 0) {
+  // Match the sole of the walking shoe to the ground and the rider to the deck.
+  rig.root.position.y = riding ? 0 : -0.035;
   const { bones } = rig,
     t = bones.torso[0];
   t.position.set(

@@ -1,3 +1,4 @@
+import { skies as lighting, campusSky } from "./daylight.js";
 import { bounds, inWorld } from "./world.js";
 import { CampusActivity, StreetNetwork, Transit, clamp } from "./mobility.js";
 import { makeTrafficModels } from "./traffic-models.js";
@@ -9,66 +10,6 @@ import { createCampus } from "./campus.js";
 
 const rad = Math.PI / 180,
   up = new T.Vector3(0, 1, 0);
-const lighting = {
-  Afternoon: {
-    sky: "#90bdcf",
-    horizon: "#e0e2cf",
-    fog: "#d8dccb",
-    sun: "#fff1d6",
-    ground: "#a5a18a",
-    dir: [-0.88, 0.65, 0.68],
-    strength: 1.95,
-    ambient: 1.39,
-  },
-  "Golden hour": {
-    sky: "#abb5cb",
-    horizon: "#f3cc9d",
-    fog: "#e4c69f",
-    sun: "#ffd3a0",
-    ground: "#9c8b76",
-    dir: [-0.92, 0.37, 0.5],
-    strength: 2.65,
-    ambient: 1.32,
-  },
-  "Blue hour": {
-    sky: "#485d87",
-    horizon: "#c2aec1",
-    fog: "#9c98aa",
-    sun: "#edbba5",
-    ground: "#686777",
-    dir: [-0.87, 0.2, -0.3],
-    strength: 1.12,
-    ambient: 1.09,
-  },
-};
-function makeSky() {
-  return new T.Mesh(
-    new T.SphereGeometry(14500, 32, 16),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      uniforms: {
-        zenith: { value: new T.Color() },
-        horizon: { value: new T.Color() },
-        solar: { value: new T.Vector3() },
-      },
-      vertexShader:
-        "varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
-      fragmentShader: [
-        "varying vec3 dir;uniform vec3 zenith;uniform vec3 horizon;uniform vec3 solar;",
-        "float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}",
-        "float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}",
-        "void main(){vec3 d=normalize(dir);float h=max(d.y,0.);vec3 col=mix(horizon,zenith,pow(h,.46));",
-        "vec2 p=d.xz/max(.08,d.y+.13)*vec2(1.1,2.4);float n=noise(p*3.)*.55+noise(p*8.)*.29+noise(p*22.)*.16;",
-        "col=mix(col,vec3(.90,.88,.79),smoothstep(.53,.78,n)*smoothstep(.0,.14,h)*.40);",
-        "float s=max(dot(d,normalize(solar)),0.);col+=vec3(.46,.35,.22)*pow(s,35.)+vec3(1.5,1.35,1.)*smoothstep(.9996,.99992,s);gl_FragColor=vec4(col,1.);",
-        "#include <tonemapping_fragment>",
-        "#include <colorspace_fragment>",
-        "}",
-      ].join("\n"),
-    }),
-  );
-}
 export class Simulator {
   static async create(canvas, data, onState) {
     const sim = new Simulator(canvas, onState);
@@ -78,7 +19,9 @@ export class Simulator {
       data,
       sim.profile,
       () => sim.invalidate(),
+      sim.sky.material.uniforms,
     );
+    sim.setLight(sim.lightName);
     sim.network = new StreetNetwork(data.network);
     sim.transit = new Transit(data.routes);
     sim.activity = new CampusActivity(
@@ -120,7 +63,7 @@ export class Simulator {
     this.renderer.shadowMap.autoUpdate = false;
     this.scene = new T.Scene();
     this.scene.fog = new T.FogExp2(0xe1decf, 0.00039);
-    this.sky = makeSky();
+    this.sky = campusSky();
     this.sky.frustumCulled = false;
     this.sky.renderOrder = 1000;
     this.scene.add(this.sky);
@@ -138,7 +81,7 @@ export class Simulator {
       bottom: -365,
     });
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.normalBias = 0.24;
+    this.sun.shadow.normalBias = 0.05;
     this.sun.shadow.bias = -0.00012;
     this.camera = new T.PerspectiveCamera(47, 1, 0.24, 16500);
     this.camera.rotation.order = "YXZ";
@@ -180,7 +123,7 @@ export class Simulator {
     this.direction = new T.Vector3();
     this.shadowCenter = new T.Vector2(Infinity, Infinity);
     this.lightDir = new T.Vector3();
-    this.setLight("Golden hour");
+    this.setLight("Afternoon");
     this.reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
     this.resize = new ResizeObserver(() => this.resizeCanvas());
     this.resize.observe(canvas);
@@ -308,16 +251,22 @@ export class Simulator {
   setLight(name) {
     const l = lighting[name];
     if (!l) return;
+    this.lightName = name;
+    this.sky.material.uniforms.dusk.value = l.twilight;
+    this.sky.material.uniforms.haze.value = l.haze;
+    this.renderer.toneMappingExposure = l.exposure;
     this.sky.material.uniforms.zenith.value.set(l.sky);
     this.sky.material.uniforms.horizon.value.set(l.horizon);
     this.lightDir.set(...l.dir).normalize();
     this.sky.material.uniforms.solar.value.copy(this.lightDir);
     this.sun.color.set(l.sun);
     this.sun.intensity = l.strength;
-    this.hemi.color.set(name === "Blue hour" ? "#b6c7e7" : "#e0e8ec");
+    this.hemi.color.set(l.skyLight);
     this.hemi.groundColor.set(l.ground);
     this.hemi.intensity = l.ambient;
     this.scene.fog.color.set(l.fog);
+    this.scene.fog.density = l.twilight ? 0.00052 : 0.00034;
+    this.campus?.setLighting(this.lightDir, l.twilight);
     this.shadowCenter.x = Infinity;
     this.invalidate();
   }
@@ -842,17 +791,37 @@ export class Simulator {
       this.dirty = false;
       const cp = this.camera.position,
         t = this.walking ? this.player : this.controls.target;
+      const span = this.walking
+        ? this.profile === "balanced"
+          ? 62
+          : 84
+        : Math.max(105, Math.min(540, cp.distanceTo(t) * 0.83));
+      const shift = Math.hypot(
+        t.x - this.shadowCenter.x,
+        t.z - this.shadowCenter.y,
+      );
+      const interval = this.profile === "balanced" ? 240 : 140;
+      const movingShadow =
+        this.walking &&
+        shift > 0.22 &&
+        (time - (this.lastShadowDraw || 0) > interval || !continuous);
       if (
-        Math.hypot(t.x - this.shadowCenter.x, t.z - this.shadowCenter.y) > 55
+        shift > span * 0.21 ||
+        Math.abs(span - (this.shadowSpan || 0)) > 8 ||
+        movingShadow
       ) {
+        this.shadowSpan = span;
+        this.lastShadowDraw = time;
         this.shadowCenter.set(t.x, t.z);
-        this.sun.target.position.set(t.x, this.campus.ground(t.x, t.z), t.z);
+        const texel = (2 * span) / this.sun.shadow.mapSize.x;
+        this.sun.target.position.set(
+          Math.round(t.x / texel) * texel,
+          this.campus.ground(t.x, t.z),
+          Math.round(t.z / texel) * texel,
+        );
         this.sun.position
           .copy(this.sun.target.position)
           .addScaledVector(this.lightDir, 750);
-        const span = this.walking
-          ? 160
-          : Math.max(270, Math.min(590, cp.distanceTo(t)));
         Object.assign(this.sun.shadow.camera, {
           left: -span,
           right: span,
@@ -863,6 +832,7 @@ export class Simulator {
         this.renderer.shadowMap.needsUpdate = true;
       }
       this.sky.position.copy(cp);
+      if (!this.reduced) this.sky.material.uniforms.time.value = time * 0.001;
       this.camera.getWorldDirection(this.direction);
       const bearing =
         (Math.atan2(this.direction.x, -this.direction.z) / rad + 360) % 360;
@@ -874,6 +844,7 @@ export class Simulator {
         this.profile,
         !(this.walking && this.campus.onField(t.x, t.z)),
       );
+      this.campus.updateWater(this.camera, this.profile, time);
       this.renderer.render(this.scene, this.camera);
       this.onState({
         x: this.walking ? t.x : cp.x,

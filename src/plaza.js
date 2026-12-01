@@ -1,4 +1,5 @@
 import * as T from "three";
+import { pavingFunctions } from "./pavement.js";
 import { facade, foliageTexture, painted, random } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -193,9 +194,24 @@ function centuryOak(scene, ground) {
   scene.add(local);
   return local;
 }
-export function groundMaterial(map, detail, photography, terrain = true) {
-  const m = new T.MeshLambertMaterial({ map });
+export function groundMaterial(
+  map,
+  detail,
+  photography,
+  landscape,
+  sky,
+  water,
+  terrain = true,
+) {
+  const m = new T.MeshPhongMaterial({ map, shininess: 19, specular: 0x303437 });
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, water);
+    s.uniforms.planMap = { value: landscape };
+    s.uniforms.waterSun = sky.solar;
+    s.uniforms.waterSky = sky.zenith;
+    s.uniforms.waterHorizon = sky.horizon;
+    s.uniforms.waterTime = sky.time;
+    s.uniforms.waterDusk = sky.dusk;
     s.uniforms.terrainSurface = { value: terrain };
     s.uniforms.fineGround = { value: detail };
     s.uniforms.photoOrigin = photography.origin;
@@ -208,11 +224,17 @@ export function groundMaterial(map, detail, photography, terrain = true) {
         "#include <begin_vertex>\ngroundXZ=(modelMatrix*vec4(position,1.)).xz;",
       );
     s.fragmentShader =
-      "varying vec2 groundXZ; uniform vec2 photoOrigin; uniform sampler2D nearPhoto, landCover, fineGround; uniform bool terrainSurface;\n" +
-      s.fragmentShader.replace(
-        "#include <map_fragment>",
-        `
+      "varying vec2 groundXZ; uniform sampler2D pondImage;uniform mat4 pondProjection;uniform vec4 pondBounds;uniform float pondLevel,pondReflection; uniform sampler2D planMap; uniform vec3 waterSun,waterSky,waterHorizon; uniform float waterTime,waterDusk; uniform vec2 photoOrigin; uniform sampler2D nearPhoto, landCover, fineGround; uniform bool terrainSurface;\n" +
+      pavingFunctions +
+      s.fragmentShader
+        .replace(
+          "#include <map_fragment>",
+          `
         #include <map_fragment>
+        vec2 campusUV=(groundXZ+vec2(4000.,2400.))/vec2(6400.,8800.);
+        vec3 plan=texture2D(planMap,vec2(campusUV.x,1.-campusUV.y)).rgb;
+        if(terrainSurface) diffuseColor.rgb=mix(diffuseColor.rgb,plan,.92);
+        float waterWeight=0.;
         vec2 patchUV=(groundXZ-photoOrigin)/800.;
         float dist=length(cameraPosition.xz-groundXZ);
         if(all(greaterThanEqual(patchUV,vec2(0.))) && all(lessThanEqual(patchUV,vec2(1.)))){
@@ -220,41 +242,69 @@ export function groundMaterial(map, detail, photography, terrain = true) {
           vec3 aerial=texture2D(nearPhoto,at).rgb;
           float edge=min(min(patchUV.x,1.-patchUV.x),min(patchUV.y,1.-patchUV.y));
           float weight=smoothstep(0.,.045,edge);
-          vec3 cover=texture2D(landCover,at).rgb;
-          vec3 shade=aerial;
-          if(terrainSurface && dist<115.){
+          vec4 cover=texture2D(landCover,at);
+          vec3 shade=terrainSurface?diffuseColor.rgb:aerial;
+          if(terrainSurface && dist<340.){
+            vec2 align=mat2(.771,.637,-.637,.771)*groundXZ;
+            vec2 deriv=max(fwidth(align),vec2(.0001));
+            float footprint=max(deriv.x,deriv.y);
             vec3 grains=texture2D(fineGround,groundXZ*.43).rgb-.5;
-            float fine=grains.r;
             float broad=texture2D(fineGround,groundXZ*.071).g-.5;
-            vec2 align=mat2(.83,.557,-.557,.83)*groundXZ;
-            float grass=texture2D(fineGround,align*.27).b;
-            float nearFade=1.-smoothstep(32.,115.,dist);
+            float turf=texture2D(fineGround,align*.27).b-.5;
             float luma=dot(aerial,vec3(.28,.57,.15));
             float green=smoothstep(.03,.22,(aerial.g-aerial.b)/max(.045,aerial.g))*smoothstep(.83,1.,aerial.g/max(.045,aerial.r));
-            float grassWeight=max(cover.g,green*(1.-max(cover.r,max(cover.g,min(1.,cover.b*3.)))));
-            vec3 lawn=mix(aerial,vec3(.19,.235,.09)*(.72+.77*luma),.76)*(1.+(grass-.5)*1.31+fine*.14);
-            vec3 surface=mix(aerial*(1.+fine*.86+broad*.16),lawn,grassWeight);
-            vec2 seams=abs(fract(align/2.2+.5)-.5)*2.2;
-            float joint=1.-smoothstep(.008,.025,min(seams.x,seams.y));
-            vec3 concrete=mix(aerial,vec3(.44,.405,.33)*(.77+.45*luma),.82)*(1.+grains.g*.72+broad*.20-joint*.25);
-            // Mid-blue marks mapped streets and parking. Low-frequency color keeps
-            // their weathering while suppressing parked cars baked into the aerial.
-            float paved=smoothstep(.03,.30,cover.b)*(1.-smoothstep(.36,.64,cover.b));
-            if(paved>.01){
-              vec3 broadPhoto=texture2D(nearPhoto,at,4.).rgb;
-              float paint=max(0.,luma-dot(broadPhoto,vec3(.28,.57,.15))-.12);
-              vec3 road=mix(vec3(.19,.19,.18),broadPhoto,.26)*(1.+fine*.83+broad*.12)+paint*.55;
-              surface=mix(surface,road,.91*paved);
-            }
-            surface=mix(surface,concrete,cover.r);
-            vec3 water=mix(aerial,vec3(.085,.19,.18),.6)*(1.+.13*sin(groundXZ.x*2.9+groundXZ.y*5.+broad*5.));
-            surface=mix(surface,water,smoothstep(.4,.97,cover.b));
-            shade=mix(aerial,surface,nearFade);
+            float border=(cover.a*255.-182.)/24.;
+            float aa=max(.045,min(.48,footprint));
+            float inside=smoothstep(-aa,aa,border);
+            float w=cover.r,r=min(1.,cover.b*3.)*(1.-smoothstep(.46,.71,cover.b));
+            float walk=inside*w/max(.035,r+w),road=inside*r/max(.035,r+w);
+            float grassWeight=max(smoothstep(.72,.97,cover.g),green*(1.-max(walk,max(smoothstep(.04,.72,cover.g),min(1.,cover.b*3.)))));
+            // A subtle mowing pattern reads as a lawn in motion. High-frequency
+            // texture stays at blade scale, while the survey supplies the outline.
+            float stripe=.5+.5*cos(align.x*.84+sin(align.y*.043)*.16);
+            vec3 lawn=vec3(.126,.257,.087)*(.87+.18*luma+.057*stripe)*(1.+turf*.40+grains.r*.13);
+            vec3 surface=mix(mix(plan,aerial,.13),lawn,grassWeight);
+            surface=mix(surface,streetFinish(groundXZ,align,border,grains.r,broad,footprint),road);
+            surface=mix(surface,sidewalkFinish(align,groundXZ,border,grains.g,footprint),walk);
+            float nearFade=1.-smoothstep(125.,340.,dist);
+            waterWeight=weight*nearFade*smoothstep(.55,.91,cover.b);
+            shade=mix(shade,surface,nearFade);
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,shade,weight);
         }
       `,
-      );
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
+        if(waterWeight>.001){
+          vec3 eye=normalize(inverseTransformDirection(vViewPosition,viewMatrix));
+          float pixel=max(fwidth(groundXZ.x),fwidth(groundXZ.y));
+          vec2 p=groundXZ+vec2(sin(groundXZ.y*.255+waterTime*.10),cos(groundXZ.x*.218-waterTime*.08))*1.25;
+          vec2 waveA=vec2(1.36,.82),waveB=vec2(-1.1,2.35);
+          vec2 slope=waveA*.016*cos(dot(p,waveA)+waterTime*.90)
+                    +waveB*.014*cos(dot(p,waveB)-waterTime*1.12);
+          slope+=vec2(.025,.018)*cos(dot(p,vec2(3.9,6.7))+waterTime*2.2)*(1.-smoothstep(.12,.55,pixel));
+          vec3 n=normalize(vec3(slope.x,1.,slope.y));
+          vec3 reflected=reflect(-eye,n);
+          vec3 skyColor=mix(waterHorizon,waterSky,pow(clamp(reflected.y,0.,1.),.46));
+          float fresnel=.20+.43*pow(1.-clamp(dot(n,eye),0.,1.),3.);
+          float sunTrack=pow(max(dot(reflected,waterSun),0.),100.);
+          vec3 surroundings=skyColor*.47;
+          if(pondReflection>.001 && all(greaterThanEqual(groundXZ,pondBounds.xy)) && all(lessThanEqual(groundXZ,pondBounds.zw))){
+            vec4 proj=pondProjection*vec4(groundXZ.x,pondLevel,groundXZ.y,1.);
+            vec2 coord=proj.xy/max(.001,proj.w)+slope*vec2(.041,.062);
+            float margin=min(min(coord.x,coord.y),min(1.-coord.x,1.-coord.y));
+            if(proj.w>0. && margin>0.)
+              surroundings=mix(surroundings,texture2D(pondImage,coord).rgb*.77,smoothstep(0.,.04,margin)*pondReflection);
+          }
+          vec3 lake=mix(vec3(.032,.106,.087)*(1.-.54*waterDusk),surroundings,fresnel);
+          lake+=vec3(1.35,.96,.52)*sunTrack*(1.-waterDusk*.84);
+          outgoingLight=mix(outgoingLight,lake,waterWeight);
+        }
+        #include <opaque_fragment>
+      `,
+        );
   };
   return m;
 }
@@ -285,10 +335,6 @@ function streetSurfaces(scene, data, ground) {
       c.fillStyle = "#8e867e";
       c.fillRect(0, 0, 1, h);
       c.fillRect(255, 0, 1, h);
-      // Centre markings belong only to mapped two-way arterial roads.
-      c.fillStyle = "#d7b363d0";
-      c.fillRect(638, 0, 1.9, h);
-      c.fillRect(642, 0, 1.9, h);
     },
     true,
   );

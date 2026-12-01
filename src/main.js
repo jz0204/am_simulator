@@ -27,7 +27,7 @@ const hashIndex = () =>
     places.findIndex((p) => p.id === location.hash.slice(1)),
   );
 let index = hashIndex(),
-  usingLight = "Golden hour",
+  usingLight = "Afternoon",
   sim,
   map,
   state,

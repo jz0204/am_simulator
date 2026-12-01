@@ -1,5 +1,8 @@
+import { campusWater } from "./water.js";
+import { sceneLighting } from "./scene-lighting.js";
+import { campusRoadPaint } from "./road-paint.js";
 import { furnitureGeometries } from "./street-furniture.js";
-import { lawn } from "./lawn.js";
+import { lawn, pondPlantings } from "./lawn.js";
 import * as T from "three";
 import { plantTrees } from "./trees.js";
 import { instanceLayer, fillLayer } from "./instances.js";
@@ -7,6 +10,7 @@ import { asset } from "./assets.js";
 import { parkedCars } from "./parking.js";
 import {
   configureSurfaces,
+  setWindowLight,
   groundGrain,
   setSurfaceQuality,
   facade,
@@ -19,7 +23,7 @@ import { campusExteriors } from "./exteriors.js";
 import { campusPhotography } from "./photography.js";
 import { groundTiles } from "./ground-tiles.js";
 import { districtTerrain, districtBuildings } from "./district.js";
-import { inWorld, regionalGround } from "./world.js";
+import { inWorld, regionalGround, terrainHeight } from "./world.js";
 
 const SIZE = 3200,
   HALF = SIZE / 2,
@@ -88,7 +92,7 @@ export async function fetchMap() {
     ids.map((i) => nodes[i]),
     flags,
   ]);
-  data.network = { nodes, ways: area.ways };
+  data.network = { nodes, ways: area.ways, lanes: area.lanes || {} };
   data.boundary = area.boundary;
   data.routes = routes;
   return data;
@@ -443,7 +447,7 @@ function architecture(scene, data, ground) {
   };
   return { blocked, updateCoping };
 }
-function streetDetails(scene, data, ground) {
+function streetDetails(scene, data, ground, lighting) {
   const groups = new Map(),
     obj = new T.Object3D();
   function add(kind, x, y, z, w, h, d, color, rot = 0) {
@@ -458,6 +462,7 @@ function streetDetails(scene, data, ground) {
   }
   function lamp(x, z) {
     add("lamp", x, ground(x, z), z, 1, 1, 1, "#ffffff");
+    lighting.addLamp(x, z);
   }
   function bench(x, z, rot = 0) {
     add("bench", x, ground(x, z), z, 1, 1, 1, "#ffffff", rot);
@@ -524,25 +529,56 @@ function streetDetails(scene, data, ground) {
       }
     }
   }
-  // Furnish a sample of long pedestrian avenues, spacing fixtures in metres.
-  const used = new Set();
-  for (const [kind, path] of data.roads) {
-    if (kind !== 0 || path.length < 2) continue;
+  // Follow continuous pedestrian ways. Surveyed poles take priority over
+  // reconstructed fixtures, including on west-campus avenues.
+  const used = new Map(),
+    grid = 18,
+    key = (x, z) => Math.floor(x / grid) + "," + Math.floor(z / grid);
+  function record(x, z) {
+    const k = key(x, z);
+    if (!used.has(k)) used.set(k, []);
+    used.get(k).push([x, z]);
+  }
+  for (const item of groups.get("lamp") || []) record(item.x, item.z);
+  function occupied(x, z) {
+    for (const dx of [-grid, 0, grid])
+      for (const dz of [-grid, 0, grid])
+        if (
+          (used.get(key(x + dx, z + dz)) || []).some(
+            ([xx, zz]) => Math.hypot(x - xx, z - zz) < 16,
+          )
+        )
+          return true;
+    return false;
+  }
+  let placed = 0;
+  for (const [kind, path, flags] of data.roads) {
+    if (kind !== 0 || !(flags & 2) || flags & 16) continue;
+    let next = 20;
     for (let i = 1; i < path.length; i++) {
       const [x, z] = path[i - 1],
         [xx, zz] = path[i],
-        length = Math.hypot(xx - x, zz - z);
-      if (length < 43 || Math.abs(x) > 1050 || Math.abs(z) > 1200) continue;
-      for (let d = 18; d < length; d += 43) {
-        const px = x + ((xx - x) * d) / length + ((zz - z) * 2.1) / length,
-          pz = z + ((zz - z) * d) / length - ((xx - x) * 2.1) / length;
-        const key = Math.round(px / 27) + "," + Math.round(pz / 27);
-        if (used.has(key)) continue;
-        used.add(key);
+        dx = xx - x,
+        dz = zz - z,
+        len = Math.hypot(dx, dz);
+      for (; next < len; next += 40) {
+        const px = x + (dx * next + dz * 2.15) / len,
+          pz = z + (dz * next - dx * 2.15) / len;
+        if (
+          occupied(px, pz) ||
+          !data.boundary.some((r) => ringContains(r, px, pz))
+        )
+          continue;
+        record(px, pz);
         lamp(px, pz);
-        if (used.size % 6 === 0)
-          bench(px + 1.9, pz, Math.atan2(x - xx, z - zz));
+        if (++placed % 10 === 0)
+          bench(
+            px + (dz * 0.88) / len,
+            pz - (dx * 0.88) / len,
+            Math.atan2(dz, -dx),
+          );
       }
+      next -= len;
     }
   }
   bench(61, -233, 0.7);
@@ -556,8 +592,19 @@ function streetDetails(scene, data, ground) {
   const material = new T.MeshLambertMaterial();
   const furniture = furnitureGeometries(),
     finish = new T.MeshLambertMaterial({ vertexColors: true });
+  const lantern = finish.clone();
+  lantern.onBeforeCompile = (shader) => {
+    shader.uniforms.lampPower = lighting.night;
+    shader.fragmentShader =
+      "uniform float lampPower;\n" +
+      shader.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        "#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(2.1,1.08,.35)*lampPower*smoothstep(.40,.64,vColor.r);",
+      );
+  };
   for (const [kind, items] of groups) {
-    const prop = furniture[kind];
+    const prop = furniture[kind],
+      paint = kind === "lamp" ? lantern : finish;
     const geometry =
       prop?.near ??
       (kind === "b" ? box : kind === "rack-arch" ? rackArch : cylinder);
@@ -565,10 +612,10 @@ function streetDetails(scene, data, ground) {
       near: instanceLayer(
         scene,
         geometry,
-        prop ? finish : material,
+        prop ? paint : material,
         items.length,
       ),
-      far: prop ? instanceLayer(scene, prop.far, finish, items.length) : null,
+      far: prop ? instanceLayer(scene, prop.far, paint, items.length) : null,
     });
   }
   const detailRange = { mobile: 35, balanced: 48, high: 72, ultra: 110 };
@@ -605,12 +652,19 @@ function streetDetails(scene, data, ground) {
     }
   };
 }
-export async function createCampus(world, renderer, data, profile, invalidate) {
+export async function createCampus(
+  world,
+  renderer,
+  data,
+  profile,
+  invalidate,
+  sky,
+) {
   const scene = new T.Group();
   world.add(scene);
   const loader = new T.TextureLoader(),
     aniso = Math.min(12, renderer.capabilities.getMaxAnisotropy());
-  configureSurfaces(loader, aniso, profile, invalidate);
+  configureSurfaces(loader, aniso, profile, invalidate, sky);
   let small = profile === "mobile" || profile === "balanced";
   const initialSamples = small ? Math.min(4, aniso) : aniso;
   const [
@@ -625,6 +679,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     regionHeight,
     regionAtlas,
     structureMesh,
+    landscape,
   ] = await Promise.all([
     fetchAsset("elevation.bin", "arrayBuffer"),
     fetchAsset("roof-vertices.bin", "arrayBuffer"),
@@ -647,11 +702,16 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     fetchAsset("area-height.bin", "arrayBuffer"),
     loadTexture(loader, "area-aerial.webp", initialSamples),
     fetchAsset("structure-mesh.bin", "arrayBuffer"),
+    loadTexture(loader, "campus-landscape.webp", initialSamples),
   ]);
-  const ground = regionalGround(
-    new Int16Array(regionHeight),
-    groundSampler(new Int16Array(heightmap)),
+  const ground = terrainHeight(
+    regionalGround(
+      new Int16Array(regionHeight),
+      groundSampler(new Int16Array(heightmap)),
+    ),
   );
+  const lighting = sceneLighting(scene, ground);
+  const water = campusWater(world, renderer, ground, data.land);
   const photography = campusPhotography(invalidate, aniso);
   const tiles = groundTiles(
     loader,
@@ -661,6 +721,10 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     aniso,
     invalidate,
     photography,
+    lighting,
+    landscape,
+    sky,
+    water.uniforms,
   );
   const horizonMaterial = new T.MeshLambertMaterial({
     map: horizon,
@@ -690,7 +754,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
   const updateAreaTerrain = districtTerrain(
     scene,
     ground,
-    regionAtlas,
+    landscape,
     tiles.materials,
   );
   const updateAreaBuildings = districtBuildings(
@@ -706,6 +770,7 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     treeTex,
     () => fetchAsset("area-trees.bin", "arrayBuffer"),
     invalidate,
+    lighting,
   );
   let revision = 0;
   function updateTextureQuality(quality) {
@@ -736,9 +801,11 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
         });
     }
   }
-  const grass = lawn(scene, photography, ground);
+  const grass = lawn(scene, photography, ground, lighting);
+  const reeds = pondPlantings(scene, data.land, ground, lighting);
   const updateExteriors = campusExteriors(scene, data, ground);
-  const updateFixtures = streetDetails(scene, data, ground);
+  const updateFixtures = streetDetails(scene, data, ground, lighting);
+  const updatePaint = campusRoadPaint(scene, data, ground, lighting);
   const updateCars = parkedCars(scene, data.cars, ground);
   const { fieldY, updateSeating, portico } = addLandmarks(
     scene,
@@ -758,8 +825,10 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
     onField(x, z) ? fieldY : Math.max(ground(x, z), portico.height(x, z));
   const blocked = (x, z) => portico.blocked(x, z) || buildingBlocked(x, z);
   const updateView = (p, focus, walking, quality) => {
+    lighting.update(p, focus, quality);
     photography.update(p, focus, quality, ground);
     grass(p, quality);
+    reeds(p, quality);
     updateTextureQuality(quality);
     setSurfaceQuality(quality);
     updateAreaTerrain(tiles.update(p, focus, quality));
@@ -775,8 +844,21 @@ export async function createCampus(world, renderer, data, profile, invalidate) {
       updateCoping(p, quality);
       updateCars?.(p, focus, altitude, quality);
       updateFixtures(p, altitude, quality);
+      updatePaint(p, quality);
       updatePlaza(p, focus, walking, quality, photography.photo.value !== null);
     }
   };
-  return { ground, walkHeight, blocked, updateView, onField };
+  return {
+    ground,
+    walkHeight,
+    blocked,
+    updateView,
+    onField,
+    updateWater: water.update,
+    setLighting(dir, night) {
+      water.invalidate();
+      lighting.setLight(dir, night);
+      setWindowLight(night);
+    },
+  };
 }

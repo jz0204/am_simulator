@@ -10,6 +10,7 @@ export function plantTrees(
   texture,
   loadRegion,
   invalidate,
+  lighting,
 ) {
   const cells = new Map(),
     close = closeCanopies(scene, ground);
@@ -19,10 +20,21 @@ export function plantTrees(
     emissive: 0x111609,
   });
   material.onBeforeCompile = (s) => {
+    s.fragmentShader =
+      "varying vec2 crownUV; varying vec3 crownRight,crownEye;\n" +
+      s.fragmentShader.replace(
+        "#include <normal_fragment_begin>",
+        `
+      #include <normal_fragment_begin>
+      vec2 q=clamp(crownUV,vec2(-1.),vec2(1.));
+      vec3 bulge=normalize(crownRight*q.x+vec3(0.,.43+q.y*.53,0.)+crownEye*sqrt(max(.02,1.-dot(q,q)))*.67);
+      normal=normalize(mat3(viewMatrix)*bulge);
+    `,
+      );
     s.uniforms.closeCenter = close.center;
     s.uniforms.closeRadius = close.radius;
     s.vertexShader =
-      "attribute vec3 extent;uniform vec2 closeCenter; uniform float closeRadius;\n" +
+      "varying vec2 crownUV;varying vec3 crownRight,crownEye;attribute vec3 extent;uniform vec2 closeCenter; uniform float closeRadius;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
         [
@@ -31,6 +43,7 @@ export function plantTrees(
           "vec2 axis=length(eye.xz)<.0001 ? vec2(0.,1.) : normalize(eye.xz);",
           "vec3 right=vec3(axis.y,0.,-axis.x);",
           "vec3 upward=cross(eye,right);",
+          "crownUV=(fract(uv*4.)-.5)*2.;crownEye=eye;crownRight=right;",
           "float overhead=smoothstep(.64,.91,eye.y);",
           "transformed += right*extent.x + upward*mix(extent.y,extent.z,overhead);",
           "if(overhead>.65) vMapUv.y -= .5;",
@@ -90,11 +103,13 @@ export function plantTrees(
     )
       continue;
     close.add(t);
+    lighting.addTree(t);
     const key = Math.floor((x + 1600) / 800) + 4 * Math.floor((z + 1600) / 800);
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(t);
   }
   for (const items of cells.values()) addCell(items);
+  lighting.addTree([67.1, -246, 15, 32, 0]);
   const oakSprite = addCell([[67.1, -246, 15, 32, 0]]);
   const region = new Map();
   let pending = false,
@@ -132,22 +147,16 @@ export function plantTrees(
                   items: [],
                   mesh: null,
                 });
-              close.add([
+              const tree = [
                 x,
                 z,
                 records[i + 2] / 10,
                 records[i + 3] / 10,
                 (i >>> 2) % 8,
-              ]);
-              region
-                .get(key)
-                .items.push([
-                  x,
-                  z,
-                  records[i + 2] / 10,
-                  records[i + 3] / 10,
-                  (i >>> 2) % 8,
-                ]);
+              ];
+              close.add(tree);
+              lighting.addTree(tree);
+              region.get(key).items.push(tree);
             }
             invalidate();
           })

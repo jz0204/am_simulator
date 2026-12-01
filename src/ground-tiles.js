@@ -13,6 +13,10 @@ export function groundTiles(
   anisotropy,
   invalidate,
   photography,
+  lighting,
+  landscape,
+  sky,
+  water,
 ) {
   const base = tiles.map(({ core, x, z }, i) => {
     const texture = (core ? atlas : areaAtlas).clone();
@@ -25,8 +29,14 @@ export function groundTiles(
     }
     return texture;
   });
-  const materials = base.map((t) => groundMaterial(t, grain, photography));
-  const roofs = base.map((t) => groundMaterial(t, grain, photography, false));
+  const materials = base.map((t) =>
+    lighting.shadeMaterial(
+      groundMaterial(t, grain, photography, landscape, sky, water),
+    ),
+  );
+  const roofs = base.map((t) =>
+    groundMaterial(t, grain, photography, landscape, sky, water, false),
+  );
   const resident = new Map(),
     pending = new Set(),
     retryAfter = new Map();

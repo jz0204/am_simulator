@@ -185,6 +185,14 @@ roadclasses = {
 node_ids = {}
 locations = []
 network = []
+lane_counts = {}
+
+
+def add_road(prefix, seq, tags):
+    lanes = tags.get("lanes", "")
+    if lanes.isdigit() and 1 <= int(lanes) <= 10:
+        lane_counts[len(network)] = int(lanes)
+    network.append(prefix + seq)
 
 
 def use_node(k):
@@ -278,16 +286,17 @@ for key, (refs, t) in sorted(ways.items()):
                 seq.append(i)
         else:
             if len(seq) > 1:
-                network.append(prefix + seq)
+                add_road(prefix, seq, t)
             seq = []
     if len(seq) > 1:
-        network.append(prefix + seq)
+        add_road(prefix, seq, t)
 area = {
     "boundary": [rings(p)[0] for p in boundaries],
     "buildings": buildings,
     "land": land,
     "nodes": locations,
     "ways": network,
+    "lanes": lane_counts,
 }
 raw = json.dumps(area, separators=(",", ":"), ensure_ascii=False).encode()
 (out / "area.json").write_bytes(raw)

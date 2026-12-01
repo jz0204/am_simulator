@@ -27,7 +27,7 @@ The production server serves the build and multiplayer rooms on port 3000. Set `
 - Choose **Ride a scooter** or press **E** to mount or dismount. W accelerates, S brakes and then reverses, A and D steer, and Space brakes. On touchscreens, use the movement pad and brake button. The scooter reaches 17 m/s on pavement and 10 m/s on grass.
 - Open **Campus map** with **M**. Select **Entire campus**, tap a location, and choose **Walk here** or **Ride here**. Select an **AggieSpirit route** to see its alignment, stops and moving buses. Choose a named stop to explore it or **Watch bus** to follow a vehicle currently inside the map.
 - Press **G** for the searchable landmark guide, **?** for controls and **F** for fullscreen. Each landmark has a linkable URL fragment such as `#academic-building`.
-- Choose a lighting preset for a different time of day. Open **Simulation** (T) to select Low, Medium, High, Ultra or Automatic graphics quality. Low reduces aerial texture resolution, switches off shadow maps and draws cheaper distant models. Medium, High and Ultra add grass geometry where the site plan records lawn. Quality preferences stay on the device.
+- Start in Afternoon for clear daylight, choose Golden hour for low sunlight across the walks, or switch to Blue hour for path lamps, lit windows and landmark entrance lighting. Open **Simulation** (T) to select Low, Medium, High, Ultra or Automatic graphics quality. Low reduces aerial texture resolution, switches off shadow maps and draws cheaper distant models. Medium, High and Ultra add grass geometry where the site plan records lawn. Quality preferences stay on the device.
 - In **Simulation**, choose Everyday or **Scooter Madness**, Quiet, Normal or Busy traffic, and playback speeds from ½× to 2×. **Animate campus traffic** pauses the simulation. Player movement stays independent. Scooter Madness increases the number and speed of riders. Oriented collision boxes stop walkers, cars, buses and scooters at contact. Riders wobble, hesitate and try to move around queues.
 
 ## Play together
@@ -38,9 +38,9 @@ The included Node server relays room messages over a same-origin WebSocket, incl
 
 ## Campus and transit
 
-The explorable map measures 6.4 × 8.8 km (56.32 km²). It contains all six land parcels in the OpenStreetMap Texas A&M university boundary, including West Campus and the Bush Library grounds. At street level, 352 Texas StratMap orthophotos cover the full area. The 217 tiles touching the campus parcels and their immediate surroundings resolve 19.5 cm per pixel. The other 135 resolve 39 cm. Sidewalks, parking lots, ponds, fields and streets have material boundaries from Texas A&M GIS. Pavement joints, grass, curb edges, crosswalk paint and railroad tracks gain detail as you approach.
+The explorable map measures 6.4 × 8.8 km (56.32 km²). It contains all six land parcels in the OpenStreetMap Texas A&M university boundary, including West Campus and the Bush Library grounds. At street level, 352 Texas StratMap orthophotos cover the full area. The 217 tiles touching the campus parcels and their immediate surroundings resolve 19.5 cm per pixel. The other 135 resolve 39 cm. Sidewalks, parking lots, ponds, fields and streets have material boundaries from Texas A&M GIS. The overview uses a campus-wide landscape palette derived from those same boundaries. At street level, asphalt aggregate, concrete gutters, control joints and brick-edged plaza walks replace the aerial road surface. Lane markings follow street direction, use mapped lane counts where available, and break for junctions and crossings.
 
-The model contains 4,529 mapped building footprints, including 331 additional structures from university GIS. For 190 buildings, exterior geometry comes from the university’s archived SketchUp campus scene. Other buildings use lidar-derived roof shapes or simpler extrusions. Windows, doors and exterior finishes are reconstructed. The regional terrain uses a 32 m USGS elevation grid and survey-derived tree crowns. The source surveys span multiple years.
+The model contains 4,529 mapped building footprints, including 331 additional structures from university GIS. For 190 buildings, exterior geometry comes from the university’s archived SketchUp campus scene. Other buildings use lidar-derived roof shapes or simpler extrusions. Windows, doors, exterior finishes and evening lighting are reconstructed. Window reflections, water highlights and tree shade respond to the selected sky. High and Ultra also reflect nearby architecture and trees in mapped ponds. Shoreline plantings follow the banks. The regional terrain uses a 32 m USGS elevation grid and survey-derived tree crowns. The source surveys span multiple years.
 
 At street level the player and nearby students use articulated limbs, fitted clothing and modeled backpacks. Scooter riders reach the grips as they steer. Vehicles, benches and lamps have separate modeled components. Buildings use reconstructed window bays, with relief shading on High and Ultra. CC0 surface scans and credits are listed in `public/data/sources.txt`. To regenerate the included material maps, run `python scripts/prepare-materials.py` with Pillow and NumPy installed.
 
@@ -54,12 +54,13 @@ Coordinates are metres east and south of NAD83 / UTM 14N (754800, 3389800), with
 
 The renderer streams a sliding four-tile color and surface atlas near the player. Automatic quality on phones uses up to 1,024 pixels per tile. Desktop high quality uses up to 2,048. The low-altitude material blends into the overview imagery at a distance. Nearby trees switch to branching 3D geometry. Buildings, vehicles and street fixtures use separate detail budgets.
 
-To regenerate reference assets, run `python scripts/fetch-campus-reference.py CACHE` to download the university feature layers and architectural scene. With NumPy, Pillow, Shapely, pyproj and laspy with LAZ support installed, run the following commands from the repository root. Supply the OSM and USGS lidar inputs described in the preparation scripts.
+To regenerate reference assets, run `python scripts/fetch-campus-reference.py CACHE` to download the university feature layers and architectural scene. With NumPy, SciPy, Pillow, Shapely, pyproj and laspy with LAZ support installed, run the following commands from the repository root. Supply the OSM and USGS lidar inputs described in the preparation scripts.
 
 ```sh
 python scripts/prepare-campus-detail.py CACHE/surfaces OSM_WAYS_DIRECTORY LIDAR_DIRECTORY
 python scripts/prepare-structures.py CACHE/structures
 python scripts/prepare-photography.py
+python scripts/prepare-landscape.py
 ```
 
 ## Credits

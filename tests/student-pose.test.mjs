@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Vector3 } from "three";
-import { studentPose, studentRig } from "../src/students.js";
+import { Box3, MeshBasicMaterial, Vector3 } from "three";
+import {
+  addStudentMeshes,
+  studentParts,
+  studentPose,
+  studentRig,
+} from "../src/students.js";
 
 test("both palms stay on the scooter grips while turning and crossing a bump", () => {
   const rig = studentRig();
@@ -24,4 +29,12 @@ test("both palms stay on the scooter grips while turning and crossing a bump", (
     rig.bones[key].forEach((bone, i) => {
       assert.ok(bone.matrixWorld.equals(standing.bones[key][i].matrixWorld));
     });
+});
+
+test("standing shoes meet the terrain at the navigation origin", () => {
+  const rig = studentRig();
+  addStudentMeshes(rig, studentParts(0, "#732f40"), new MeshBasicMaterial());
+  studentPose(rig, 0, 0, false);
+  const bounds = new Box3().setFromObject(rig.root, true);
+  assert.ok(Math.abs(bounds.min.y) < 0.003);
 });

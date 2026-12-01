@@ -19,8 +19,25 @@ export function painted(width, height, draw, repeat = false) {
   return texture;
 }
 const surfaces = new Map();
-let surfaceLoader, surfaceAnisotropy, surfaceChanged, useRelief;
-export function configureSurfaces(loader, anisotropy, quality, invalidate) {
+const nightRooms = { value: 0 };
+function roomMask(entry) {
+  if (entry.bays) {
+    entry.relief ??= textureFor(entry.style + "-relief", false);
+    entry.windowMap.value = entry.relief;
+  }
+}
+export function setWindowLight(night) {
+  nightRooms.value = night;
+}
+let surfaceLoader, surfaceAnisotropy, surfaceChanged, useRelief, skyUniforms;
+export function configureSurfaces(
+  loader,
+  anisotropy,
+  quality,
+  invalidate,
+  sky,
+) {
+  skyUniforms = sky;
   surfaceLoader = loader;
   surfaceAnisotropy = anisotropy;
   surfaceChanged = invalidate;
@@ -67,6 +84,19 @@ export function facade(style) {
       specular: bark ? 0x191b16 : 0x565855,
       bumpScale: bark ? 0.075 : 0.045,
     });
+    const bays =
+      style === "glass"
+        ? 6
+        : ["brick", "stone", "small"].includes(style)
+          ? 4
+          : 0;
+    const entry = {
+      style,
+      material,
+      relief: null,
+      bays,
+      windowMap: { value: null },
+    };
     // Red holds displacement, green holds the glazing and polished-metal mask.
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -76,8 +106,45 @@ export function facade(style) {
           "texelSpecular.g",
         ),
       );
+      if (bays) {
+        shader.uniforms.nightRooms = nightRooms;
+        shader.uniforms.roomMap = entry.windowMap;
+        shader.uniforms.glassSky = skyUniforms.zenith;
+        shader.uniforms.glassHorizon = skyUniforms.horizon;
+        shader.fragmentShader =
+          "uniform float nightRooms;uniform sampler2D roomMap;uniform vec3 glassSky,glassHorizon;\n" +
+          shader.fragmentShader
+            .replace(
+              "#include <emissivemap_fragment>",
+              `
+          #include <emissivemap_fragment>
+          float glazing=smoothstep(.39,.63,texture2D(roomMap,vMapUv).g);
+          if(nightRooms>.01 && glazing>.01){
+            vec2 room=floor(vMapUv*vec2(${bays}.0,1.));
+            float seed=fract(sin(dot(room,vec2(41.73,19.17)))*4387.917);
+            vec3 warm=mix(vec3(.89,.44,.135),vec3(.99,.78,.48),fract(seed*19.3));
+            totalEmissiveRadiance+=warm*glazing*smoothstep(.48,.53,seed)*(.47+.68*seed)*nightRooms;
+          }
+        `,
+            )
+            .replace(
+              "#include <opaque_fragment>",
+              `
+          if(glazing>.001){
+            vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+            vec3 sky=mix(glassHorizon,glassSky,sqrt(clamp(reflected.y,0.,1.)));
+            float treeline=.07+.047*sin(reflected.x*31.+reflected.z*14.)+.022*sin(reflected.z*79.);
+            vec3 outdoors=mix(vec3(.042,.070,.055),sky*.61,smoothstep(treeline-.04,treeline+.04,reflected.y));
+            float fresnel=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
+            outgoingLight=mix(outgoingLight,outdoors,glazing*(.40+.37*fresnel)*(1.-nightRooms*.91));
+          }
+          #include <opaque_fragment>
+        `,
+            );
+      }
     };
-    const entry = { style, material, relief: null };
+    material.customProgramCacheKey = () => "campus-facade-" + bays;
+    roomMask(entry);
     surfaces.set(style, entry);
     applyRelief(entry);
   }
