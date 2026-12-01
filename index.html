@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#241e1e" />
+    <meta
+      name="description"
+      content="Explore Texas A&amp;M’s College Station campus in 3D. Orbit Kyle Field, walk Academic Plaza, and discover Aggieland’s landmarks."
+    />
+    <title>Aggieland — Campus Simulator</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="/fonts/editorial.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/sans.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+  </head>
+  <body>
+    <header class="masthead">
+      <a class="brand" href="#kyle-field" aria-label="Aggieland home"
+        ><img src="/mark.svg" width="42" height="42" alt="" /><span
+          class="wordmark"
+          >Aggieland<span class="brand-caption">CAMPUS SIMULATOR</span></span
+        ></a
+      >
+      <nav class="primary-nav" aria-label="Main navigation">
+        <button id="nav-explore" class="nav-item active">
+          <i data-icon="orbit"></i><span>Explore</span>
+        </button>
+        <button id="nav-guide" class="nav-item">
+          <i data-icon="book"></i><span>Landmark guide</span>
+        </button>
+      </nav>
+      <div class="mast-actions">
+        <button class="help-button" id="help">
+          <i data-icon="keyboard"></i><span>Controls</span>
+        </button>
+        <span class="rule"></span>
+        <button
+          class="icon-button"
+          id="fullscreen"
+          aria-label="Enter fullscreen"
+          title="Fullscreen (F)"
+        >
+          <i data-icon="expand"></i>
+        </button>
+      </div>
+    </header>
+    <main id="scene" aria-label="Texas A&amp;M interactive campus">
+      <div id="viewport">
+        <canvas
+          id="world"
+          tabindex="0"
+          aria-label="Interactive 3D campus. Drag to orbit and scroll to zoom. Use Controls for keyboard navigation."
+        ></canvas>
+      </div>
+      <div class="shade" aria-hidden="true"></div>
+      <div id="pins"></div>
+      <div class="scene-location">
+        <span class="location-glyph"><i data-icon="pin"></i></span>
+        <div>
+          <div class="micro">TEXAS A&amp;M UNIVERSITY</div>
+          <strong>College Station, Texas</strong>
+        </div>
+      </div>
+      <div class="time-control">
+        <button id="time-button" aria-haspopup="menu" aria-expanded="false">
+          <i data-icon="sunset"></i><span id="time-label">Golden hour</span
+          ><i data-icon="chevron-down"></i>
+        </button>
+        <div
+          id="time-menu"
+          class="popover"
+          role="menu"
+          aria-label="Scene lighting"
+          hidden
+        ></div>
+      </div>
+      <div class="camera-tools" aria-label="Camera controls">
+        <button
+          id="north"
+          class="compass"
+          title="Face north"
+          aria-label="Face north"
+        >
+          <span>N</span
+          ><svg id="needle" viewBox="0 0 24 24">
+            <path d="m12 2 4.4 13.5L12 13l-4.4 2.5Z" fill="#fff0d8" />
+            <path
+              d="M12 22 7.6 8.5 12 11l4.4-2.5Z"
+              fill="#fff0d8"
+              opacity=".42"
+            />
+          </svg>
+        </button>
+        <div class="tool-stack">
+          <button id="zoom-in" aria-label="Zoom in" title="Zoom in">
+            <i data-icon="plus"></i></button
+          ><button id="zoom-out" aria-label="Zoom out" title="Zoom out">
+            <i data-icon="minus"></i></button
+          ><button
+            id="recenter"
+            aria-label="Recenter on landmark"
+            title="Recenter on landmark"
+          >
+            <i data-icon="focus"></i>
+          </button>
+        </div>
+      </div>
+      <section class="place-card" aria-labelledby="place-title">
+        <div class="place-kicker">
+          <span class="gold-line"></span
+          ><span class="micro" id="place-kicker">LANDMARK 01 / 09</span
+          ><span class="kicker-dot"></span
+          ><span id="place-area">ATHLETICS</span>
+        </div>
+        <h1 id="place-title">Kyle Field</h1>
+        <p id="place-description">
+          Home of the 12th Man. Step onto the field or circle the grandstands
+          above Aggie Park.
+        </p>
+        <div class="place-actions">
+          <button class="walk-button" id="mode-switch">
+            <i data-icon="walk"></i><span>Explore on foot</span
+            ><i data-icon="arrow-up-right"></i>
+          </button>
+          <button
+            class="walk-button scooter-button"
+            id="scooter-mode"
+            title="Ride a scooter (E)"
+          >
+            <i data-icon="scooter"></i><span>Ride a scooter</span>
+          </button>
+          <div class="place-pager">
+            <button
+              id="previous"
+              aria-label="Previous landmark"
+              title="Previous landmark"
+            >
+              <i data-icon="left"></i></button
+            ><span></span
+            ><button id="next" aria-label="Next landmark" title="Next landmark">
+              <i data-icon="right"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+      <button
+        class="minimap"
+        id="open-map"
+        aria-label="Open campus map"
+        title="Open campus map (M)"
+      >
+        <canvas id="mini" width="450" height="226"></canvas
+        ><span class="mini-north">N ↑</span>
+        <span class="map-caption"
+          ><span><i data-icon="map"></i>Campus map</span
+          ><i data-icon="expand-small"></i
+        ></span>
+      </button>
+      <button id="scooter-brake" class="ride-brake" hidden>Brake</button>
+      <div id="joystick" aria-label="Touch movement control" hidden>
+        <span></span>
+      </div>
+      <div id="loading" role="status">
+        <span class="spinner"></span><span>Loading campus</span>
+      </div>
+      <div id="toast" role="status"></div>
+    </main>
+    <footer class="statusbar">
+      <div class="mode-indicator">
+        <b></b><span id="mode-text">Orbit view</span>
+      </div>
+      <div class="status-hints" id="status-hints">
+        <span><i data-icon="mouse"></i>Drag to orbit</span
+        ><span>Scroll to zoom</span
+        ><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Pan</span>
+      </div>
+      <div class="telemetry">
+        <span><span>AGL</span> <b id="altitude">—</b> m</span
+        ><span><span>HDG</span> <b id="heading">—</b>°</span>
+      </div>
+      <button id="credits" class="credit-link" title="Map credits">
+        © OpenStreetMap
+      </button>
+    </footer>
+    <dialog
+      id="guide-dialog"
+      class="panel guide-panel"
+      aria-labelledby="guide-title"
+    >
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">TEXAS A&amp;M UNIVERSITY</div>
+          <h2 id="guide-title">Landmark guide</h2>
+        </div>
+        <button class="close" aria-label="Close landmark guide">
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <label class="search"
+        ><i data-icon="search"></i
+        ><input
+          id="place-search"
+          placeholder="Find a landmark…"
+          type="search"
+          autocomplete="off"
+          aria-label="Find a landmark"
+      /></label>
+      <div id="guide-list" class="guide-list"></div>
+      <p id="no-results" hidden>No matching landmarks.</p>
+    </dialog>
+    <dialog id="map-dialog" class="panel map-panel" aria-labelledby="map-title">
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">COLLEGE STATION, TEXAS</div>
+          <h2 id="map-title">Campus map</h2>
+        </div>
+        <button class="close" aria-label="Close campus map">
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div class="atlas-filters">
+        <label
+          >Map extent<select id="atlas-scope">
+            <option value="central">Central campus</option>
+            <option value="all">Entire campus</option>
+            <option value="near">My location</option>
+          </select></label
+        >
+        <label
+          >AggieSpirit route<select id="atlas-route">
+            <option value="">Landmarks</option>
+          </select></label
+        >
+      </div>
+      <div id="atlas-wrap">
+        <canvas id="atlas"></canvas>
+        <div id="atlas-pins"></div>
+        <span class="atlas-north">N ↑</span><span class="scale-bar">500 m</span>
+      </div>
+      <div class="atlas-trip">
+        <label id="stop-row" hidden
+          >Bus stop<select id="atlas-stop"></select
+        ></label>
+        <p id="map-status">
+          Select a landmark or tap the map to start anywhere.
+        </p>
+        <div class="atlas-actions">
+          <button id="atlas-walk" disabled>Walk here</button
+          ><button id="atlas-ride" disabled>Ride here</button
+          ><button id="atlas-bus" hidden>Watch bus</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog
+      id="controls-dialog"
+      class="panel small-panel"
+      aria-labelledby="controls-title"
+    >
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">SIMULATOR</div>
+          <h2 id="controls-title">Controls</h2>
+        </div>
+        <button class="close" aria-label="Close controls">
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div class="controls-body">
+        <h3>Orbit</h3>
+        <dl>
+          <div>
+            <dt>Rotate camera</dt>
+            <dd>Drag</dd>
+          </div>
+          <div>
+            <dt>Zoom</dt>
+            <dd>Scroll / pinch / + −</dd>
+          </div>
+          <div>
+            <dt>Pan</dt>
+            <dd>W A S D / right-drag</dd>
+          </div>
+          <div>
+            <dt>Rotate with keyboard</dt>
+            <dd>Arrow keys</dd>
+          </div>
+        </dl>
+        <h3>On foot</h3>
+        <dl>
+          <div>
+            <dt>Move</dt>
+            <dd>W A S D / touch pad</dd>
+          </div>
+          <div>
+            <dt>Look around</dt>
+            <dd>Drag / arrow keys</dd>
+          </div>
+          <div>
+            <dt>Run</dt>
+            <dd>Hold Shift</dd>
+          </div>
+        </dl>
+        <h3>On a scooter</h3>
+        <dl>
+          <div>
+            <dt>Mount / dismount</dt>
+            <dd>E or scooter button</dd>
+          </div>
+          <div>
+            <dt>Accelerate / slow down</dt>
+            <dd>W / S or touch pad</dd>
+          </div>
+          <div>
+            <dt>Steer</dt>
+            <dd>A / D or touch pad</dd>
+          </div>
+          <div>
+            <dt>Brake</dt>
+            <dd>Space or brake button</dd>
+          </div>
+        </dl>
+        <h3>Shortcuts</h3>
+        <dl>
+          <div>
+            <dt>Switch camera mode</dt>
+            <dd>V</dd>
+          </div>
+          <div>
+            <dt>Map / landmark guide</dt>
+            <dd>M / G</dd>
+          </div>
+          <div>
+            <dt>Fullscreen / controls</dt>
+            <dd>F / ?</dd>
+          </div>
+        </dl>
+        <div class="switch-row" id="activity-row">
+          <label for="campus-activity">Animate campus traffic</label
+          ><input id="campus-activity" type="checkbox" checked />
+        </div>
+        <div id="quality-row" class="switch-row">
+          <label for="render-quality"
+            >Render quality <small id="render-size"></small
+          ></label>
+          <select id="render-quality">
+            <option value="auto" selected>Automatic</option>
+            <option value="balanced">Balanced</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select>
+        </div>
+        <div class="switch-row">
+          <label for="show-pins">Landmark labels</label
+          ><input id="show-pins" type="checkbox" role="switch" checked />
+        </div>
+      </div>
+    </dialog>
+    <dialog
+      id="credits-dialog"
+      class="panel small-panel"
+      aria-labelledby="credits-title"
+    >
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">AGGIELAND</div>
+          <h2 id="credits-title">Map credits</h2>
+        </div>
+        <button class="close" aria-label="Close map credits">
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div class="credits-body">
+        <p>
+          Central campus uses 2024 USDA NAIP photography at 62.5 cm per pixel.
+          Regional imagery comes from The National Map. Terrain, roofs and tree
+          crowns use USGS 3DEP elevation and lidar surveys.
+        </p>
+        <p>
+          Building footprints, streets, paths and transit geometry ©
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+            >OpenStreetMap contributors</a
+          >. The derived map data is available under the Open Database License.
+        </p>
+        <p>
+          AggieSpirit route names and stop records draw on a
+          <a
+            href="https://services1.arcgis.com/qr14biwnHA6Vis6l/arcgis/rest/services/TAMU_Bus_Routes_with_STC_Visualization_of_Stop_Times_WFL1/FeatureServer"
+            target="_blank"
+            rel="noreferrer"
+            >Texas A&amp;M GIS project</a
+          >
+          and mapped transit routes. Bus positions and service intervals are
+          simulated.
+        </p>
+        <p>
+          Download the
+          <a data-file="campus.json" download="campus.json"
+            >central campus data</a
+          >, <a data-file="area.json" download="area.json">regional map</a>,
+          <a data-file="transit.json" download="transit.json">bus routes</a> or
+          <a data-file="sources.txt" download="sources.txt">source notes</a>.
+        </p>
+        <p>
+          Landmark architecture and façades are reconstructions. This is an
+          independent campus simulator.
+        </p>
+      </div>
+    </dialog>
+    <noscript>Enable JavaScript to explore the interactive campus.</noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

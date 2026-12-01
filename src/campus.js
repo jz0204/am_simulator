@@ -1,0 +1,700 @@
+import * as T from "three";
+import { plantTrees } from "./trees.js";
+import { instanceLayer, fillLayer } from "./instances.js";
+import { asset } from "./assets.js";
+import { parkedCars } from "./parking.js";
+import { facade, fieldTexture } from "./materials.js";
+import { addLandmarks } from "./architecture.js";
+import { addPlazaDetails, microTexture } from "./plaza.js";
+import { groundTiles } from "./ground-tiles.js";
+import { districtTerrain, districtBuildings } from "./district.js";
+import { inWorld, regionalGround } from "./world.js";
+
+const SIZE = 3200,
+  HALF = SIZE / 2,
+  TILE = 800,
+  CELLS = 201;
+const base = "/data/";
+async function fetchAsset(path, format) {
+  const response = await fetch(asset(base + path));
+  if (!response.ok)
+    throw Error("Unable to load " + path + " (" + response.status + ")");
+  return response[format]();
+}
+async function compressed(name) {
+  if (typeof DecompressionStream !== "undefined") {
+    try {
+      const res = await fetch(asset(base + name + ".json.gz"));
+      if (!res.ok) throw Error("Missing compressed map");
+      // Browsers already decode static hosts that send Content-Encoding: gzip.
+      if (res.headers.get("Content-Encoding")?.toLowerCase() === "gzip")
+        return await res.json();
+      return await new Response(
+        res.body.pipeThrough(new DecompressionStream("gzip")),
+      ).json();
+    } catch {
+      /* Static hosts can also serve the uncompressed dataset. */
+    }
+  }
+  return fetchAsset(name + ".json", "json");
+}
+export async function fetchMap() {
+  const [data, area, routes] = await Promise.all([
+    compressed("campus"),
+    compressed("area"),
+    fetchAsset("transit.json", "json"),
+  ]);
+  data.extraBuildings = area.buildings.map(([n, s, h, r]) => ({
+    n,
+    s,
+    r: r.map((ring) => ring.map(([x, z]) => [x, z, h])),
+    outer: true,
+  }));
+  data.buildings.push(...data.extraBuildings);
+  data.land.push(...area.land);
+  const nodes = area.nodes.map(([x, z, control]) => [
+    x * 0.1,
+    z * 0.1,
+    control || 0,
+  ]);
+  data.roads = area.ways.map(([kind, flags, limit, ...ids]) => [
+    kind,
+    ids.map((i) => nodes[i]),
+    flags,
+  ]);
+  data.network = { nodes, ways: area.ways };
+  data.boundary = area.boundary;
+  data.routes = routes;
+  return data;
+}
+async function loadTexture(loader, file, anisotropy) {
+  const tex = await loader.loadAsync(asset(base + file));
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  return tex;
+}
+function groundSampler(grid) {
+  return (x, z) => {
+    const i = T.MathUtils.clamp((x + HALF) / 16, 0, CELLS - 1.001),
+      j = T.MathUtils.clamp((z + HALF) / 16, 0, CELLS - 1.001);
+    const a = Math.floor(i),
+      b = Math.floor(j),
+      dx = i - a,
+      dz = j - b,
+      k = b * CELLS + a;
+    return (
+      ((grid[k] * (1 - dx) + grid[k + 1] * dx) * (1 - dz) +
+        (grid[k + CELLS] * (1 - dx) + grid[k + CELLS + 1] * dx) * dz) *
+      0.01
+    );
+  };
+}
+function geometry(positions, uvs, indices) {
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  if (uvs) g.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
+  if (indices) g.setIndex(indices);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+function addSurface(scene, g, mat, shadow = true) {
+  const mesh = new T.Mesh(g, mat);
+  mesh.receiveShadow = true;
+  mesh.castShadow = shadow;
+  scene.add(mesh);
+  return mesh;
+}
+function terrain(scene, ground, tiles, horizon, indices) {
+  let offset = 0;
+  const levels = [];
+  for (let k = 0; k < 16; k++) {
+    const col = k % 4,
+      row = Math.floor(k / 4),
+      g = new T.PlaneGeometry(TILE, TILE, 50, 50);
+    const count = indices[offset++];
+    const fine = g.index,
+      coarse = new T.BufferAttribute(
+        indices.subarray(offset, offset + count),
+        1,
+      );
+    offset += count;
+    g.rotateX(-Math.PI / 2);
+    g.translate(-1200 + col * TILE, 0, -1200 + row * TILE);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)));
+    g.computeVertexNormals();
+    g.setIndex(coarse);
+    levels.push({
+      g,
+      fine,
+      coarse,
+      x: col * TILE - 1200,
+      z: row * TILE - 1200,
+    });
+    addSurface(scene, g, tiles[k], false);
+  }
+  const pos = [
+    -8000, -65, -8000, -8000, -65, 8000, 8000, -65, 8000, 8000, -65, -8000,
+  ];
+  const uv = [0, 1, 0, 0, 1, 0, 1, 1],
+    idx = [0, 1, 2, 0, 2, 3];
+  // Join the measured ground to the distant mosaic along each outside edge.
+  for (const axis of [0, 1])
+    for (const sign of [-1, 1]) {
+      for (let j = 0; j <= 200; j++) {
+        const n = j * 16 - HALF,
+          x = axis ? n : sign * HALF,
+          z = axis ? sign * HALF : n;
+        const q = pos.length / 3;
+        for (const y of [ground(x, z), -65]) {
+          pos.push(x, y, z);
+          uv.push((x + 8000) / 16000, 1 - (z + 8000) / 16000);
+        }
+        if (j < 200) idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
+      }
+    }
+  const backdrop = addSurface(scene, geometry(pos, uv, idx), horizon, false);
+  backdrop.renderOrder = 900;
+  return (eye, nearGround) => {
+    for (const tile of levels) {
+      const close =
+        nearGround &&
+        Math.abs(eye.x - tile.x) < 520 &&
+        Math.abs(eye.z - tile.z) < 520;
+      tile.g.setIndex(close ? tile.fine : tile.coarse);
+    }
+  };
+}
+function roofs(scene, verts, indices, materials, buildings) {
+  const batches = Array.from({ length: 16 }, () => ({ p: [], uv: [] }));
+  for (let k = 0; k < indices.length; k += 3) {
+    const a = indices[k] * 3,
+      b = indices[k + 1] * 3,
+      c = indices[k + 2] * 3;
+    const cx = (verts[a] + verts[b] + verts[c]) / 30,
+      cz = (verts[a + 2] + verts[b + 2] + verts[c + 2]) / 30;
+    const col = T.MathUtils.clamp(Math.floor((cx + HALF) / TILE), 0, 3),
+      row = T.MathUtils.clamp(Math.floor((cz + HALF) / TILE), 0, 3),
+      batch = batches[row * 4 + col];
+    for (const s of [a, b, c]) {
+      const x = verts[s] * 0.1,
+        z = verts[s + 2] * 0.1;
+      batch.p.push(x, verts[s + 1] * 0.1 + 0.04, z);
+      batch.uv.push((x + HALF) / TILE - col, 1 - ((z + HALF) / TILE - row));
+    }
+  }
+  for (const b of buildings)
+    for (const [ring, top] of b.t || []) {
+      const [[x, z]] = ring,
+        col = T.MathUtils.clamp(Math.floor((x + HALF) / TILE), 0, 3),
+        row = T.MathUtils.clamp(Math.floor((z + HALF) / TILE), 0, 3),
+        batch = batches[row * 4 + col];
+      const faces = T.ShapeUtils.triangulateShape(
+        ring.map(([x, z]) => new T.Vector2(x, -z)),
+        [],
+      );
+      for (const f of faces)
+        for (const i of f) {
+          const [x, z] = ring[i];
+          batch.p.push(x, top + 0.04, z);
+          batch.uv.push((x + HALF) / TILE - col, 1 - ((z + HALF) / TILE - row));
+        }
+    }
+  batches.forEach((b, i) => {
+    if (b.p.length) addSurface(scene, geometry(b.p, b.uv), materials[i]);
+  });
+}
+function ringContains(r, x, z) {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i],
+      b = r[j];
+    if (
+      a[1] > z !== b[1] > z &&
+      x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]
+    )
+      inside = !inside;
+  }
+  return inside;
+}
+function architecture(scene, data, ground) {
+  const batches = new Map(),
+    coping = new Map(),
+    collision = new Map();
+  for (const b of [
+    ...data.buildings,
+    ...data.land
+      .filter(([kind]) => kind === 0)
+      .map(([, ring]) => ({ r: [ring], water: true })),
+  ]) {
+    let minX = Infinity,
+      minZ = Infinity,
+      maxX = -Infinity,
+      maxZ = -Infinity;
+    for (const [x, z] of b.r[0]) {
+      minX = Math.min(x, minX);
+      minZ = Math.min(z, minZ);
+      maxX = Math.max(x, maxX);
+      maxZ = Math.max(z, maxZ);
+    }
+    for (let ix = Math.floor(minX / 50); ix <= Math.floor(maxX / 50); ix++)
+      for (let iz = Math.floor(minZ / 50); iz <= Math.floor(maxZ / 50); iz++) {
+        const key = ix + "," + iz;
+        if (!collision.has(key)) collision.set(key, []);
+        collision.get(key).push(b);
+      }
+    if (b.water || b.outer || b.n === "Kyle Field" || b.n === "Reed Arena")
+      continue;
+    if (!batches.has(b.s)) batches.set(b.s, { p: [], uv: [] });
+    const batch = batches.get(b.s);
+    const col = Math.floor(((minX + maxX) * 0.5 + 1600) / 400),
+      row = Math.floor(((minZ + maxZ) * 0.5 + 1600) / 400);
+    const cell = col + "," + row;
+    if (!coping.has(cell)) coping.set(cell, []);
+    const copingVerts = coping.get(cell);
+    const surfaces = b.r.map((ring) => ({ ring, floor: null }));
+    for (const [points, h] of b.t || [])
+      surfaces.push({
+        ring: points.map(([x, z]) => [x, z, h]),
+        floor: b.r[0][0][2],
+      });
+    for (const { ring, floor } of surfaces) {
+      let dist = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const [x, z, top] = ring[i],
+          [nx, nz, end] = ring[(i + 1) % ring.length];
+        const y = floor ?? ground(x, z) - 0.25,
+          yy = floor ?? ground(nx, nz) - 0.25,
+          L = Math.hypot(nx - x, nz - z);
+        if (L < 0.05) continue;
+        // Both sides share the same absolute storey grid, including on slopes.
+        const u = dist / 11,
+          uu = (dist + L) / 11,
+          level = Math.min(y, yy);
+        batch.p.push(
+          x,
+          y,
+          z,
+          nx,
+          yy,
+          nz,
+          nx,
+          end,
+          nz,
+          x,
+          y,
+          z,
+          nx,
+          end,
+          nz,
+          x,
+          top,
+          z,
+        );
+        batch.uv.push(
+          u,
+          (y - level) / 3.8,
+          uu,
+          (yy - level) / 3.8,
+          uu,
+          (end - level) / 3.8,
+          u,
+          (y - level) / 3.8,
+          uu,
+          (end - level) / 3.8,
+          u,
+          (top - level) / 3.8,
+        );
+        const width = 0.19,
+          vx = (width * (nz - z)) / L,
+          vz = (-width * (nx - x)) / L;
+        copingVerts.push(
+          x + vx,
+          top - 0.48,
+          z + vz,
+          nx + vx,
+          end - 0.48,
+          nz + vz,
+          nx + vx,
+          end + 0.11,
+          nz + vz,
+          x + vx,
+          top - 0.48,
+          z + vz,
+          nx + vx,
+          end + 0.11,
+          nz + vz,
+          x + vx,
+          top + 0.11,
+          z + vz,
+        );
+        dist += L;
+      }
+    }
+  }
+  for (const [style, b] of batches)
+    addSurface(scene, geometry(b.p, b.uv), facade(style));
+  const copingMaterial = new T.MeshLambertMaterial({
+    color: 0xc7bca8,
+    side: T.DoubleSide,
+  });
+  const copingMeshes = [];
+  for (const vertices of coping.values()) {
+    if (!vertices.length) continue;
+    const g = geometry(vertices);
+    g.computeBoundingSphere();
+    copingMeshes.push(addSurface(scene, g, copingMaterial));
+  }
+  function updateCoping(eye, quality) {
+    const range = quality === "mobile" ? 180 : 420;
+    for (const mesh of copingMeshes) {
+      const { center, radius } = mesh.geometry.boundingSphere;
+      mesh.visible =
+        quality === "ultra" ||
+        eye.distanceToSquared(center) < (radius + range) ** 2;
+    }
+  }
+  const passages = new Map();
+  for (const [kind, line, flags] of data.roads) {
+    if (!(flags & 16)) continue;
+    const radius = [1.6, 2.6, 4, 5.5, 7][kind];
+    for (let i = 1; i < line.length; i++) {
+      const [x, z] = line[i - 1],
+        [xx, zz] = line[i];
+      const dx = xx - x,
+        dz = zz - z,
+        length2 = dx * dx + dz * dz;
+      if (!length2) continue;
+      for (
+        let col = Math.floor((Math.min(x, xx) - radius) / 50);
+        col <= Math.floor((Math.max(x, xx) + radius) / 50);
+        col++
+      )
+        for (
+          let row = Math.floor((Math.min(z, zz) - radius) / 50);
+          row <= Math.floor((Math.max(z, zz) + radius) / 50);
+          row++
+        ) {
+          const key = col + "," + row;
+          if (!passages.has(key)) passages.set(key, []);
+          passages.get(key).push({ x, z, dx, dz, length2, radius });
+        }
+    }
+  }
+  const blocked = (x, z) => {
+    if (!inWorld(x, z, 2)) return true;
+    const key = Math.floor(x / 50) + "," + Math.floor(z / 50);
+    const nearby = collision.get(key);
+    if (
+      !nearby?.some(
+        (b) =>
+          ringContains(b.r[0], x, z) &&
+          !b.r.slice(1).some((h) => ringContains(h, x, z)),
+      )
+    )
+      return false;
+    return !passages.get(key)?.some((p) => {
+      const t = T.MathUtils.clamp(
+        ((x - p.x) * p.dx + (z - p.z) * p.dz) / p.length2,
+        0,
+        1,
+      );
+      return (
+        (p.x + t * p.dx - x) ** 2 + (p.z + t * p.dz - z) ** 2 < p.radius ** 2
+      );
+    });
+  };
+  return { blocked, updateCoping };
+}
+function streetDetails(scene, data, ground) {
+  const groups = new Map(),
+    obj = new T.Object3D();
+  function add(kind, x, y, z, w, h, d, color, rot = 0) {
+    if (!groups.has(kind)) groups.set(kind, []);
+    obj.position.set(x, y, z);
+    obj.scale.set(w, h, d);
+    obj.rotation.set(0, rot, 0);
+    obj.updateMatrix();
+    groups
+      .get(kind)
+      .push({ x, z, matrix: obj.matrix.clone(), color: new T.Color(color) });
+  }
+  function lamp(x, z) {
+    const y = ground(x, z);
+    add("c", x, y + 2.95, z, 0.085, 5.9, 0.085, "#444c46");
+    add("c", x, y + 0.27, z, 0.2, 0.55, 0.2, "#50564d");
+    add("c", x, y + 5.96, z, 0.33, 0.4, 0.33, "#efe4bc");
+    add("c", x, y + 6.23, z, 0.39, 0.13, 0.39, "#40483f");
+  }
+  function bench(x, z, rot = 0) {
+    const y = ground(x, z),
+      c = Math.cos(rot),
+      s = Math.sin(rot);
+    for (let i = -1; i <= 1; i++)
+      add(
+        "b",
+        x + i * 0.17 * s,
+        y + 0.48,
+        z + i * 0.17 * c,
+        1.85,
+        0.09,
+        0.15,
+        "#82684d",
+        rot,
+      );
+    for (const side of [-1, 1])
+      add(
+        "b",
+        x + side * 0.62 * c,
+        y + 0.23,
+        z - side * 0.62 * s,
+        0.13,
+        0.46,
+        0.58,
+        "#454c44",
+        rot,
+      );
+    add(
+      "b",
+      x + 0.27 * s,
+      y + 0.85,
+      z + 0.27 * c,
+      1.85,
+      0.32,
+      0.09,
+      "#80694f",
+      rot,
+    );
+  }
+  for (const [type, x, z] of data.fixtures) {
+    const y = ground(x, z);
+    if (type === "street_lamp") lamp(x, z);
+    if (type === "bench") bench(x, z);
+    if (type === "flagpole") add("c", x, y + 5.8, z, 0.1, 11.6, 0.1, "#a4a49c");
+    if (type === "bus_stop" || type === "stop") {
+      add("c", x, y + 1.35, z, 0.045, 2.7, 0.045, "#91958a");
+      add(
+        "b",
+        x,
+        y + 2.55,
+        z,
+        0.48,
+        0.55,
+        0.035,
+        type === "stop" ? "#a2443c" : "#793f4b",
+      );
+    }
+    if (type === "bicycle_parking")
+      for (let k = 0; k < 5; k++)
+        add("b", x + k * 0.55, y + 0.49, z, 0.065, 0.98, 0.7, "#59605a");
+  }
+  // Furnish a sample of long pedestrian avenues, spacing fixtures in metres.
+  const used = new Set();
+  for (const [kind, path] of data.roads) {
+    if (kind !== 0 || path.length < 2) continue;
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1],
+        [xx, zz] = path[i],
+        length = Math.hypot(xx - x, zz - z);
+      if (length < 43 || Math.abs(x) > 1050 || Math.abs(z) > 1200) continue;
+      for (let d = 18; d < length; d += 43) {
+        const px = x + ((xx - x) * d) / length + ((zz - z) * 2.1) / length,
+          pz = z + ((zz - z) * d) / length - ((xx - x) * 2.1) / length;
+        const key = Math.round(px / 27) + "," + Math.round(pz / 27);
+        if (used.has(key)) continue;
+        used.add(key);
+        lamp(px, pz);
+        if (used.size % 6 === 0)
+          bench(px + 1.9, pz, Math.atan2(x - xx, z - zz));
+      }
+    }
+  }
+  bench(61, -233, 0.7);
+  bench(82, -240, 0.7);
+  const box = new T.BoxGeometry(1, 1, 1),
+    cylinder = new T.CylinderGeometry(1, 1, 1, 8);
+  const layers = new Map();
+  const material = new T.MeshLambertMaterial();
+  for (const [kind, items] of groups) {
+    layers.set(
+      kind,
+      instanceLayer(
+        scene,
+        kind === "b" ? box : cylinder,
+        material,
+        items.length,
+      ),
+    );
+  }
+  let lastX = Infinity,
+    lastZ = Infinity,
+    lastRadius = -1;
+  return (eye, altitude, quality) => {
+    const radius = altitude > 110 ? 0 : quality === "mobile" ? 135 : 260;
+    if (radius === lastRadius && Math.hypot(eye.x - lastX, eye.z - lastZ) < 24)
+      return;
+    lastRadius = radius;
+    lastX = eye.x;
+    lastZ = eye.z;
+    for (const [kind, items] of groups) {
+      const near = radius
+        ? items.filter(
+            (it) => (it.x - eye.x) ** 2 + (it.z - eye.z) ** 2 < radius * radius,
+          )
+        : [];
+      fillLayer(layers.get(kind), near);
+    }
+  };
+}
+export async function createCampus(world, renderer, data, profile, invalidate) {
+  const scene = new T.Group();
+  world.add(scene);
+  const loader = new T.TextureLoader(),
+    aniso = Math.min(12, renderer.capabilities.getMaxAnisotropy());
+  let small = profile === "mobile" || profile === "balanced";
+  const initialSamples = small ? Math.min(4, aniso) : aniso;
+  const [
+    heightmap,
+    rv,
+    ri,
+    terrainIndex,
+    treeTex,
+    horizon,
+    atlas,
+    field,
+    regionHeight,
+    regionAtlas,
+  ] = await Promise.all([
+    fetchAsset("elevation.bin", "arrayBuffer"),
+    fetchAsset("roof-vertices.bin", "arrayBuffer"),
+    fetchAsset("roof-indices.bin", "arrayBuffer"),
+    fetchAsset("terrain.bin", "arrayBuffer"),
+    loadTexture(
+      loader,
+      small ? "tree-atlas-small.webp" : "tree-atlas.webp",
+      initialSamples,
+    ),
+    loadTexture(
+      loader,
+      small ? "surroundings-small.webp" : "surroundings.webp",
+      initialSamples,
+    ),
+    loadTexture(loader, "campus-aerial.webp", initialSamples),
+    loadTexture(loader, "field.webp", initialSamples).catch(() =>
+      fieldTexture(),
+    ),
+    fetchAsset("area-height.bin", "arrayBuffer"),
+    loadTexture(loader, "area-aerial.webp", initialSamples),
+  ]);
+  const ground = regionalGround(
+    new Int16Array(regionHeight),
+    groundSampler(new Int16Array(heightmap)),
+  );
+  const tiles = groundTiles(
+    loader,
+    atlas,
+    regionAtlas,
+    microTexture(),
+    aniso,
+    invalidate,
+  );
+  const horizonMaterial = new T.MeshLambertMaterial({
+    map: horizon,
+    side: T.DoubleSide,
+  });
+  const updateTerrain = terrain(
+    scene,
+    ground,
+    tiles.materials,
+    horizonMaterial,
+    new Uint16Array(terrainIndex),
+  );
+  roofs(
+    scene,
+    new Int16Array(rv),
+    new Uint32Array(ri),
+    tiles.materials,
+    data.buildings,
+  );
+  const { blocked, updateCoping } = architecture(scene, data, ground);
+  const updateAreaTerrain = districtTerrain(
+    scene,
+    ground,
+    regionAtlas,
+    tiles.materials,
+  );
+  const updateAreaBuildings = districtBuildings(
+    scene,
+    data.extraBuildings,
+    ground,
+    tiles.materials,
+  );
+  const { oakSprite, updateTrees } = plantTrees(
+    scene,
+    data.trees,
+    ground,
+    treeTex,
+    () => fetchAsset("area-trees.bin", "arrayBuffer"),
+    invalidate,
+  );
+  let revision = 0;
+  function updateTextureQuality(quality) {
+    const compact = quality === "mobile" || quality === "balanced";
+    if (compact === small) return;
+    small = compact;
+    const version = ++revision;
+    for (const [material, name] of [
+      [oakSprite.material, "tree-atlas"],
+      [horizonMaterial, "surroundings"],
+    ]) {
+      loadTexture(
+        loader,
+        name + (compact ? "-small" : "") + ".webp",
+        compact ? Math.min(4, aniso) : aniso,
+      )
+        .then((texture) => {
+          if (revision !== version) {
+            texture.dispose();
+            return;
+          }
+          material.map.dispose();
+          material.map = texture;
+          invalidate();
+        })
+        .catch(() => {
+          /* The current atlas remains usable. */
+        });
+    }
+  }
+  const updateFixtures = streetDetails(scene, data, ground);
+  const updateCars = parkedCars(scene, data.cars, ground);
+  const { fieldY, updateSeating } = addLandmarks(scene, ground, world, field);
+  const updatePlaza = addPlazaDetails(scene, data, ground, oakSprite);
+  function onField(x, z) {
+    const dx = x - 175.4,
+      dz = z - 416.9,
+      c = Math.cos(0.694),
+      s = Math.sin(0.694);
+    return Math.abs(c * dx - s * dz) < 32 && Math.abs(s * dx + c * dz) < 63;
+  }
+  const walkHeight = (x, z) => (onField(x, z) ? fieldY : ground(x, z));
+  const updateView = (p, focus, walking, quality) => {
+    updateTextureQuality(quality);
+    updateAreaTerrain(tiles.update(p, focus, quality));
+    updateAreaBuildings(p, focus, quality);
+    updateTrees(p, focus, quality);
+    updateSeating(p, quality);
+    updateTerrain(p, walking || p.y - ground(p.x, p.z) < 45);
+    // The stadium bowl occludes the surrounding campus at pitch level.
+    scene.visible = !(walking && onField(p.x, p.z));
+    if (scene.visible) {
+      const altitude = p.y - ground(p.x, p.z);
+      updateCoping(p, quality);
+      updateCars?.(p, focus, altitude, quality);
+      updateFixtures(p, altitude, quality);
+      updatePlaza(p, focus, walking, quality);
+    }
+  };
+  return { ground, walkHeight, blocked, updateView, onField };
+}

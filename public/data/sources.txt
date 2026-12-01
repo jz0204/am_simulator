@@ -1,0 +1,33 @@
+Aggieland Campus Simulator — geographic sources
+
+Extent and scale
+The explorable area measures 6,400 × 8,800 m in NAD83 / UTM zone 14N. The high-detail 3,200 × 3,200 m central survey is centred on easting 754800, northing 3389800. X runs east and Z runs south. The 56.32 km² map contains the six mapped A&M university parcels in OSM relation 8556620. They occupy approximately 22.45 km² within this area.
+https://www.openstreetmap.org/relation/8556620
+
+Aerial photography
+US Department of Agriculture, National Agriculture Imagery Program (NAIP). The central survey uses Texas imagery from 28 September 2024 with a 60 cm ground sample distance, resampled to 62.5 cm per pixel. The source scenes are tx_m_3009630_nw_14_060_20240928 and tx_m_3009622_sw_14_060_20240928, distributed through Microsoft Planetary Computer.
+https://planetarycomputer.microsoft.com/dataset/naip
+Regional aerial tiles are from the USGS National Map NAIP service, resampled to 1.5625 m per pixel. Mosaic acquisition dates vary.
+https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer
+
+Elevations, roofs and vegetation
+US Geological Survey, 3D Elevation Program (3DEP). Bare-earth elevations are sampled from the 3DEP ImageServer. Central building and canopy measurements use the TX RedRiver 3Area B2 2018 LAS 2019 survey with denser TX BrazosBasin B26 returns in parts of the core. Regional elevation samples are spaced 32 m apart. Regional tree centres, heights and crown sizes are estimated from RedRiver lidar returns and aerial vegetation colour, filtered against the mapped street, water and building footprints.
+https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer
+https://www.usgs.gov/3d-elevation-program
+https://usgs-lidar-public.s3.us-west-2.amazonaws.com/USGS_LPC_TX_RedRiver_3Area_B2_2018_LAS_2019/ept.json
+
+OpenStreetMap
+Building footprints, roads, paths, access and one-way attributes, traffic control locations, land cover, selected street furniture, bus routes and platforms, and landmark locations are derived from © OpenStreetMap contributors. Data retrieved for College Station on 1 December 2026. OSM-derived data in campus.json, area.json, transit.json and the footprint-derived roof meshes is available under the Open Data Commons Open Database License 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+https://api.openstreetmap.org/api/0.6/map?bbox=-96.363,30.599,-96.324,30.628
+https://www.openstreetmap.org/relation/16107503
+
+AggieSpirit transit
+Texas A&M GIS, TAMU Bus Routes with STC Visualization of Stop Times. Route identities and service categories use the route layer. Locations and stop names use AggieSpirit OSM route members and the project's numbered stop layers. Where a member sequence contains gaps, the route is reconstructed between consecutive platforms on the streets mapped for that service. The app includes 18 regular numbered routes serving its mapped area. Buses, headways, dwell times and movements are simulations. For current service, consult Texas A&M Transportation Services.
+https://services1.arcgis.com/qr14biwnHA6Vis6l/arcgis/rest/services/TAMU_Bus_Routes_with_STC_Visualization_of_Stop_Times_WFL1/FeatureServer
+https://transport.tamu.edu/Transit/
+https://aggiespirit.ts.tamu.edu/RouteMap
+
+Representation
+Landmarks, façades, street-level materials, trees, people and vehicles use original model geometry. Central building heights use survey estimates, with fallback dimensions where returns are sparse. Regional heights use OSM height or floor counts and estimates. Tree centres and parked vehicles approximate survey or aerial observations. Source dates and survey resolutions vary. This independent simulator represents outdoor spaces.

@@ -1,0 +1,651 @@
+import "./style.css";
+import { asset } from "./assets.js";
+import { places, numberFor } from "./places.js";
+import { icon, mountIcons } from "./icons.js";
+import { CampusMap } from "./map.js";
+import { fetchMap } from "./campus.js";
+import { Simulator, lightingNames } from "./simulator.js";
+import { AerialMap } from "./aerial.js";
+import { inWorld } from "./world.js";
+
+mountIcons();
+for (const link of document.querySelectorAll("a[data-file]"))
+  link.href = asset("/data/" + link.dataset.file);
+const $ = (id) => document.getElementById(id);
+const dialogs = [...document.querySelectorAll("dialog")];
+const pinBox = $("pins"),
+  modeButton = $("mode-switch"),
+  joystick = $("joystick");
+const gate = document.createElement("button");
+gate.className = "walk-button gate-button";
+gate.hidden = true;
+modeButton.after(gate);
+const hashIndex = () =>
+  Math.max(
+    0,
+    places.findIndex((p) => p.id === location.hash.slice(1)),
+  );
+let index = hashIndex(),
+  usingLight = "Golden hour",
+  sim,
+  map,
+  state,
+  toastTimer,
+  labels = true;
+let mapSelection = null,
+  routeList = [],
+  selectedRoute = null,
+  watchTarget = null,
+  lastMini = 0,
+  cardMode = "";
+const pins = places.map((p, i) => {
+  const b = document.createElement("button");
+  b.className = "scene-pin";
+  b.hidden = true;
+  b.innerHTML = "<span>" + numberFor(i) + "</span>" + p.name;
+  b.setAttribute("aria-label", "Visit " + p.name);
+  b.onclick = () => visit(i);
+  pinBox.append(b);
+  return b;
+});
+const hintOrbit = $("status-hints").innerHTML;
+function toast(text) {
+  $("toast").textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").textContent = ""), 3200);
+}
+function dismissTime() {
+  $("time-menu").hidden = true;
+  $("time-button").setAttribute("aria-expanded", "false");
+}
+function closeDialogs() {
+  dialogs.forEach((d) => {
+    if (d.open) d.close();
+  });
+  dismissTime();
+}
+function visit(i, animate = true) {
+  closeDialogs();
+  index = (i + places.length) % places.length;
+  const p = places[index];
+  $("place-title").textContent = p.name;
+  $("place-kicker").textContent =
+    "LANDMARK " +
+    numberFor(index) +
+    " / " +
+    String(places.length).padStart(2, "0");
+  $("place-area").textContent = p.area.toUpperCase();
+  $("place-description").textContent = p.description;
+  document
+    .querySelectorAll(".guide-row")
+    .forEach((row) =>
+      row.classList.toggle("current", Number(row.dataset.index) === index),
+    );
+  pins.forEach((b, j) => b.classList.toggle("selected", j === index));
+  if (location.hash.slice(1) !== p.id)
+    history.replaceState(null, "", "#" + p.id);
+  if (sim) sim.freeName = null;
+  cardMode = "";
+  sim?.visit(p, animate);
+}
+function guide(query = "") {
+  const list = $("guide-list");
+  list.replaceChildren();
+  const term = query.trim().toLowerCase();
+  places.forEach((p, i) => {
+    if (!(p.name + " " + p.area).toLowerCase().includes(term)) return;
+    const b = document.createElement("button");
+    b.className = "guide-row" + (index === i ? " current" : "");
+    b.dataset.index = i;
+    b.innerHTML =
+      '<img class="guide-thumb" alt="" src="' +
+      asset("/places/" + p.id + ".webp") +
+      '"><span class="info"><small>' +
+      numberFor(i) +
+      " / " +
+      p.area +
+      "</small><strong>" +
+      p.name +
+      "</strong></span>" +
+      icon("arrow-up-right");
+    b.onclick = () => visit(i);
+    list.append(b);
+  });
+  $("no-results").hidden = Boolean(list.children.length);
+}
+function drawAtlas() {
+  if (!map || !$("map-dialog").open) return;
+  const buses = sim?.transit?.buses || [];
+  map.atlas($("atlas"), $("atlas-pins"), state, places[index], visit, {
+    scope: $("atlas-scope").value,
+    route: selectedRoute,
+    selection: mapSelection,
+    buses,
+  });
+  watchTarget = null;
+  if (selectedRoute) {
+    const fx = state?.focusX || 0,
+      fz = state?.focusZ || 0;
+    for (const b of buses)
+      if (
+        b.route === selectedRoute &&
+        inWorld(b.x, b.z, 15) &&
+        (!watchTarget ||
+          Math.hypot(b.x - fx, b.z - fz) <
+            Math.hypot(watchTarget.x - fx, watchTarget.z - fz))
+      )
+        watchTarget = b;
+  }
+  $("atlas-bus").hidden = !selectedRoute || sim?.flat;
+  $("atlas-bus").disabled = !watchTarget;
+  $("atlas-walk").disabled = $("atlas-ride").disabled =
+    !mapSelection || sim?.flat;
+}
+function changeRoute() {
+  selectedRoute =
+    routeList.find((r) => r.number === $("atlas-route").value) || null;
+  mapSelection = null;
+  $("atlas-stop").replaceChildren();
+  $("stop-row").hidden = !selectedRoute;
+  if (selectedRoute) {
+    $("atlas-stop").add(new Option("Choose a stop", ""));
+    selectedRoute.stops.forEach(([name, x, z], i) => {
+      if (inWorld(x, z, 3))
+        $("atlas-stop").add(new Option(String(i + 1) + ". " + name, String(i)));
+    });
+    $("map-status").textContent =
+      "Simulated buses on the mapped route. Choose a stop or a point on the map.";
+  } else
+    $("map-status").textContent =
+      "Select a landmark or tap the map to start anywhere.";
+  drawAtlas();
+}
+function selectPoint(p, name, target) {
+  mapSelection = { ...p, name, target };
+  $("map-status").textContent = name + " · Choose how to explore.";
+  drawAtlas();
+}
+$("atlas-route").onchange = changeRoute;
+$("atlas-scope").onchange = changeRoute;
+$("atlas-stop").onchange = () => {
+  if (!selectedRoute || $("atlas-stop").value === "") {
+    changeRoute();
+    return;
+  }
+  const [name, x, z, i] = selectedRoute.stops[Number($("atlas-stop").value)],
+    line = selectedRoute.line[i];
+  selectPoint({ x, z }, name, { x: line[0], z: line[1] });
+};
+$("atlas").onclick = (e) => {
+  const p = map.pointAt($("atlas"), e.clientX, e.clientY);
+  if (p) {
+    $("atlas-stop").value = "";
+    selectPoint(p, "Selected location");
+  }
+};
+function goToSelection(ride) {
+  if (!mapSelection || sim?.flat) return;
+  closeDialogs();
+  sim.travelTo(mapSelection.x, mapSelection.z, ride, mapSelection.target);
+  sim.freeName = mapSelection.name;
+  sim.freeOrigin = { x: mapSelection.x, z: mapSelection.z };
+  cardMode = "";
+  updateMode();
+  sim.canvas.focus();
+}
+$("atlas-walk").onclick = () => goToSelection(false);
+$("atlas-ride").onclick = () => goToSelection(true);
+$("atlas-bus").onclick = () => {
+  if (!watchTarget) return;
+  closeDialogs();
+  sim.freeName = null;
+  sim.watchBus(watchTarget);
+  cardMode = "";
+  updateMode();
+  sim.canvas.focus();
+};
+function openDialog(id) {
+  const d = $(id);
+  if (d.open) return;
+  closeDialogs();
+  sim?.clearInput();
+  if (id === "guide-dialog") {
+    $("place-search").value = "";
+    guide();
+  }
+  d.showModal();
+  sim?.setPanel?.(true);
+  if (id === "map-dialog") drawAtlas();
+  if (id === "guide-dialog") {
+    $("nav-explore").classList.remove("active");
+    $("nav-guide").classList.add("active");
+  }
+}
+for (const d of dialogs) {
+  d.querySelector(".close").addEventListener("click", () => d.close());
+  d.addEventListener("click", (e) => {
+    if (e.target === d) {
+      const r = d.getBoundingClientRect();
+      if (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      )
+        d.close();
+    }
+  });
+  d.addEventListener("close", () => {
+    if (!dialogs.some((el) => el.open)) sim?.setPanel?.(false);
+    $("nav-explore").classList.add("active");
+    $("nav-guide").classList.remove("active");
+  });
+}
+function updateMode() {
+  const walking = sim.walking,
+    riding = Boolean(sim.riding);
+  $("scooter-mode").hidden = sim.flat;
+  $("scooter-mode").setAttribute("aria-pressed", String(riding));
+  $("scooter-mode").querySelector("span").textContent = riding
+    ? "Dismount"
+    : "Ride a scooter";
+  $("scooter-brake").hidden =
+    !riding || !matchMedia("(pointer:coarse)").matches;
+  document.body.classList.toggle("walking", walking);
+  modeButton.innerHTML =
+    icon(walking ? "orbit" : "walk") +
+    "<span>" +
+    (walking ? "Back to orbit" : "Explore on foot") +
+    "</span>" +
+    icon("arrow-up-right");
+  $("mode-text").textContent = sim.flat
+    ? "Aerial map"
+    : walking
+      ? riding
+        ? "On a scooter"
+        : "On foot"
+      : "Orbit view";
+  $("status-hints").innerHTML = sim.flat
+    ? "<span>Drag to pan</span><span>Scroll to zoom</span>"
+    : riding
+      ? "<span>W / S throttle</span><span>A / D steer</span><span>Space brake</span>"
+      : walking
+        ? "<span>" +
+          icon("mouse") +
+          "Drag to look</span><span>W A S D to move</span><span><kbd>Shift</kbd> Run</span>"
+        : hintOrbit;
+  joystick.hidden = !walking || !matchMedia("(pointer:coarse)").matches;
+  $("zoom-in").disabled = $("zoom-out").disabled = walking;
+  gate.hidden = !walking;
+}
+function switchMode() {
+  if (!sim || sim.flat) return;
+  sim.switchMode();
+  updateMode();
+  sim.canvas.focus({ preventScroll: true });
+}
+function renderPins(s) {
+  const width = sim.canvas.clientWidth,
+    height = sim.canvas.clientHeight,
+    boxes = [];
+  if (!labels) {
+    for (const b of pins) if (!b.hidden) b.hidden = true;
+    return;
+  }
+  const shown = new Set();
+  const candidates = places
+    .map((p, i) => [i, p, Math.hypot(p.x - s.x, p.z - s.z)])
+    .sort((a, b) => (a[0] === index ? -1 : b[0] === index ? 1 : a[2] - b[2]));
+  for (const [i, p, d] of candidates) {
+    if (!sim.flat && d > (s.walking ? 155 : 1420)) continue;
+    const y = sim.flat
+      ? 0
+      : sim.campus.ground(p.x, p.z) + (i === 0 ? 51 : p.height + 10);
+    const q = sim.project(p.x, y, p.z),
+      pw = p.name.length * 5.9 + 33;
+    if (
+      !q.visible ||
+      q.x < pw / 2 + 9 ||
+      q.x > width - pw / 2 - 12 ||
+      q.y < 76 ||
+      q.y > height - 18
+    )
+      continue;
+    if (q.x > width - 110 && q.y < 280) continue;
+    if (
+      q.x < Math.min(450, width * 0.68) &&
+      q.y > height - (width < 621 ? 182 : 218)
+    )
+      continue;
+    if (q.x > width - 245 && q.y > height - 175 && width >= 621) continue;
+    const box = [q.x - pw / 2, q.y - 28, q.x + pw / 2, q.y + 16];
+    if (
+      boxes.some(
+        (r) =>
+          r[0] < box[2] + 8 &&
+          r[2] > box[0] - 8 &&
+          r[1] < box[3] &&
+          r[3] > box[1],
+      )
+    )
+      continue;
+    boxes.push(box);
+    const b = pins[i];
+    b.style.transform =
+      "translate(" + q.x.toFixed(1) + "px," + (q.y - 13).toFixed(1) + "px)";
+    shown.add(i);
+    if (boxes.length >= (width < 621 ? 3 : 5)) break;
+  }
+  pins.forEach((b, i) => {
+    const hidden = !shown.has(i);
+    if (b.hidden !== hidden) b.hidden = hidden;
+  });
+}
+function onState(s) {
+  state = s;
+  if (!sim) return;
+  const altitude = sim.flat ? "—" : String(Math.round(s.alt));
+  const heading = String(Math.round(s.bearing) % 360).padStart(3, "0");
+  if ($("altitude").textContent !== altitude)
+    $("altitude").textContent = altitude;
+  if ($("heading").textContent !== heading) $("heading").textContent = heading;
+  $("needle").style.transform = "rotate(" + -s.bearing + "deg)";
+  if (!$("loading").hidden) {
+    $("loading").hidden = true;
+    document.body.classList.add("arrived");
+  }
+  const renderSize = sim.canvas.width + " × " + sim.canvas.height + " px";
+  if ($("render-size").textContent !== renderSize)
+    $("render-size").textContent = renderSize;
+  const now = performance.now();
+  if (now - lastMini > 125 || !sim.activityEnabled || !lastMini) {
+    map.mini($("mini"), s);
+    lastMini = now;
+  }
+  let title = places[index].name,
+    kicker =
+      "LANDMARK " +
+      numberFor(index) +
+      " / " +
+      String(places.length).padStart(2, "0"),
+    description = places[index].description,
+    area = places[index].area;
+  if (s.bus) {
+    title = s.bus.route.number + " · " + s.bus.route.name;
+    kicker = "AGGIESPIRIT";
+    area = "Transit";
+    description =
+      (s.bus.dwell ? "At " : "Next stop · ") +
+      s.bus.route.stops[s.bus.nextStop][0];
+  } else if (s.walking) {
+    const nearest = places.reduce(
+      (a, p) =>
+        Math.hypot(p.x - s.x, p.z - s.z) < Math.hypot(a.x - s.x, a.z - s.z)
+          ? p
+          : a,
+      places[0],
+    );
+    const close = Math.hypot(nearest.x - s.x, nearest.z - s.z) < 180;
+    const named =
+      sim.freeName &&
+      sim.freeOrigin &&
+      Math.hypot(s.x - sim.freeOrigin.x, s.z - sim.freeOrigin.z) < 75 &&
+      sim.freeName !== "Selected location";
+    title = named
+      ? sim.freeName
+      : close
+        ? nearest.name
+        : s.z > 2850
+          ? "South Campus"
+          : s.x < -650
+            ? "West Campus"
+            : "Main Campus";
+    area = s.riding
+      ? Math.round(Math.abs(s.speed) * 2.237) + " mph"
+      : "On foot";
+    kicker = s.riding ? "SCOOTER" : "CAMPUS WALK";
+  }
+  const signature = title + "|" + kicker + "|" + area + "|" + description;
+  if (signature !== cardMode) {
+    $("place-title").textContent = title;
+    $("place-kicker").textContent = kicker;
+    $("place-area").textContent = area.toUpperCase();
+    $("place-description").textContent = description;
+    cardMode = signature;
+  }
+  renderPins(s);
+  const d = Math.hypot(s.x - 175.4, s.z - 416.9);
+  const hideGate = !s.walking || d > 218;
+  if (gate.hidden !== hideGate) gate.hidden = hideGate;
+  if (!hideGate) {
+    const action = d < 100 ? "Exit to plaza" : "Enter field";
+    if (gate.textContent !== action) gate.textContent = action;
+  }
+}
+document.querySelector(".brand").onclick = (e) => {
+  e.preventDefault();
+  if (sim?.walking) switchMode();
+  visit(0);
+};
+$("mode-switch").onclick = switchMode;
+function ride() {
+  if (!sim || sim.flat) return;
+  sim.mountScooter();
+  updateMode();
+  sim.canvas.focus({ preventScroll: true });
+}
+$("scooter-mode").onclick = ride;
+const brake = $("scooter-brake");
+brake.onpointerdown = (e) => {
+  e.preventDefault();
+  brake.setPointerCapture(e.pointerId);
+  sim.keys.add(" ");
+  sim.invalidate();
+};
+brake.onpointerup =
+  brake.onpointercancel =
+  brake.onlostpointercapture =
+    () => sim?.keys.delete(" ");
+$("campus-activity").onchange = (e) => sim?.setActivity?.(e.target.checked);
+gate.onclick = () => {
+  sim.gate();
+  sim.canvas.focus();
+};
+$("previous").onclick = () => visit(index - 1);
+$("next").onclick = () => visit(index + 1);
+$("nav-explore").onclick = () => {
+  closeDialogs();
+  sim?.canvas.focus();
+};
+$("nav-guide").onclick = () => openDialog("guide-dialog");
+$("open-map").onclick = () => openDialog("map-dialog");
+$("help").onclick = () => openDialog("controls-dialog");
+$("credits").onclick = () => openDialog("credits-dialog");
+$("place-search").oninput = (e) => guide(e.target.value);
+$("zoom-in").onclick = () => sim?.zoom(0.78);
+$("zoom-out").onclick = () => sim?.zoom(1.28);
+$("north").onclick = () => sim?.north();
+$("recenter").onclick = () => sim?.visit(places[index]);
+$("show-pins").onchange = (e) => {
+  labels = e.target.checked;
+  if (state) renderPins(state);
+};
+window.addEventListener("hashchange", () => visit(hashIndex()));
+new ResizeObserver(drawAtlas).observe($("atlas-wrap"));
+async function fullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen)
+      await document.documentElement.requestFullscreen();
+    else toast("Fullscreen is unavailable in this browser.");
+  } catch {
+    toast("Fullscreen is unavailable in this view.");
+  }
+}
+$("fullscreen").onclick = fullscreen;
+document.addEventListener("fullscreenchange", () =>
+  $("fullscreen").setAttribute(
+    "aria-label",
+    document.fullscreenElement ? "Exit fullscreen" : "Enter fullscreen",
+  ),
+);
+const lightIcons = ["sun", "sunset", "moon"];
+lightingNames.forEach((name, i) => {
+  const b = document.createElement("button");
+  b.setAttribute("role", "menuitemradio");
+  b.setAttribute("aria-checked", String(name === usingLight));
+  b.innerHTML = icon(lightIcons[i]) + name;
+  b.onclick = () => {
+    usingLight = name;
+    sim?.setLight(name);
+    $("time-button").innerHTML =
+      icon(lightIcons[i]) + "<span>" + name + "</span>" + icon("chevron-down");
+    Array.from($("time-menu").children).forEach((el, j) =>
+      el.setAttribute("aria-checked", String(i === j)),
+    );
+    dismissTime();
+    $("time-button").focus();
+  };
+  $("time-menu").append(b);
+});
+$("time-button").onclick = () => {
+  const open = $("time-menu").hidden;
+  $("time-menu").hidden = !open;
+  $("time-button").setAttribute("aria-expanded", String(open));
+  if (open) $("time-menu").querySelector('[aria-checked="true"]').focus();
+};
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest(".time-control")) dismissTime();
+});
+$("time-menu").onkeydown = (e) => {
+  const opts = [...$("time-menu").children],
+    i = opts.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    opts[
+      (i + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length
+    ].focus();
+  }
+  if (e.key === "Escape") {
+    dismissTime();
+    $("time-button").focus();
+  }
+};
+const moves = [
+  "w",
+  "a",
+  "s",
+  "d",
+  "arrowleft",
+  "arrowright",
+  "arrowup",
+  "arrowdown",
+  "shift",
+];
+window.addEventListener("keydown", (e) => {
+  if (
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    dialogs.some((d) => d.open) ||
+    !$("time-menu").hidden ||
+    e.target.matches("input,textarea")
+  )
+    return;
+  const k = e.key.toLowerCase();
+  if (!sim) return;
+  if (moves.includes(k) || (k === " " && sim.riding)) {
+    e.preventDefault();
+    sim.keys.add(k);
+    sim.invalidate?.();
+    return;
+  }
+  if (e.repeat) return;
+  if (k === "v") switchMode();
+  else if (k === "e") ride();
+  else if (k === "m") openDialog("map-dialog");
+  else if (k === "g") openDialog("guide-dialog");
+  else if (k === "?") openDialog("controls-dialog");
+  else if (k === "f") fullscreen();
+  else if (k === "=" || k === "+") sim.zoom(0.8);
+  else if (k === "-") sim.zoom(1.25);
+});
+window.addEventListener("keyup", (e) => sim?.keys.delete(e.key.toLowerCase()));
+let touchId = null;
+function updateStick(e) {
+  const r = joystick.getBoundingClientRect(),
+    x = e.clientX - r.x - r.width / 2,
+    z = e.clientY - r.y - r.height / 2,
+    n = Math.max(r.width * 0.34, Math.hypot(x, z));
+  sim.stick.x = x / n;
+  sim.stick.z = z / n;
+  sim.invalidate?.();
+  joystick.firstElementChild.style.transform =
+    "translate(" + sim.stick.x * 27 + "px," + sim.stick.z * 27 + "px)";
+}
+joystick.onpointerdown = (e) => {
+  if (touchId !== null) return;
+  e.preventDefault();
+  touchId = e.pointerId;
+  joystick.setPointerCapture(touchId);
+  updateStick(e);
+};
+joystick.onpointermove = (e) => {
+  if (e.pointerId === touchId) updateStick(e);
+};
+joystick.onlostpointercapture =
+  joystick.onpointercancel =
+  joystick.onpointerup =
+    () => {
+      if (sim) {
+        sim.stick.x = sim.stick.z = 0;
+      }
+      touchId = null;
+      joystick.firstElementChild.style.transform = "";
+    };
+$("render-quality").onchange = (e) => {
+  sim?.setQuality?.(e.target.value);
+};
+async function init() {
+  const data = await fetchMap();
+  map = new CampusMap(data);
+  routeList = data.routes;
+  for (const [title, on] of [
+    ["On campus", true],
+    ["Off campus", false],
+  ]) {
+    const group = document.createElement("optgroup");
+    group.label = title;
+    for (const r of routeList.filter((r) => r.campus === on))
+      group.append(new Option(r.number + " · " + r.name, r.number));
+    $("atlas-route").append(group);
+  }
+  drawAtlas();
+  try {
+    sim = await Simulator.create($("world"), data, onState);
+    sim.mapTick = () => {
+      if (selectedRoute) drawAtlas();
+    };
+    sim.setLight(usingLight);
+    const quality = $("render-quality").value;
+    if (quality !== sim.quality) sim.setQuality(quality);
+  } catch (error) {
+    console.warn("3D scene unavailable", error);
+    sim = new AerialMap($("world"), onState);
+    modeButton.hidden = true;
+    $("activity-row").hidden = true;
+    $("quality-row").hidden = true;
+    $("time-button").hidden = true;
+    $("north").hidden = true;
+    toast("3D is unavailable. Explore the aerial map instead.");
+  }
+  visit(index, false);
+  updateMode();
+  sim.start();
+}
+init().catch((error) => {
+  console.error(error);
+  $("loading").innerHTML =
+    'Campus data could not load. <button type="button">Retry</button>';
+  $("loading").querySelector("button").onclick = () => location.reload();
+});

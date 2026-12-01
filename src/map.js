@@ -1,0 +1,294 @@
+import { places } from "./places.js";
+import { bounds, inWorld } from "./world.js";
+
+export class CampusMap {
+  constructor(data) {
+    this.data = data;
+  }
+  prepare() {
+    const data = this.data;
+    const size = matchMedia("(pointer:coarse)").matches ? 1600 : 2200;
+    this.canvas = document.createElement("canvas");
+    this.canvas.width = size;
+    this.canvas.height = Math.round((size * 8800) / 6400);
+    const ctx = this.canvas.getContext("2d"),
+      s = size / 6400;
+    ctx.setTransform(s, 0, 0, s, -bounds.west * s, -bounds.north * s);
+    ctx.fillStyle = "#343b34";
+    ctx.fillRect(bounds.west, bounds.north, 6400, 8800);
+    function path(r, close = false) {
+      if (!r.length) return;
+      ctx.moveTo(r[0][0], r[0][1]);
+      for (let i = 1; i < r.length; i++) ctx.lineTo(r[i][0], r[i][1]);
+      if (close) ctx.closePath();
+    }
+    for (const ring of data.boundary) {
+      ctx.beginPath();
+      path(ring, true);
+      ctx.fillStyle = "#414a3e";
+      ctx.fill();
+      ctx.strokeStyle = "#b4aa8260";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    data.land.forEach(([type, r]) => {
+      ctx.beginPath();
+      path(r, true);
+      ctx.fillStyle = type ? "#475343" : "#455e64";
+      ctx.fill();
+    });
+    for (const b of data.buildings) {
+      ctx.beginPath();
+      b.r.forEach((r) => path(r, true));
+      ctx.fillStyle = "#65665a";
+      ctx.fill("evenodd");
+      ctx.strokeStyle = "#30342e";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    for (let kind = 0; kind < 5; kind++) {
+      ctx.beginPath();
+      data.roads.forEach(([t, r]) => {
+        if (t === kind) path(r);
+      });
+      ctx.strokeStyle = ["#626b56", "#747569", "#838276", "#aba48f", "#c0b29b"][
+        kind
+      ];
+      ctx.lineWidth = [1.35, 3, 4, 7, 10][kind];
+      ctx.lineJoin = "round";
+      ctx.stroke();
+    }
+  }
+  draw(canvas, cx, cz, span, state, large = false) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    if (!this.canvas) this.prepare();
+    const ratio = Math.min(window.devicePixelRatio || 1, 2),
+      w = Math.round(rect.width * ratio),
+      h = Math.round(rect.height * ratio);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext("2d");
+    const scale = w / span,
+      factor = this.canvas.width / 6400;
+    ctx.fillStyle = "#343b34";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(
+      this.canvas,
+      (cx - bounds.west - span / 2) * factor,
+      (cz - bounds.north - h / scale / 2) * factor,
+      span * factor,
+      (h / scale) * factor,
+      0,
+      0,
+      w,
+      h,
+    );
+    const px = (x) => (x - cx) * scale + w / 2,
+      pz = (z) => (z - cz) * scale + h / 2;
+    if (large) {
+      ctx.font = 9 * ratio + 'px "IBM Plex Mono", monospace';
+      ctx.fillStyle = "#d8d6bba8";
+      ctx.textAlign = "center";
+      for (const [text, x, z] of [
+        ["NORTHGATE", -630, -850],
+        ["WEST CAMPUS", -840, 590],
+        ["EAST CAMPUS", 1060, -100],
+      ])
+        ctx.fillText(text, px(x), pz(z));
+    } else {
+      for (const place of places) {
+        ctx.beginPath();
+        ctx.arc(px(place.x), pz(place.z), 2.2 * ratio, 0, Math.PI * 2);
+        ctx.fillStyle = "#e6d4ad";
+        ctx.fill();
+      }
+    }
+    if (!state) return;
+    const x = px(state.walking ? state.x : state.focusX),
+      z = pz(state.walking ? state.z : state.focusZ);
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate((state.bearing * Math.PI) / 180);
+    const r = (large ? 7 : 6) * ratio;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.8);
+    ctx.lineTo(r, r);
+    ctx.lineTo(0, r * 0.65);
+    ctx.lineTo(-r, r);
+    ctx.closePath();
+    ctx.lineWidth = 2 * ratio;
+    ctx.strokeStyle = "#482e2b";
+    ctx.stroke();
+    ctx.fillStyle = "#ffda94";
+    ctx.fill();
+    ctx.restore();
+  }
+  mini(canvas, state) {
+    const x = state.walking ? state.x : state.focusX,
+      z = state.walking ? state.z : state.focusZ;
+    this.draw(
+      canvas,
+      x,
+      z,
+      state.walking
+        ? 640
+        : Math.max(960, Math.hypot(state.x - x, state.z - z) * 3.2),
+      state,
+    );
+  }
+  pointAt(canvas, clientX, clientY) {
+    const rect = canvas.getBoundingClientRect(),
+      v = this.view;
+    if (!v) return null;
+    const x =
+        v.cx + ((clientX - rect.x - rect.width / 2) * v.span) / rect.width,
+      z = v.cz + ((clientY - rect.y - rect.height / 2) * v.span) / rect.width;
+    return inWorld(x, z, 3) ? { x, z } : null;
+  }
+  atlas(canvas, pins, state, selected, onPick, options) {
+    const { width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
+    const { scope, route, selection, buses } = options;
+    let cx = 85,
+      cz = -65,
+      span = Math.max(1970, (2340 * width) / height);
+    if (scope === "all") {
+      cx = -800;
+      cz = 2000;
+      span = Math.max(6500, (9000 * width) / height);
+    } else if (scope === "near" && state) {
+      cx = state.walking ? state.x : state.focusX;
+      cz = state.walking ? state.z : state.focusZ;
+      span = Math.max(800, (800 * width) / height);
+    } else if (route) {
+      const pts = route.line.filter(([x, z]) => inWorld(x, z));
+      if (pts.length) {
+        const xs = pts.map((p) => p[0]),
+          zs = pts.map((p) => p[1]),
+          x0 = Math.min(...xs),
+          x1 = Math.max(...xs),
+          z0 = Math.min(...zs),
+          z1 = Math.max(...zs);
+        cx = (x0 + x1) / 2;
+        cz = (z0 + z1) / 2;
+        span = Math.max(760, x1 - x0 + 360, ((z1 - z0 + 360) * width) / height);
+      }
+    }
+    this.view = { cx, cz, span };
+    this.draw(canvas, cx, cz, span, state, true);
+    const project = (x, z) => [
+      width / 2 + ((x - cx) * width) / span,
+      height / 2 + ((z - cz) * width) / span,
+    ];
+    const g = canvas.getContext("2d"),
+      dpr = canvas.width / width;
+    g.save();
+    g.scale(dpr, dpr);
+    g.lineJoin = "round";
+    g.lineCap = "round";
+    if (route) {
+      g.beginPath();
+      route.line.forEach(([x, z], i) => {
+        const p = project(x, z);
+        if (i) g.lineTo(...p);
+        else g.moveTo(...p);
+      });
+      g.strokeStyle = "#272925";
+      g.lineWidth = 5.5;
+      g.stroke();
+      g.strokeStyle = "#e5bd79";
+      g.lineWidth = 2.8;
+      g.stroke();
+      for (const [name, x, z] of route.stops) {
+        const p = project(x, z);
+        g.beginPath();
+        g.arc(...p, 3, 0, 2 * Math.PI);
+        g.fillStyle = "#fff1cb";
+        g.fill();
+        g.lineWidth = 1;
+        g.strokeStyle = "#503b29";
+        g.stroke();
+      }
+      for (const b of buses || [])
+        if (b.route === route && inWorld(b.x, b.z)) {
+          const [x, z] = project(b.x, b.z);
+          g.fillStyle = "#6c303e";
+          g.strokeStyle = "#fff4da";
+          g.lineWidth = 1.3;
+          g.fillRect(x - 10, z - 7, 20, 14);
+          g.strokeRect(x - 10, z - 7, 20, 14);
+          g.fillStyle = "#fff4da";
+          g.font = "bold 9px sans-serif";
+          g.textAlign = "center";
+          g.fillText(route.number, x, z + 3);
+        }
+    }
+    if (selection) {
+      const [x, z] = project(selection.x, selection.z);
+      g.beginPath();
+      g.arc(x, z, 7, 0, Math.PI * 2);
+      g.strokeStyle = "#ffe4a8";
+      g.lineWidth = 2;
+      g.stroke();
+      g.beginPath();
+      g.arc(x, z, 2, 0, Math.PI * 2);
+      g.fillStyle = "#fff3df";
+      g.fill();
+    }
+    g.restore();
+    pins.hidden = Boolean(route);
+    document.querySelector(".scale-bar").style.width =
+      (500 / span) * width + "px";
+    if (route) return;
+    pins.replaceChildren();
+    const placed = [];
+    const ctx = canvas.getContext("2d"),
+      ratio = canvas.width / width;
+    ctx.save();
+    ctx.scale(ratio, ratio);
+    places.forEach((p, i) => {
+      const b = document.createElement("button");
+      b.className = "atlas-pin" + (p === selected ? " current" : "");
+      b.textContent = String(i + 1).padStart(2, "0");
+      b.title = p.name;
+      b.setAttribute("aria-label", "Visit " + p.name);
+      b.onclick = () => onPick(i);
+      const x = width / 2 + ((p.x - cx) * width) / span,
+        y = height / 2 + ((p.z - cz) * width) / span;
+      let labelX = x,
+        labelY = y;
+      for (const mark of placed) {
+        const dx = labelX - mark.x,
+          dy = labelY - mark.y,
+          distance = Math.hypot(dx, dy);
+        if (distance < 34) {
+          const angle = Math.atan2(dy, dx);
+          labelX = mark.x + Math.cos(angle) * 34;
+          labelY = mark.y + Math.sin(angle) * 34;
+        }
+      }
+      if (Math.hypot(labelX - x, labelY - y) > 1) {
+        ctx.strokeStyle = "#ead6af";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(labelX, labelY);
+        ctx.stroke();
+        ctx.fillStyle = "#ffe9ba";
+        ctx.beginPath();
+        ctx.arc(x, y, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      placed.push({ x: labelX, y: labelY });
+      b.style.left = labelX + "px";
+      b.style.top = labelY + "px";
+      pins.append(b);
+    });
+    ctx.restore();
+    document.querySelector(".scale-bar").style.width =
+      (500 / span) * width + "px";
+  }
+}

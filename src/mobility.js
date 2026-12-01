@@ -1,0 +1,453 @@
+const CELL = 180;
+export const CAR = 1,
+  FOOT = 2,
+  SCOOTER = 4;
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+export class StreetNetwork {
+  constructor({ nodes, ways }) {
+    this.nodes = nodes;
+    this.out = nodes.map(() => []);
+    this.cells = new Map();
+    this.randomState = 1270624;
+    let id = 0;
+    for (const [kind, flags, limit, ...ids] of ways) {
+      for (let i = 1; i < ids.length; i++) {
+        const a = ids[i - 1],
+          b = ids[i],
+          [x, z] = nodes[a],
+          [xx, zz] = nodes[b],
+          len = Math.hypot(xx - x, zz - z);
+        if (len < 0.15) continue;
+        const dx = (xx - x) / len,
+          dz = (zz - z) / len,
+          legal = flags & 7;
+        const forward = {
+          id: id++,
+          a,
+          b,
+          x,
+          z,
+          len,
+          dx,
+          dz,
+          kind,
+          limit,
+          flags: legal,
+        };
+        const reverse = {
+          id: id++,
+          a: b,
+          b: a,
+          x: xx,
+          z: zz,
+          len,
+          dx: -dx,
+          dz: -dz,
+          kind,
+          limit,
+          flags: flags & 8 ? legal & FOOT : legal,
+        };
+        forward.reverse = reverse;
+        reverse.reverse = forward;
+        this.out[a].push(forward);
+        this.out[b].push(reverse);
+        for (
+          let c = Math.floor(Math.min(x, xx) / CELL);
+          c <= Math.floor(Math.max(x, xx) / CELL);
+          c++
+        )
+          for (
+            let r = Math.floor(Math.min(z, zz) / CELL);
+            r <= Math.floor(Math.max(z, zz) / CELL);
+            r++
+          ) {
+            const k = c + "," + r;
+            if (!this.cells.has(k)) this.cells.set(k, []);
+            this.cells.get(k).push(forward);
+          }
+      }
+    }
+  }
+  random() {
+    this.randomState =
+      (Math.imul(1664525, this.randomState) + 1013904223) >>> 0;
+    return this.randomState / 4294967296;
+  }
+  nearby(x, z, radius) {
+    const seen = new Set(),
+      found = [];
+    for (
+      let c = Math.floor((x - radius) / CELL);
+      c <= Math.floor((x + radius) / CELL);
+      c++
+    )
+      for (
+        let r = Math.floor((z - radius) / CELL);
+        r <= Math.floor((z + radius) / CELL);
+        r++
+      )
+        for (const e of this.cells.get(c + "," + r) || []) {
+          if (seen.has(e.id)) continue;
+          seen.add(e.id);
+          const along = clamp((x - e.x) * e.dx + (z - e.z) * e.dz, 0, e.len);
+          const d = Math.hypot(e.x + along * e.dx - x, e.z + along * e.dz - z);
+          if (d <= radius) found.push({ e, d });
+        }
+    return found;
+  }
+  paved(x, z) {
+    return this.nearby(x, z, 10).some(
+      ({ e, d }) => d < [1.9, 3.2, 4.2, 5.5, 7.5][e.kind],
+    );
+  }
+  next(e, mode) {
+    const options = this.out[e.b].filter((n) => n.flags & mode && n.b !== e.a);
+    if (!options.length) return e.reverse.flags & mode ? e.reverse : null;
+    if (options.length === 1) return options[0];
+    let total = 0;
+    const weights = options.map((n) => {
+      const align = clamp(e.dx * n.dx + e.dz * n.dz, -1, 1);
+      const w =
+        (0.32 + (1 + align) * 0.63) *
+        (mode === CAR && n.kind === 1 && e.kind > 1 ? 0.35 : 1);
+      total += w;
+      return w;
+    });
+    let pick = this.random() * total;
+    return (
+      options.find((n, i) => (pick -= weights[i]) <= 0) ||
+      options[options.length - 1]
+    );
+  }
+}
+export class Transit {
+  constructor(routes) {
+    this.routes = routes;
+    this.buses = [];
+    routes.forEach((r, index) => {
+      const cum = [0];
+      for (let i = 1; i < r.line.length; i++)
+        cum.push(
+          cum[i - 1] +
+            Math.hypot(
+              r.line[i][0] - r.line[i - 1][0],
+              r.line[i][1] - r.line[i - 1][1],
+            ),
+        );
+      r.cumulative = cum;
+      r.length = cum[cum.length - 1];
+      r.legs = [];
+      r.period = 0;
+      r.stops.forEach(([name, x, z, idx], i) => {
+        const start = cum[idx],
+          end = i === r.stops.length - 1 ? r.length : cum[r.stops[i + 1][3]],
+          length = end - start;
+        const speed = Math.min(
+          r.campus ? 9 : 12,
+          Math.sqrt(Math.max(0, (2 * length) / (1 / 1.1 + 1 / 1.5))),
+        );
+        const accel = speed / 1.1,
+          brake = speed / 1.5,
+          cruise = speed
+            ? Math.max(0, length / speed - (accel + brake) / 2)
+            : 0;
+        const dwell = i === 0 ? 27 : 11 + ((i * 7) % 6),
+          duration = dwell + accel + cruise + brake;
+        r.legs.push({
+          name,
+          start,
+          length,
+          t: r.period,
+          dwell,
+          accel,
+          brake,
+          cruise,
+          speed,
+          duration,
+        });
+        r.period += duration;
+      });
+      const count = clamp(Math.round(r.period / (r.campus ? 470 : 820)), 1, 4);
+      for (let i = 0; i < count; i++)
+        this.buses.push({
+          route: r,
+          phase: ((index * 0.371 + i / count + 0.027) % 1) * r.period,
+          id: r.number + "-" + (i + 1),
+        });
+    });
+    this.update(0);
+  }
+  update(clock) {
+    for (const bus of this.buses) {
+      const r = bus.route,
+        t = (clock + bus.phase) % r.period;
+      let stop = r.legs.findIndex((l) => t < l.t + l.duration);
+      if (stop < 0) stop = r.legs.length - 1;
+      const l = r.legs[stop],
+        travel = t - l.t - l.dwell;
+      let d = 0;
+      if (travel > 0) {
+        if (travel < l.accel) d = 0.55 * travel * travel;
+        else if (travel < l.accel + l.cruise)
+          d = l.speed * (travel - l.accel * 0.5);
+        else {
+          const remaining = Math.max(0, l.duration - l.dwell - travel);
+          d = l.length - 0.75 * remaining * remaining;
+        }
+      }
+      const distance = l.start + clamp(d, 0, l.length);
+      let lo = 0,
+        hi = r.line.length - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (r.cumulative[mid] <= distance) lo = mid;
+        else hi = mid;
+      }
+      const a = r.line[lo],
+        b = r.line[lo + 1],
+        len = r.cumulative[lo + 1] - r.cumulative[lo];
+      const dx = (b[0] - a[0]) / (len || 1),
+        dz = (b[1] - a[1]) / (len || 1),
+        s = distance - r.cumulative[lo];
+      bus.x = a[0] + dx * s - dz * 1.35;
+      bus.z = a[1] + dz * s + dx * 1.35;
+      bus.yaw = Math.atan2(dx, dz);
+      bus.dwell = travel <= 0;
+      bus.stop = stop;
+      bus.nextStop = bus.dwell ? stop : (stop + 1) % r.stops.length;
+      bus.distance = distance;
+    }
+  }
+}
+export class CampusActivity {
+  constructor(graph, transit, ground, blocked, models) {
+    this.graph = graph;
+    this.transit = transit;
+    this.ground = ground;
+    this.blocked = blocked;
+    this.models = models;
+    this.actors = [];
+    this.clock = 0;
+    this.lastStock = -Infinity;
+    this.lastX = Infinity;
+    this.lastZ = Infinity;
+  }
+  position(a) {
+    const { edge: e, s } = a;
+    const lane =
+      a.mode === CAR
+        ? e.kind >= 3
+          ? 2.0
+          : e.kind === 1
+            ? 0.85
+            : 1.45
+        : a.mode === SCOOTER && e.kind > 0
+          ? 2.15
+          : 0.23;
+    a.x = e.x + e.dx * s - Math.cos(a.yaw) * lane;
+    a.z = e.z + e.dz * s + Math.sin(a.yaw) * lane;
+  }
+  stock(x, z, radius, mobile) {
+    const graph = this.graph,
+      candidates = graph.nearby(x, z, radius).sort((a, b) => a.d - b.d);
+    this.actors = this.actors.filter(
+      (a) => !a.gone && Math.hypot(a.x - x, a.z - z) < radius * 1.32,
+    );
+    for (const [mode, cap] of [
+      [CAR, mobile ? 32 : 50],
+      [FOOT, mobile ? 54 : 86],
+      [SCOOTER, mobile ? 14 : 22],
+    ]) {
+      const edges = candidates.filter(({ e }) => Boolean(e.flags & mode));
+      const target = Math.min(
+        cap,
+        Math.ceil(
+          edges.reduce((s, { e }) => s + e.len, 0) /
+            (mode === CAR ? 70 : mode === FOOT ? 35 : 130),
+        ),
+      );
+      let need = target - this.actors.filter((a) => a.mode === mode).length;
+      for (
+        let attempts = 0;
+        need > 0 && edges.length && attempts < cap * 6;
+        attempts++
+      ) {
+        const selected =
+          edges[Math.floor(graph.random() ** 1.8 * edges.length)].e;
+        const edge =
+          selected.reverse.flags & mode && graph.random() < 0.5
+            ? selected.reverse
+            : selected;
+        const cruise =
+          mode === CAR
+            ? 0.78 + graph.random() * 0.3
+            : mode === FOOT
+              ? 1.05 + graph.random() * 0.58
+              : 3.6 + graph.random() * 2.0;
+        const a = {
+          mode,
+          edge,
+          s: graph.random() * edge.len,
+          yaw: Math.atan2(edge.dx, edge.dz),
+          cruise,
+          speed: mode === CAR ? edge.limit * cruise : cruise,
+          gait: graph.random() * 6,
+          shade: Math.floor(graph.random() * 88),
+          wait: 0,
+          cleared: false,
+        };
+        this.position(a);
+        if (
+          this.blocked(a.x, a.z) ||
+          this.actors.some(
+            (b) =>
+              b.mode === mode &&
+              (a.x - b.x) ** 2 + (a.z - b.z) ** 2 < (mode === CAR ? 50 : 1.7),
+          )
+        )
+          continue;
+        this.actors.push(a);
+        need--;
+      }
+    }
+  }
+  move(dt, eye, walking) {
+    const lanes = new Map();
+    for (const a of this.actors)
+      if (a.mode === CAR) {
+        if (!lanes.has(a.edge.id)) lanes.set(a.edge.id, []);
+        lanes.get(a.edge.id).push(a);
+      }
+    const localBuses = this.transit.buses.filter(
+      (b) => Math.hypot(b.x - this.lastX, b.z - this.lastZ) < 820,
+    );
+    for (const a of this.actors) {
+      const e = a.edge,
+        remaining = e.len - a.s;
+      let speed = a.mode === CAR ? e.limit * a.cruise : a.cruise;
+      let clearDistance = Infinity;
+      if (a.mode === CAR) {
+        let gap = Infinity;
+        for (const b of lanes.get(e.id) || [])
+          if (b !== a && b.s > a.s) gap = Math.min(gap, b.s - a.s - 5.2);
+        for (const b of localBuses) {
+          const x = b.x - a.x,
+            z = b.z - a.z,
+            forward = x * e.dx + z * e.dz;
+          if (
+            forward > 0 &&
+            forward < 45 &&
+            Math.abs(x * e.dz - z * e.dx) < 2.5 &&
+            e.dx * Math.sin(b.yaw) + e.dz * Math.cos(b.yaw) > 0.45
+          )
+            gap = Math.min(gap, forward - 9);
+        }
+        if (walking) {
+          const x = eye.x - a.x,
+            z = eye.z - a.z,
+            forward = x * e.dx + z * e.dz;
+          if (forward > 0 && Math.abs(x * e.dz - z * e.dx) < 1.6)
+            gap = Math.min(gap, forward - 3.1);
+        }
+        speed = Math.min(speed, Math.max(0, gap * 0.75));
+        clearDistance = Math.max(0, gap);
+      }
+      const control = this.graph.nodes[e.b][2];
+      if (control && !a.cleared) {
+        const red =
+          control === 2 &&
+          (Math.floor(this.clock / 11) +
+            Math.floor(e.b / 11) +
+            (Math.abs(e.dx) > Math.abs(e.dz) ? 1 : 0)) %
+            2 ===
+            0;
+        if (red || (control === 1 && a.mode !== FOOT && a.wait < 1.35)) {
+          const approach = Math.max(
+            0,
+            remaining - (a.mode === CAR ? 2.6 : 0.45),
+          );
+          speed = Math.min(speed, Math.sqrt(4 * approach));
+          clearDistance = Math.min(clearDistance, approach);
+          if (approach < 0.35) a.wait += dt;
+        } else if (remaining < 3.2) a.cleared = true;
+      }
+      a.speed += clamp(speed - a.speed, -5 * dt, 2.1 * dt);
+      let distance = Math.min(clearDistance, Math.max(0, a.speed * dt));
+      if (distance === clearDistance) a.speed = 0;
+      a.gait += distance * 3.7;
+      for (let hops = 0; hops < 12 && distance > 0; hops++) {
+        const room = a.edge.len - a.s;
+        if (distance < room) {
+          a.s += distance;
+          break;
+        }
+        const next = this.graph.next(a.edge, a.mode);
+        if (!next) {
+          a.gone = true;
+          break;
+        }
+        distance -= room;
+        a.edge = next;
+        a.s = 0;
+        a.wait = 0;
+        a.cleared = false;
+      }
+      a.yaw +=
+        wrap(Math.atan2(a.edge.dx, a.edge.dz) - a.yaw) * Math.min(1, dt * 8);
+      this.position(a);
+    }
+  }
+  update(dt, eye, focus, walking, quality, visible) {
+    const m = this.models;
+    m.begin();
+    if (!visible) {
+      m.finish();
+      return;
+    }
+    const x = focus.x,
+      z = focus.z,
+      mobile = quality === "mobile",
+      radius = walking ? (mobile ? 220 : 315) : mobile ? 430 : 590;
+    if (
+      Math.hypot(x - this.lastX, z - this.lastZ) > 48 ||
+      this.clock - this.lastStock > 2.2 ||
+      walking !== this.wasWalking
+    ) {
+      this.stock(x, z, radius, mobile);
+      this.lastStock = this.clock;
+      this.lastX = x;
+      this.lastZ = z;
+      this.wasWalking = walking;
+    }
+    if (dt > 0) this.move(dt, eye, walking);
+    for (const a of this.actors) {
+      if (a.gone) continue;
+      const h = this.ground(a.x, a.z) + 0.035;
+      if (a.mode === CAR) m.car(a, h);
+      else m.person(a, h, a.mode === SCOOTER);
+    }
+    for (const bus of this.transit.buses)
+      if (Math.hypot(bus.x - x, bus.z - z) < (walking ? 520 : 1100))
+        m.bus(bus, this.ground(bus.x, bus.z) + 0.04);
+    const drawn = new Set();
+    for (const route of this.transit.routes)
+      for (const [name, sx, sz, idx] of route.stops) {
+        if ((sx - x) ** 2 + (sz - z) ** 2 > (walking ? 155 : 320) ** 2)
+          continue;
+        const id = Math.round(sx / 5) + "," + Math.round(sz / 5);
+        if (drawn.has(id)) continue;
+        drawn.add(id);
+        const a = route.line[idx],
+          b = route.line[idx + 1] || a;
+        m.stop(
+          sx,
+          sz,
+          this.ground(sx, sz),
+          Math.atan2(b[0] - a[0], b[1] - a[1]),
+        );
+      }
+    m.finish();
+  }
+}
