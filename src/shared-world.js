@@ -81,6 +81,7 @@ export class SharedWorld {
       actors: actors.slice(0, 320),
       clock: rounded(a.clock, 100),
       delays: s.transit.buses.map((b) => rounded(b.delay || 0, 100)),
+      busOffsets: s.transit.buses.map((b) => rounded(b.pullout || 0, 100)),
       settings: { ...a.settings, enabled: s.activityEnabled },
     };
   }
@@ -88,7 +89,10 @@ export class SharedWorld {
     const s = this.sim,
       a = s.activity;
     a.clock = w.clock;
-    s.transit.buses.forEach((b, i) => (b.delay = w.delays[i] || 0));
+    s.transit.buses.forEach((b, i) => {
+      b.delay = w.delays[i] || 0;
+      b.pullout = w.busOffsets?.[i] || 0;
+    });
     s.transit.update(w.clock);
     const settings = w.settings;
     Object.assign(a.settings, {

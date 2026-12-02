@@ -48,6 +48,12 @@ function worldOK(w) {
     Array.isArray(w.delays) &&
     w.delays.length <= 80 &&
     w.delays.every((n) => Number.isFinite(n) && n >= 0) &&
+    (w.busOffsets === undefined ||
+      (Array.isArray(w.busOffsets) &&
+        w.busOffsets.length === w.delays.length &&
+        w.busOffsets.every(
+          (n) => Number.isFinite(n) && Math.abs(n) <= 3.15,
+        ))) &&
     Array.isArray(w.actors) &&
     w.actors.length <= 320 &&
     w.actors.every(

@@ -662,7 +662,13 @@ export class Simulator {
         a.localBody,
         dt,
         (x, z) =>
-          this.campus.blocked(x, z) ||
+          touchesBuilding(
+            this.campus.blocked,
+            x,
+            z,
+            this.avatarYaw,
+            a.localBody.mode,
+          ) ||
           a.playerBlocked(x, z, this.avatarYaw, a.localBody.mode, a.localBody),
       );
       if (!a.localBody.flight) this.recovery = 0.95;

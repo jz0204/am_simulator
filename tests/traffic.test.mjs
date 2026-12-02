@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CollisionGrid } from "../src/collisions.js";
+import { CollisionGrid, overlap } from "../src/collisions.js";
 import {
   CampusActivity,
   StreetNetwork,
@@ -245,4 +245,123 @@ test("perpendicular cars take turns crossing the same junction", () => {
   assert.ok(yielded);
   assert.equal(crossed.size, 2);
   assert.equal(activity.contacts, 0);
+});
+
+test("riders reject a street connector through a facade and choose the open turn", () => {
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, -10],
+      [0, 0],
+      [0, 18],
+      [10, 0],
+    ],
+    ways: [
+      [0, 6, 0, 0, 1, 2],
+      [0, 6, 0, 1, 3],
+    ],
+  });
+  graph.markEntrances(
+    [],
+    () => false,
+    (x, z) => Math.abs(x) < 3 && z > 6 && z < 10,
+  );
+  const incoming = graph.out[0][0];
+  for (const mode of [FOOT, SCOOTER]) {
+    assert.equal(graph.next(incoming, mode, true).b, 3);
+    assert.equal(
+      graph.canUse(
+        graph.out[1].find((e) => e.b === 2),
+        mode,
+      ),
+      false,
+    );
+  }
+});
+
+test("a rider bypasses a stationary bus on a one-way link using clear pavement", () => {
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, 0],
+      [0, 90],
+    ],
+    ways: [[0, 12, 6, 0, 1]],
+  });
+  const blocked = (x) => x < -1.4;
+  graph.markEntrances([], () => false, blocked);
+  const world = new CampusActivity(
+    graph,
+    new Transit([]),
+    () => 0,
+    blocked,
+    null,
+  );
+  const edge = graph.out[0][0];
+  const rider = {
+    id: 1,
+    mode: SCOOTER,
+    edge,
+    s: 7,
+    offset: 0,
+    yaw: 0,
+    speed: 4,
+    cruise: 4,
+    gait: 0,
+    wait: 0,
+    cooldown: 0,
+    bump: 0,
+  };
+  world.position(rider);
+  world.actors = [rider];
+  world.rebuild([]);
+  world.parked.add({ mode: 8, x: rider.x, z: 16, yaw: 0 });
+  let detoured = false;
+  for (let i = 0; i < 800 && rider.z < 27; i++) {
+    world.clock += 0.05;
+    world.move(0.05, { x: 80, z: 80 }, false);
+    detoured ||= !!rider.bypass;
+    assert.equal(world.parked.hit(rider.x, rider.z, rider.yaw, SCOOTER), null);
+    assert.ok(!blocked(rider.x) && !rider.gone);
+  }
+  assert.ok(detoured && rider.z >= 27);
+});
+
+test("new riders keep the departure lane clear even while a bus is dwelling", () => {
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, 42],
+      [0, 53],
+      [15, 42],
+      [15, 53],
+    ],
+    ways: [
+      [0, 6, 0, 0, 1],
+      [0, 6, 0, 2, 3],
+    ],
+  });
+  const bus = {
+    x: 0,
+    z: 36,
+    yaw: 0,
+    mode: 8,
+    dwell: true,
+    route: { busLane: true },
+  };
+  bus.preview = Array.from({ length: 6 }, (_, i) => ({
+    ...bus,
+    z: bus.z + i * 3,
+  }));
+  const sim = new CampusActivity(
+    graph,
+    { buses: [bus] },
+    () => 0,
+    () => false,
+    null,
+  );
+  sim.settings.madness = true;
+  sim.stock(30, 80, 100, false, 0);
+  assert.ok(sim.actors.some((a) => a.mode === SCOOTER));
+  assert.ok(sim.actors.some((a) => a.x > 12));
+  for (const a of sim.actors)
+    for (const pose of bus.preview)
+      assert.ok(overlap(a.x, a.z, a.yaw, a.mode, pose) <= 0.002);
 });

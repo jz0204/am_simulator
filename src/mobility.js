@@ -1,11 +1,35 @@
+import { busPose } from "./bus-path.js";
+import { findShoulder, isBlocked } from "./bus-shoulder.js";
+import { findDetour, followDetour } from "./crowd-detour.js";
 import { resolveImpact, stepFall } from "./impact.js";
-import { CollisionGrid, touchesBuilding } from "./collisions.js";
+export { Transit } from "./transit.js";
+import { CollisionGrid, touchesBuilding, overlap } from "./collisions.js";
 const CELL = 180;
 export const CAR = 1,
   FOOT = 2,
   SCOOTER = 4;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+function trafficLane(edge, mode) {
+  if (mode === CAR) return edge.kind >= 3 ? 2 : edge.kind === 1 ? 0.85 : 1.45;
+  return mode === SCOOTER && edge.kind > 0 ? 2.15 : 0.23;
+}
+function riderWeave(a, madness) {
+  return a.mode === SCOOTER && a.reckless && madness
+    ? Math.sin(a.gait * 0.075 + a.id) *
+        (1.12 + 0.3 * Math.sin(a.id + a.gait * 0.022))
+    : 0;
+}
+
+function overlapsBusApproach(bus, pose, mode, samples) {
+  if (!bus.preview) return false;
+  for (let i = 0; i < samples; i++) {
+    if (overlap(pose.x, pose.z, pose.yaw, mode, bus.preview[i]) > 0.002)
+      return true;
+  }
+  return false;
+}
 
 export class StreetNetwork {
   constructor({ nodes, ways }) {
@@ -71,8 +95,39 @@ export class StreetNetwork {
           }
       }
     }
+    // Route ambient motor traffic around the MSC bus turnaround. Its
+    // one-way circle is only 28 metres across, and the scheduled routes
+    // already fill the circulating lane when they turn. Footpaths, the
+    // player's map and the surveyed transit lines keep their original access.
+    const feeders = [];
+    for (const { e } of this.nearby(-244, 68, 25)) {
+      if (!e.kind || !(e.flags & CAR)) continue;
+      e.busTurnaround = e.reverse.busTurnaround = true;
+      feeders.push(e, e.reverse);
+    }
+    for (let i = 0; i < feeders.length; i++) {
+      const outgoing = feeders[i];
+      for (const arm of this.out[outgoing.a]) {
+        const approach = arm.reverse;
+        if (approach.busTurnaround || !(approach.flags & CAR)) continue;
+        // A one-way feeder without another onward turn should not admit
+        // traffic which would have to disappear at the roundabout entrance.
+        if (this.out[approach.b].some((n) => !n.busTurnaround && n.flags & CAR))
+          continue;
+        approach.busTurnaround = true;
+        feeders.push(approach);
+      }
+    }
+    // Keep the surrounding terminal bays free for buses. Only the inner
+    // circle needs upstream one-way feeders redirected at the previous turn.
+    for (const { e } of this.nearby(-244, 65, 62)) {
+      if (e.kind && e.flags & CAR)
+        e.busTurnaround = e.reverse.busTurnaround = true;
+    }
   }
   markEntrances(doors, buildingAt, blocked = buildingAt) {
+    this.blocked = blocked;
+    this.access = new Map();
     // Only an approach into a doorway should absorb traffic. People travelling
     // along the front of the building keep moving past the entrance.
     for (const [x, z] of doors) {
@@ -142,21 +197,58 @@ export class StreetNetwork {
       ({ e, d }) => d < [1.9, 3.2, 4.2, 5.5, 7.5][e.kind],
     );
   }
-  next(e, mode, reckless = false) {
+  // The survey includes indoor connectors and paths whose drawn line clips a
+  // wall. Validate each travel direction at its actual lane width when used.
+  // Classroom navigation has its own graph and can still route to these nodes.
+  canUse(edge, mode) {
+    if (edge.busTurnaround && mode !== FOOT) return false;
+    if (!this.blocked) return true;
+    const key = edge.id * 8 + mode;
+    if (this.access.has(key)) return this.access.get(key);
+    const yaw = Math.atan2(edge.dx, edge.dz),
+      lane = trafficLane(edge, mode);
+    const end =
+      mode !== CAR && edge.entranceAt !== undefined
+        ? Math.max(0, edge.entranceAt - 1)
+        : edge.len;
+    const steps = Math.max(1, Math.ceil(end / 1.35));
+    let open = true;
+    for (let i = 0; i <= steps && open; i++) {
+      const along = (end * i) / steps;
+      open = !touchesBuilding(
+        this.blocked,
+        edge.x + along * edge.dx - edge.dz * lane,
+        edge.z + along * edge.dz + edge.dx * lane,
+        yaw,
+        mode,
+      );
+    }
+    this.access.set(key, open);
+    return open;
+  }
+  next(e, mode, reckless = false, crowd) {
     const allowed = reckless ? mode | CAR : mode;
     const options = this.out[e.b].filter(
-      (n) => n.flags & allowed && n.b !== e.a,
+      (n) => n.flags & allowed && n.b !== e.a && this.canUse(n, mode),
     );
-    if (!options.length) return e.reverse.flags & mode ? e.reverse : null;
+    if (!options.length)
+      return e.reverse.flags & allowed && this.canUse(e.reverse, mode)
+        ? e.reverse
+        : null;
     if (options.length === 1) return options[0];
     let total = 0;
     const weights = options.map((n) => {
       const align = clamp(e.dx * n.dx + e.dz * n.dz, -1, 1);
+      // Walkers and riders can take a different branch before joining a queue.
+      const neighbours =
+        (crowd?.get(n.id) || 0) + (crowd?.get(n.reverse.id) || 0);
+      const crowding = 1 + (neighbours * 8) / Math.max(3, n.len);
       const w =
-        (reckless
+        ((reckless
           ? 0.4 + 2 * (1 - Math.abs(align))
           : 0.32 + (1 + align) * 0.63) *
-        (mode === CAR && n.kind === 1 && e.kind > 1 ? 0.35 : 1);
+          (mode === CAR && n.kind === 1 && e.kind > 1 ? 0.35 : 1)) /
+        crowding;
       total += w;
       return w;
     });
@@ -165,153 +257,6 @@ export class StreetNetwork {
       options.find((n, i) => (pick -= weights[i]) <= 0) ||
       options[options.length - 1]
     );
-  }
-}
-export class Transit {
-  constructor(routes) {
-    this.routes = routes;
-    this.buses = [];
-    routes.forEach((r, index) => {
-      const cum = [0];
-      for (let i = 1; i < r.line.length; i++)
-        cum.push(
-          cum[i - 1] +
-            Math.hypot(
-              r.line[i][0] - r.line[i - 1][0],
-              r.line[i][1] - r.line[i - 1][1],
-            ),
-        );
-      r.cumulative = cum;
-      r.length = cum[cum.length - 1];
-      r.legs = [];
-      r.period = 0;
-      r.stops.forEach(([name, x, z, idx], i) => {
-        const start = cum[idx],
-          end = i === r.stops.length - 1 ? r.length : cum[r.stops[i + 1][3]],
-          length = end - start;
-        const speed = Math.min(
-          r.campus ? 9 : 12,
-          Math.sqrt(Math.max(0, (2 * length) / (1 / 1.1 + 1 / 1.5))),
-        );
-        const accel = speed / 1.1,
-          brake = speed / 1.5,
-          cruise = speed
-            ? Math.max(0, length / speed - (accel + brake) / 2)
-            : 0;
-        const dwell = i === 0 ? 27 : 11 + ((i * 7) % 6),
-          duration = dwell + accel + cruise + brake;
-        r.legs.push({
-          name,
-          start,
-          length,
-          t: r.period,
-          dwell,
-          accel,
-          brake,
-          cruise,
-          speed,
-          duration,
-        });
-        r.period += duration;
-      });
-      const count = clamp(Math.round(r.period / (r.campus ? 470 : 820)), 1, 4);
-      for (let i = 0; i < count; i++)
-        this.buses.push({
-          route: r,
-          phase: ((index * 0.371 + i / count + 0.027) % 1) * r.period,
-          id: r.number + "-" + (i + 1),
-        });
-    });
-    this.lastTime = 0;
-    this.update(0);
-  }
-  update(clock, grid, obstacles, blocked, onContact) {
-    const elapsed = Math.max(0, clock - this.lastTime);
-    this.lastTime = clock;
-    for (const bus of this.buses) {
-      const r = bus.route,
-        t =
-          (((clock + bus.phase - (bus.delay || 0)) % r.period) + r.period) %
-          r.period;
-      let stop = r.legs.findIndex((l) => t < l.t + l.duration);
-      if (stop < 0) stop = r.legs.length - 1;
-      const l = r.legs[stop],
-        travel = t - l.t - l.dwell;
-      let d = 0;
-      if (travel > 0) {
-        if (travel < l.accel) d = 0.55 * travel * travel;
-        else if (travel < l.accel + l.cruise)
-          d = l.speed * (travel - l.accel * 0.5);
-        else {
-          const remaining = Math.max(0, l.duration - l.dwell - travel);
-          d = l.length - 0.75 * remaining * remaining;
-        }
-      }
-      const distance = l.start + clamp(d, 0, l.length);
-      let lo = 0,
-        hi = r.line.length - 1;
-      while (lo + 1 < hi) {
-        const mid = (lo + hi) >> 1;
-        if (r.cumulative[mid] <= distance) lo = mid;
-        else hi = mid;
-      }
-      const a = r.line[lo],
-        b = r.line[lo + 1],
-        len = r.cumulative[lo + 1] - r.cumulative[lo];
-      const dx = (b[0] - a[0]) / (len || 1),
-        dz = (b[1] - a[1]) / (len || 1),
-        s = distance - r.cumulative[lo];
-      const offset = 1.35 + (bus.pullout || 0);
-      const x = a[0] + dx * s - dz * offset,
-        z = a[1] + dz * s + dx * offset,
-        yaw = Math.atan2(dx, dz);
-      bus.mode = 8;
-      const moving = elapsed && Math.hypot(x - bus.x, z - bus.z) > 0.001;
-      const hit =
-        moving &&
-        (grid?.hit(x, z, yaw, 8, bus, bus) ||
-          obstacles?.hit(x, z, yaw, 8, null, bus));
-      bus.vx = moving ? (x - bus.x) / elapsed : 0;
-      bus.vz = moving ? (z - bus.z) / elapsed : 0;
-      if (hit) {
-        onContact?.(hit, bus.vx, bus.vz, bus);
-        bus.vx = bus.vz = 0;
-        bus.delay = (bus.delay || 0) + elapsed;
-        bus.queued = (bus.queued || 0) + elapsed;
-        // A long obstruction can be a parked car or another stopped bus.
-        // Creep sideways only if the entire next body fits.
-        if (bus.queued > 3.5 && hit.mode !== FOOT && hit.mode !== SCOOTER) {
-          for (const side of [1, -1]) {
-            const delta = side * Math.min(0.14, elapsed * 0.85),
-              off = (bus.pullout || 0) + delta;
-            if (Math.abs(off) > 3.15) continue;
-            const sx = bus.x - dz * delta,
-              sz = bus.z + dx * delta;
-            if (
-              grid.hit(sx, sz, bus.yaw, 8, bus, bus) ||
-              obstacles?.hit(sx, sz, bus.yaw, 8, null, bus) ||
-              blocked?.(sx, sz)
-            )
-              continue;
-            bus.pullout = off;
-            bus.x = sx;
-            bus.z = sz;
-            grid.add(bus);
-            break;
-          }
-        }
-        continue;
-      }
-      if (moving) bus.queued = 0;
-      bus.x = x;
-      bus.z = z;
-      bus.yaw = yaw;
-      grid?.add(bus);
-      bus.dwell = travel <= 0;
-      bus.stop = stop;
-      bus.nextStop = bus.dwell ? stop : (stop + 1) % r.stops.length;
-      bus.distance = distance;
-    }
   }
 }
 export class CampusActivity {
@@ -336,31 +281,45 @@ export class CampusActivity {
   }
   position(a) {
     const { edge: e, s } = a;
-    const weave =
-      a.mode === SCOOTER && a.reckless && this.settings.madness
-        ? Math.sin(a.gait * 0.075 + a.id) *
-          (1.12 + 0.3 * Math.sin(a.id + a.gait * 0.022))
-        : 0;
     const lane =
-      weave +
+      trafficLane(e, a.mode) +
       (a.offset || 0) +
-      (a.mode === CAR
-        ? e.kind >= 3
-          ? 2.0
-          : e.kind === 1
-            ? 0.85
-            : 1.45
-        : a.mode === SCOOTER && e.kind > 0
-          ? 2.15
-          : 0.23);
+      riderWeave(a, this.settings.madness);
     a.x = e.x + e.dx * s - Math.cos(a.yaw) * lane;
     a.z = e.z + e.dz * s + Math.sin(a.yaw) * lane;
+  }
+  inBusApproach(actor, buses, previous) {
+    for (const b of buses) {
+      if (
+        Math.abs(b.x - actor.x) > 32 ||
+        Math.abs(b.z - actor.z) > 32 ||
+        !b.preview
+      )
+        continue;
+      if (
+        overlapsBusApproach(b, actor, actor.mode, 6) &&
+        !(previous && overlapsBusApproach(b, previous, actor.mode, 6))
+      )
+        return b;
+    }
   }
   stock(x, z, radius, mobile, zone) {
     const graph = this.graph,
       candidates = graph.nearby(x, z, radius).sort((a, b) => a.d - b.d);
     const { density, madness } = this.settings;
     const local = this.actors.filter((a) => a.zone === zone);
+    // New arrivals should never materialize inside the front or tail sweep
+    // of an approaching bus. Existing road users still cross and can collide.
+    const departures = new CollisionGrid();
+    for (const bus of this.transit.buses) {
+      if (!bus.route?.busLane || Math.hypot(x - bus.x, z - bus.z) > radius + 30)
+        continue;
+      for (let i = 0; i <= 5; i++)
+        departures.add(
+          bus.preview?.[i] ??
+            busPose(bus.route, bus.distance + i * 3, bus.pullout),
+        );
+    }
     for (const [mode, cap] of [
       [CAR, mobile ? 22 : 42],
       [FOOT, mobile ? 34 : 60],
@@ -394,6 +353,7 @@ export class CampusActivity {
           selected.reverse.flags & mode && graph.random() < 0.5
             ? selected.reverse
             : selected;
+        if (!graph.canUse(edge, mode)) continue;
         const cruise =
           mode === CAR
             ? 0.78 + graph.random() * 0.3
@@ -409,7 +369,9 @@ export class CampusActivity {
           bump: 0,
           cooldown: 0,
           edge,
-          s: graph.random() * edge.len,
+          s:
+            graph.random() *
+            (mode !== CAR ? (edge.entranceAt ?? edge.len) : edge.len),
           yaw: Math.atan2(edge.dx, edge.dz),
           cruise,
           speed: mode === CAR ? edge.limit * cruise : cruise,
@@ -423,11 +385,13 @@ export class CampusActivity {
           Math.hypot(a.x - x, a.z - z) < (mode === FOOT ? 4 : 14) ||
           touchesBuilding(this.blocked, a.x, a.z, a.yaw, mode) ||
           this.grid.hit(a.x, a.z, a.yaw, mode) ||
+          departures.hit(a.x, a.z, a.yaw, mode) ||
           this.parked.hit(a.x, a.z, a.yaw, mode) ||
           local.some(
             (b) =>
               b.mode === mode &&
-              (a.x - b.x) ** 2 + (a.z - b.z) ** 2 < (mode === CAR ? 50 : 1.7),
+              (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <
+                (mode === CAR ? 50 : mode === SCOOTER ? 12 : 2.5),
           )
         )
           continue;
@@ -439,12 +403,15 @@ export class CampusActivity {
     }
   }
   move(dt, eye, walking) {
-    const lanes = new Map();
-    for (const a of this.actors)
+    const lanes = new Map(),
+      crowd = new Map();
+    for (const a of this.actors) {
+      if (a.gone) continue;
       if (a.mode === CAR) {
         if (!lanes.has(a.edge.id)) lanes.set(a.edge.id, []);
         lanes.get(a.edge.id).push(a);
-      }
+      } else crowd.set(a.edge.id, (crowd.get(a.edge.id) || 0) + 1);
+    }
     // Reserve the last few metres of a junction. A car on the crossing keeps
     // its turn until its tail clears, so perpendicular queues can take turns.
     this.crossings ??= new Map();
@@ -495,18 +462,21 @@ export class CampusActivity {
       a.grace = Math.max(0, (a.grace || 0) - dt);
       a.recovery = Math.max(0, (a.recovery || 0) - dt);
       if (a.flight) {
+        a.busManeuver = null;
+        a.bypass = null;
         stepFall(
           a,
           dt,
           (x, z) =>
-            this.blocked(x, z) ||
+            touchesBuilding(this.blocked, x, z, a.yaw, a.mode) ||
             this.grid.hit(x, z, a.yaw, a.mode, a, a) ||
             this.parked.hit(x, z, a.yaw, a.mode, null, a),
         );
         if (!a.flight) {
           const e = a.edge;
           a.s = clamp((a.x - e.x) * e.dx + (a.z - e.z) * e.dz, 0, e.len);
-          const base = a.mode === SCOOTER && e.kind > 0 ? 2.15 : 0.23;
+          const base =
+            trafficLane(e, a.mode) + riderWeave(a, this.settings.madness);
           a.offset = (a.z - e.z) * e.dx - (a.x - e.x) * e.dz - base;
           a.speed = 0;
           a.cooldown = a.recovery = 0.95;
@@ -514,10 +484,33 @@ export class CampusActivity {
         this.grid.add(a);
         continue;
       }
+      if (!a.busManeuver && !a.bypass && !a.recovery && a.speed < 1) {
+        const bus = this.inBusApproach(a, localBuses);
+        if (bus && !bus.dwell) this.yieldToBus(bus, a);
+      }
+      if (a.busManeuver) {
+        this.moveAside(a, dt);
+        continue;
+      }
       a.bump = Math.max(0, a.bump - dt * 1.9);
       a.cooldown = Math.max(0, a.cooldown - dt);
       if (a.cooldown > 0) {
         a.vx = a.vz = 0;
+        continue;
+      }
+      if (a.bypass) {
+        const moved = followDetour(this, a, dt);
+        if (!moved && this.clock >= (a.tryDetourAt ?? 0)) {
+          const allowed =
+            a.mode | (a.reckless && this.settings.madness ? CAR : 0);
+          a.bypass = findDetour(this, a, allowed, trafficLane) || a.bypass;
+          a.tryDetourAt = this.clock + 1.5;
+        }
+        if (!a.bypass) {
+          a.offset = -riderWeave(a, this.settings.madness);
+          a.stallSince = undefined;
+        }
+        this.grid.add(a);
         continue;
       }
       const e = a.edge,
@@ -542,6 +535,23 @@ export class CampusActivity {
             e.dx * Math.sin(b.yaw) + e.dz * Math.cos(b.yaw) > 0.45
           )
             gap = Math.min(gap, forward - 9);
+          // Leave the crossing open for an approaching bus. Cars already in
+          // the box may clear it before the bus arrives.
+          const bx = Math.sin(b.yaw),
+            bz = Math.cos(b.yaw);
+          const cross = e.dx * bz - e.dz * bx;
+          if (Math.abs(cross) > 0.48 && !b.dwell && !b.yielding) {
+            const toCrossing = (x * bz - z * bx) / cross;
+            const busToCrossing = (x * e.dz - z * e.dx) / cross;
+            if (
+              toCrossing >= 5 &&
+              toCrossing < Math.min(32, remaining + 4) &&
+              busToCrossing > -7 &&
+              busToCrossing < 19
+            ) {
+              gap = Math.min(gap, toCrossing - 5);
+            }
+          }
         }
         if (walking) {
           const x = eye.x - a.x,
@@ -589,7 +599,15 @@ export class CampusActivity {
       const oldX = a.x,
         oldZ = a.z,
         oldYaw = a.yaw,
+        oldGait = a.gait,
+        oldOffset = a.offset || 0,
         oldS = a.s;
+      // A recovery can leave a rider several metres outside the lane. Ease back
+      // as they travel so they do not carry that offset into the next building.
+      if (a.mode !== CAR && Math.abs(oldOffset) > 0.34)
+        a.offset -=
+          Math.sign(oldOffset) *
+          Math.min(Math.abs(oldOffset) - 0.34, distance * 0.32);
       a.gait += distance * 3.7;
       for (let hops = 0; hops < 12 && distance > 0; hops++) {
         const room = a.edge.len - a.s;
@@ -612,6 +630,7 @@ export class CampusActivity {
                 a.edge,
                 a.mode,
                 a.reckless && this.settings.madness,
+                a.mode === CAR ? undefined : crowd,
               );
         a.detour = null;
         if (!next) {
@@ -619,6 +638,11 @@ export class CampusActivity {
           break;
         }
         distance -= room;
+        if (a.mode !== CAR)
+          a.offset =
+            (a.offset || 0) +
+            trafficLane(a.edge, a.mode) -
+            trafficLane(next, a.mode);
         a.edge = next;
         a.s = 0;
         a.wait = 0;
@@ -629,6 +653,21 @@ export class CampusActivity {
         wrap(Math.atan2(a.edge.dx, a.edge.dz) - a.yaw) * Math.min(1, dt * 8);
       this.position(a);
       const previous = { x: oldX, z: oldZ, yaw: oldYaw };
+      if (this.inBusApproach(a, localBuses, previous)) {
+        Object.assign(a, {
+          edge: e,
+          s: oldS,
+          offset: oldOffset,
+          gait: oldGait,
+          x: oldX,
+          z: oldZ,
+          yaw: oldYaw,
+          speed: 0,
+          vx: 0,
+          vz: 0,
+        });
+        continue;
+      }
       const other =
         this.grid.hit(a.x, a.z, a.yaw, a.mode, a, previous) ||
         this.parked.hit(a.x, a.z, a.yaw, a.mode, null, previous);
@@ -649,6 +688,8 @@ export class CampusActivity {
         const vx = (a.speed * dx) / stepLength,
           vz = (a.speed * dz) / stepLength;
         a.edge = e;
+        a.offset = oldOffset;
+        a.gait = oldGait;
         a.s = oldS;
         a.x = oldX;
         a.z = oldZ;
@@ -670,7 +711,7 @@ export class CampusActivity {
           // Give opposing traffic space. Test the pull-out before committing it.
           if (a.retries >= 2 + (a.id % 3)) {
             const exits = this.graph.out[e.b].filter(
-              (n) => n.flags & CAR && n.b !== e.a,
+              (n) => n.flags & CAR && n.b !== e.a && this.graph.canUse(n, CAR),
             );
             if (exits.length > 1)
               a.detour = exits[(a.id + a.retries) % exits.length];
@@ -694,13 +735,11 @@ export class CampusActivity {
           }
         } else {
           const old = a.offset;
-          a.offset = clamp(
-            old +
-              (this.graph.random() > 0.5 ? 1 : -1) *
-                (0.32 + this.graph.random() * 0.46),
-            -1.15,
-            1.15,
-          );
+          const shift =
+            (this.graph.random() > 0.5 ? 1 : -1) *
+            (0.32 + this.graph.random() * 0.46);
+          a.offset =
+            old + clamp(clamp(old + shift, -1.15, 1.15) - old, -0.78, 0.78);
           this.position(a);
           if (
             touchesBuilding(this.blocked, a.x, a.z, a.yaw, a.mode) ||
@@ -712,7 +751,62 @@ export class CampusActivity {
             a.z = oldZ;
           }
         }
-        if (a.retries >= (a.mode === CAR ? 9 : 4) && e.reverse.flags & a.mode) {
+        if (a.mode !== CAR && !a.flight) {
+          if (
+            a.stallSince === undefined ||
+            this.clock - (a.lastContact ?? 0) > 2 ||
+            Math.hypot(a.x - a.stallX, a.z - a.stallZ) > 2.2
+          ) {
+            a.stallSince = this.clock;
+            a.stallX = a.x;
+            a.stallZ = a.z;
+          }
+          a.lastContact = this.clock;
+          if (
+            this.clock - a.stallSince > 2 &&
+            this.clock >= (a.tryDetourAt ?? 0)
+          ) {
+            a.tryDetourAt = this.clock + 2;
+            const allowed =
+              a.mode | (a.reckless && this.settings.madness ? CAR : 0);
+            a.bypass = findDetour(this, a, allowed, trafficLane);
+          }
+        }
+        if (
+          a.mode !== CAR &&
+          !a.bypass &&
+          a.retries >= 3 &&
+          (wallHit || !other?.flight)
+        ) {
+          // Turn back on the same patch of pavement. Snapping to the opposite
+          // lane here used to strand riders between the next rider and a wall.
+          const reverse = e.reverse;
+          const allowed =
+            a.mode | (a.reckless && this.settings.madness ? CAR : 0);
+          if (reverse.flags & allowed) {
+            const along =
+              (a.x - reverse.x) * reverse.dx + (a.z - reverse.z) * reverse.dz;
+            const lateral =
+              (a.z - reverse.z) * reverse.dx - (a.x - reverse.x) * reverse.dz;
+            const yaw = Math.atan2(reverse.dx, reverse.dz);
+            if (
+              !touchesBuilding(this.blocked, a.x, a.z, yaw, a.mode) &&
+              !this.grid.hit(a.x, a.z, yaw, a.mode, a, previous) &&
+              !this.parked.hit(a.x, a.z, yaw, a.mode, null, previous)
+            ) {
+              a.edge = reverse;
+              a.s = clamp(along, 0, reverse.len);
+              a.yaw = yaw;
+              a.offset =
+                lateral -
+                trafficLane(reverse, a.mode) -
+                riderWeave(a, this.settings.madness);
+              a.retries = 0;
+              a.cleared = false;
+              a.wait = 0;
+            }
+          }
+        } else if (a.mode === CAR && a.retries >= 9 && e.reverse.flags & CAR) {
           const prior = [a.edge, a.s, a.yaw, a.offset, a.x, a.z];
           a.edge = e.reverse;
           a.s = e.len - a.s;
@@ -803,8 +897,61 @@ export class CampusActivity {
           this.onCollision?.(bus, body, result);
           if (result.second && body === this.localBody) this.onImpact?.();
         },
+        (bus, person) => this.yieldToBus(bus, person),
       );
       this.move(step, eye, walking);
+    }
+  }
+  yieldToBus(bus, actor) {
+    if (this.clock < (actor.tryBusAt || 0)) return;
+    if (actor.busManeuver?.points.length) return;
+    if (actor.bypass && actor.speed > 0.1 && !(bus.queued > 2)) return;
+    actor.tryBusAt = this.clock + 1;
+    const points = findShoulder(this, actor, bus);
+    if (points) {
+      actor.busManeuver = { bus, points };
+      actor.bypass = null;
+    }
+  }
+  moveAside(actor, dt) {
+    const plan = actor.busManeuver,
+      goal = plan.points[0];
+    if (goal) {
+      const dx = goal[0] - actor.x,
+        dz = goal[1] - actor.z,
+        d = Math.hypot(dx, dz);
+      const f = Math.min(1, (dt * 1.9) / (d || 0.01));
+      const x = actor.x + dx * f,
+        z = actor.z + dz * f;
+      if (isBlocked(this, actor, x, z, actor)) {
+        // Replan from the real pose when traffic cuts across the escape.
+        if (this.clock >= actor.tryBusAt) {
+          actor.tryBusAt = this.clock + 1;
+          const points = findShoulder(this, actor, plan.bus);
+          if (points) plan.points = points;
+        }
+        actor.speed = 0;
+        return;
+      }
+      actor.x = x;
+      actor.z = z;
+      actor.speed = (d * f) / dt;
+      actor.gait += d * f * 3.7;
+      if (f === 1) plan.points.shift();
+      this.grid.add(actor);
+      return;
+    }
+    actor.speed = 0;
+    if (
+      Math.hypot(actor.x - plan.bus.x, actor.z - plan.bus.z) < 12 ||
+      this.clock < actor.tryBusAt
+    )
+      return;
+    actor.tryBusAt = this.clock + 1;
+    const join = findDetour(this, actor, actor.mode, trafficLane);
+    if (join) {
+      actor.bypass = join;
+      actor.busManeuver = null;
     }
   }
   playerBlocked(x, z, yaw, mode, previous) {

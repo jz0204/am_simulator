@@ -9,13 +9,15 @@ const shapes = {
 const heights = { 1: 1.55, 2: 1.78, 4: 1.88, 8: 3.25 };
 const size = 14;
 const key = (x, z) => Math.floor(x / size) * 2048 + Math.floor(z / size);
-function overlap(x, z, yaw, mode, b) {
+export function overlap(x, z, yaw, mode, b) {
   const [w, l] = shapes[mode],
     [bw, bl] = shapes[b.mode];
   const dx = b.x - x,
     dz = b.z - z;
-  if (Math.abs(dx) > w + l + bw + bl || Math.abs(dz) > w + l + bw + bl)
-    return 0;
+  // Reservation and shoulder checks also use small negative clearances.
+  // Distant bodies must remain distinct from touching bodies (depth zero).
+  const extent = w + l + bw + bl + 0.5;
+  if (Math.abs(dx) > extent || Math.abs(dz) > extent) return -Infinity;
   const sin = Math.sin(yaw),
     cos = Math.cos(yaw),
     bs = Math.sin(b.yaw),
