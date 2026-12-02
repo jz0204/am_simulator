@@ -27,36 +27,44 @@
       type="font/woff2"
       crossorigin
     />
+    <style>
+      body.booting { margin:0; background:#401825 }
+      body.booting > :not(#campus-boot) { visibility:hidden }
+      #campus-boot { position:fixed; inset:0; z-index:10000; display:grid; place-content:center; justify-items:center; gap:15px; color:#f7efe1; background:radial-gradient(ellipse at 50% 38%,#713246,#381620 80%); text-align:center }
+      #campus-boot[hidden] { display:none }
+      #campus-boot strong { font:normal clamp(42px,7vw,68px)/1 Georgia,serif }
+      #boot-message { margin:0; font:15px system-ui,sans-serif }
+      #campus-boot progress { width:154px; height:4px; accent-color:#eac68a }
+    </style>
   </head>
-  <body>
+  <body class="booting">
+    <section id="campus-boot" aria-label="Campus loading">
+      <img src="/mark.svg" alt="" width="52" height="52">
+      <strong>Aggieland</strong>
+      <p id="boot-message" role="status">Loading campus…</p>
+      <progress aria-label="Loading campus"></progress>
+      <button id="boot-retry" type="button" hidden>Retry</button>
+    </section>
     <dialog id="welcome" aria-labelledby="welcome-title">
       <div class="welcome-content">
         <img src="/mark.svg" alt="" width="42" height="42" />
         <h1 id="welcome-title">Howdy, Aggie.</h1>
-        <p>Choose your Aggie and where to begin exploring Texas A&amp;M.</p>
+        <p>Build your Aggie and choose a starting landmark.</p>
         <div class="aggie-builder">
           <canvas
             width="240"
             height="240"
             aria-label="Preview of your Aggie"
           ></canvas>
-          <div>
-            <label
-              >Appearance<select id="aggie-look">
-                <option value="0">Maroon cap</option>
-                <option value="1">Ponytail</option>
-                <option value="2">Short curls · navy pack</option>
-                <option value="3">Short curls · tan pack</option>
-              </select></label
-            >
-            <label
-              >Shirt<select id="aggie-shirt">
-                <option value="#732f40">Aggie maroon</option>
-                <option value="#d6bd96">Sandstone</option>
-                <option value="#496c85">Denim blue</option>
-                <option value="#536c4b">Live oak</option>
-              </select></label
-            >
+          <div class="wardrobe-fields">
+            <label>Hair &amp; headwear<select id="aggie-look"></select></label>
+            <label>Hair color<select id="aggie-hair"></select></label>
+            <label>Skin tone<select id="aggie-skin"></select></label>
+            <label>Silhouette<select id="aggie-fit"></select></label>
+            <label>Top<select id="aggie-top"></select></label>
+            <label>Top color<select id="aggie-shirt"></select></label>
+            <label>Bottoms<select id="aggie-bottom"></select></label>
+            <label>Backpack<select id="aggie-pack"></select></label>
           </div>
         </div>
         <label>Start exploring at<select id="landing"></select></label>

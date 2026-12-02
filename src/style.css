@@ -1828,7 +1828,7 @@ body:not(.arrived) #world {
   inset: auto auto clamp(24px, 8vh, 90px) clamp(20px, 6vw, 100px);
   margin: 0;
   padding: 0;
-  width: min(390px, calc(100vw - 36px));
+  width: min(442px, calc(100vw - 36px));
   max-height: 92dvh;
   background: #f7f3e9;
   color: #332621;
@@ -1880,7 +1880,7 @@ body:has(#welcome[open]) .statusbar {
 }
 .aggie-builder {
   display: grid;
-  grid-template-columns: 30% 1fr;
+  grid-template-columns: minmax(78px, 28%) minmax(0, 1fr);
   gap: 12px;
   align-items: center;
   padding: 12px 0;
@@ -1893,10 +1893,12 @@ body:has(#welcome[open]) .statusbar {
 .aggie-builder canvas {
   width: 100%;
   height: auto;
+  aspect-ratio: 224/304;
   background: radial-gradient(ellipse at bottom, #c5b69b, #eae2d2 75%);
   border-radius: 8px;
 }
 .aggie-builder > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   display: grid;
   gap: 8px;
 }
@@ -2031,5 +2033,53 @@ body:has(#welcome[open]) .statusbar {
       opacity: 0;
       transform: translate(-50%, -14px) rotate(-4deg);
     }
+  }
+}
+
+body.booting #scene {
+  position: fixed;
+  inset: 0;
+}
+#boot-retry {
+  background: #faf1de;
+  color: #542133;
+  padding: 9px 22px;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  #welcome[open] {
+    max-height: 60dvh;
+    overflow: auto;
+  }
+  .welcome-content {
+    padding: 14px 17px;
+  }
+  .welcome-content h1 {
+    font-size: 34px;
+    margin: 0;
+  }
+  .welcome-content > img {
+    float: right;
+    width: 32px;
+    height: 32px;
+  }
+  .welcome-content p {
+    margin: 0.3em 0 0.5em;
+    font-size: 12px;
+  }
+  .aggie-builder {
+    gap: 8px;
+    margin-bottom: 6px;
+    padding: 7px 0;
+  }
+  .welcome-content select {
+    font-size: 13px;
+    padding: 5px 2px;
+  }
+  #enter-campus {
+    margin-top: 8px;
+    padding: 9px;
   }
 }

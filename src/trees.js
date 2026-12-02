@@ -138,7 +138,8 @@ export function plantTrees(
   lighting.addTree([67.1, -246, 15, 32, 0]);
 
   const region = new Map();
-  let pending = false,
+  let regionReady,
+    pending = false,
     lastX = Infinity,
     lastZ = Infinity,
     lastFocusX = Infinity,
@@ -157,7 +158,7 @@ export function plantTrees(
         ) > 880
       ) {
         pending = true;
-        loadRegion()
+        regionReady = loadRegion()
           .then((raw) => {
             const records = new Int16Array(raw);
             for (let i = 0; i < records.length; i += 4) {
@@ -223,5 +224,9 @@ export function plantTrees(
       }
     }
   }
-  return { treeMaterial: material, updateTrees };
+  return {
+    treeMaterial: material,
+    updateTrees,
+    regionReady: () => regionReady,
+  };
 }

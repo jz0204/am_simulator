@@ -236,6 +236,18 @@ export class Simulator {
       this.canvas.height !== Math.floor(h * ratio)
     )
       this.renderer.setDrawingBufferSize(w, h, ratio);
+    if (this.portal) {
+      // Frame the landmark in the space beside the card, or above it on phones.
+      const phone = w <= 600;
+      this.camera.setViewOffset(
+        w,
+        h,
+        phone ? 0 : -Math.min(210, w * 0.17),
+        phone ? h * 0.21 : 0,
+        w,
+        h,
+      );
+    } else this.camera.clearViewOffset();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.invalidate();
@@ -346,6 +358,12 @@ export class Simulator {
     this.campus?.setLighting(this.lightDir, l.twilight);
     this.shadowCenter.x = Infinity;
     this.invalidate();
+  }
+  setPortal(enabled) {
+    this.portal = enabled;
+    this.controls.autoRotate = enabled && !this.reduced;
+    this.controls.autoRotateSpeed = 0.48;
+    this.resizeCanvas();
   }
   preset(place) {
     const [distance, bearing, angle] = place.orbit;
@@ -1030,7 +1048,7 @@ export class Simulator {
         if (this.walking) {
           damped = this.updateChase(dt);
           if (damped) this.dirty = true;
-        } else damped = this.controls.update();
+        } else damped = this.controls.update(dt);
       }
       const continuous = Boolean(
         this.transition ||

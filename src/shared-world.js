@@ -12,6 +12,7 @@ function skin(scene, id, name, look) {
     scene,
     look?.shirt ?? colors[h % colors.length],
     look?.variant ?? h % 4,
+    look,
   );
   const canvas = document.createElement("canvas");
   canvas.width = 384;

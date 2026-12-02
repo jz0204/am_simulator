@@ -19,7 +19,7 @@ for (const link of document.querySelectorAll("a[data-file]"))
 const $ = (id) => document.getElementById(id);
 const welcome = $("welcome");
 welcome.addEventListener("cancel", (e) => e.preventDefault());
-welcome.showModal();
+
 const dialogs = [...document.querySelectorAll("dialog:not(#welcome)")];
 let comics;
 const pinBox = $("pins"),
@@ -146,6 +146,7 @@ function visit(i, animate = true) {
   if (location.hash.slice(1) !== p.id)
     history.replaceState(null, "", "#" + p.id);
   if (sim) sim.freeName = null;
+  if (welcome.open) $("landing").value = String(index);
   cardMode = "";
   sim?.visit(p, animate);
 }
@@ -777,6 +778,7 @@ async function init() {
     $("north").hidden = true;
     toast("3D is unavailable. Explore the aerial map instead.");
   }
+  sim.setPortal?.(true);
   if (!location.hash)
     index = places.findIndex((p) => p.id === "academic-building");
   visit(index, false);
@@ -789,16 +791,15 @@ async function init() {
       $(id).hidden = true;
   if (!sim.flat) {
     comics = crashEffects(sim, $("comic-layer"), $("crash-sound"));
-    if (!sim.reduced) {
-      sim.camera.position
-        .sub(sim.controls.target)
-        .applyAxisAngle(sim.camera.up, 0.31)
-        .multiplyScalar(1.22)
-        .add(sim.controls.target);
-      sim.camera.position.y += 33;
-      sim.visit(places[index], true);
-      sim.transition.duration = 3100;
-    }
+    await sim.campus.prepareView(
+      sim.camera.position,
+      sim.controls.target,
+      sim.profile,
+    );
+  } else {
+    await sim.image.decode();
+    await sim.area.decode().catch(() => {});
+    sim.draw();
   }
   welcomeScreen(
     welcome,
@@ -807,6 +808,7 @@ async function init() {
     (i, animate) => visit(i, animate),
     () => {
       if (!sim.flat) {
+        sim.setPortal(false);
         comics.enableAudio();
         sim.visit(places[index], false);
         sim.switchMode();
@@ -819,11 +821,16 @@ async function init() {
     },
   );
   sim.start();
+  await new Promise(requestAnimationFrame);
+  welcome.showModal();
+  document.body.classList.remove("booting");
+  $("campus-boot").hidden = true;
 }
 init().catch((error) => {
   console.error(error);
   if (welcome.open) welcome.close();
-  $("loading").innerHTML =
-    'Campus data could not load. <button type="button">Retry</button>';
-  $("loading").querySelector("button").onclick = () => location.reload();
+  $("boot-message").textContent = "Campus could not load.";
+  $("campus-boot").querySelector("progress").hidden = true;
+  $("boot-retry").hidden = false;
+  $("boot-retry").onclick = () => location.reload();
 });

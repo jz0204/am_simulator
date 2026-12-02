@@ -13,7 +13,8 @@ export function campusPhotography(invalidate, anisotropy) {
     targetX = Infinity,
     targetZ = Infinity,
     targetSize = 0,
-    version = 0;
+    version = 0,
+    ready = Promise.resolve();
   function get(tile, size) {
     const id = tile + "|" + size;
     if (!cache.has(id))
@@ -83,6 +84,9 @@ export function campusPhotography(invalidate, anisotropy) {
       }
       return maskPixels[((py - bz) * 32 + px - bx) * 4] > 160;
     },
+    get ready() {
+      return ready;
+    },
     origin,
     photo,
     cover,
@@ -116,7 +120,9 @@ export function campusPhotography(invalidate, anisotropy) {
       targetZ = -2400 + (row + 1) * 400;
       const rev = ++version,
         i = row * 16 + col;
-      Promise.all([i, i + 1, i + 16, i + 17].map((tile) => get(tile, size)))
+      ready = Promise.all(
+        [i, i + 1, i + 16, i + 17].map((tile) => get(tile, size)),
+      )
         .then((rows) => {
           if (rev !== version) return;
           const p = atlas(rows, 0, size),

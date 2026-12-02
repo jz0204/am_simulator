@@ -1,6 +1,8 @@
 import * as T from "three";
 import { loft, model, rod } from "./model-geometry.js";
 
+import { hairColors, skinTones } from "./wardrobe.js";
+
 const outfits = [
   {
     shirt: "#732f40",
@@ -32,8 +34,16 @@ const outfits = [
   },
 ];
 const partNames = ["torso", "upperArm", "forearm", "thigh", "shin", "foot"];
-export function studentParts(variant = 0, shirtColor) {
-  const { denim, skin, hair, bag } = outfits[variant],
+export function studentParts(variant = 0, shirtColor, look = {}) {
+  const { denim } = outfits[variant],
+    bag = outfits[look.pack ?? variant].bag,
+    hair = hairColors[look.hair] ?? outfits[variant].hair,
+    skin = skinTones[look.skin] || outfits[variant].skin,
+    jacket = look.top === 1,
+    knit = look.top === 2,
+    shorts = look.bottom === 1,
+    skirt = look.bottom === 2,
+    sleeve = jacket ? "#e3d6bf" : shirtColor || outfits[variant].shirt,
     shirt = shirtColor || outfits[variant].shirt;
   const cuff = new T.Color(shirt).multiplyScalar(0.82),
     stitch = "#b6a17d";
@@ -63,6 +73,24 @@ export function studentParts(variant = 0, shirtColor) {
       ],
       denim,
     );
+    if (skirt) {
+      const pleats = loft(
+        [
+          [0.65, 0.245, 0.178],
+          [0.68, 0.243, 0.176],
+          [0.89, 0.204, 0.15],
+          [0.97, 0.175, 0.133],
+        ],
+        48,
+      );
+      const v = pleats.attributes.position;
+      for (let i = 0; i < v.count; i++) {
+        const fold = i % 3 === 0 ? 0.94 : 1;
+        v.setXYZ(i, v.getX(i) * fold, v.getY(i), v.getZ(i) * fold);
+      }
+      pleats.computeVertexNormals();
+      part(pleats, denim, 0, 0, 0);
+    }
     // The dropped, slightly flared hem and shoulder shelf give the clothing its own volume.
     section(
       [
@@ -71,9 +99,9 @@ export function studentParts(variant = 0, shirtColor) {
         [1.05, 0.172, 0.133],
         [1.22, 0.17, 0.139, 0.007],
         [1.34, 0.194, 0.133, 0.008],
-        [1.392, 0.197, 0.115],
+        [1.392, knit ? 0.165 : 0.197, 0.115],
         [1.423, 0.149, 0.09],
-        [1.455, 0.087, 0.076],
+        [knit ? 1.438 : 1.455, knit ? 0.109 : 0.087, knit ? 0.09 : 0.076],
       ],
       shirt,
     );
@@ -93,13 +121,49 @@ export function studentParts(variant = 0, shirtColor) {
       ],
       skin,
     );
-    section(
-      [
-        [1.44, 0.096, 0.083],
-        [1.456, 0.091, 0.081],
-      ],
-      cuff,
-    );
+    if (!knit)
+      section(
+        [
+          [1.44, 0.096, 0.083],
+          [1.456, 0.091, 0.081],
+        ],
+        cuff,
+      );
+    if (knit) {
+      section(
+        [
+          [1.434, 0.107, 0.089],
+          [1.447, 0.09, 0.078],
+          [1.47, 0.06, 0.065],
+        ],
+        skin,
+      );
+      for (const side of [-1, 1])
+        seam(
+          [side * 0.074, 1.454, 0.087],
+          [side * 0.038, 1.405, 0.105],
+          0.005,
+          cuff,
+        );
+    }
+    if (jacket) {
+      seam([0, 0.943, 0.151], [0, 1.352, 0.153], 0.005, "#ded3be");
+      for (const side of [-1, 1]) {
+        seam(
+          [side * 0.15, 1.014, 0.086],
+          [side * 0.1, 1.094, 0.116],
+          0.006,
+          cuff,
+        );
+        seam(
+          [side * 0.075, 1.448, 0.074],
+          [side * 0.038, 1.368, 0.127],
+          0.009,
+          sleeve,
+        );
+      }
+      b(-0.07, 1.319, 0.145, 0.044, 0.047, 0.009, sleeve);
+    }
     // A broad cheek plane and narrower jaw leave room for a readable face at walking distance.
     const cheeks = variant === 1 ? 0.092 : 0.099;
     section(
@@ -231,6 +295,13 @@ export function studentParts(variant = 0, shirtColor) {
         hair,
       );
       oval(0, 1.625, -0.14, 0.064, 0.017, 0.063, cuff);
+    } else if (variant === 3 && look.skin !== undefined) {
+      for (const side of [-1, 1]) {
+        oval(side * 0.088, 1.591, -0.015, 0.07, 0.2, 0.135, hair, side * 0.065);
+        oval(side * 0.073, 1.55, -0.059, 0.077, 0.115, 0.097, hair);
+      }
+      oval(0, 1.573, -0.087, 0.179, 0.179, 0.086, hair);
+      oval(0.049, 1.681, 0.072, 0.115, 0.066, 0.063, hair, -0.26);
     } else {
       const curlTone = new T.Color(hair).multiplyScalar(1.12);
       // Flattened, overlapping locks give curls a hairline even in silhouette.
@@ -326,6 +397,20 @@ export function studentParts(variant = 0, shirtColor) {
     }
   }
   const torso = model(body);
+  if (look.fit) {
+    const v = torso.attributes.position;
+    for (let i = 0; i < v.count; i++) {
+      const y = v.getY(i);
+      if (y > 1.46) continue;
+      const waist = Math.max(0, 1 - Math.abs(y - 1.07) / 0.29);
+      const width =
+        look.fit === 1
+          ? 1 - 0.18 * waist
+          : 1 + 0.095 * Math.max(0, 1 - Math.abs(y - 1.28) / 0.48);
+      v.setX(i, v.getX(i) * width);
+    }
+    torso.computeVertexNormals();
+  }
   const upperArm = model((b, c, p) => {
     p(
       loft(
@@ -338,11 +423,29 @@ export function studentParts(variant = 0, shirtColor) {
         ],
         10,
       ),
-      skin,
+      jacket ? sleeve : skin,
       0,
       0,
       0,
     );
+    if (knit) {
+      p(
+        loft(
+          [
+            [-0.1, 0.069, 0.069],
+            [-0.04, 0.073, 0.071],
+            [0.025, 0.055, 0.057],
+            [0.044, 0.029, 0.034],
+          ],
+          12,
+        ),
+        skin,
+        0,
+        0,
+        0,
+      );
+      return;
+    }
     p(
       loft(
         [
@@ -355,7 +458,7 @@ export function studentParts(variant = 0, shirtColor) {
         ],
         12,
       ),
-      shirt,
+      sleeve,
       0,
       0,
       0,
@@ -386,7 +489,7 @@ export function studentParts(variant = 0, shirtColor) {
         ],
         10,
       ),
-      skin,
+      jacket ? sleeve : skin,
       0,
       0,
       0,
@@ -408,7 +511,23 @@ export function studentParts(variant = 0, shirtColor) {
     );
     oval(0, -0.247, 0.043, 0.042, 0.071, 0.033, skin, -0.3);
   });
-  const thigh = model((b, c, p) =>
+  const thigh = model((b, c, p) => {
+    if (shorts)
+      p(
+        loft(
+          [
+            [-0.29, 0.09, 0.099],
+            [-0.27, 0.091, 0.099],
+            [-0.09, 0.104, 0.118],
+            [0.053, 0.097, 0.113],
+          ],
+          12,
+        ),
+        "#a89978",
+        0,
+        0,
+        0,
+      );
     p(
       loft(
         [
@@ -422,12 +541,12 @@ export function studentParts(variant = 0, shirtColor) {
         12,
         0.9,
       ),
-      denim,
+      shorts || skirt ? skin : denim,
       0,
       0,
       0,
-    ),
-  );
+    );
+  });
   const shin = model((b, c, p) => {
     p(
       loft(
@@ -442,7 +561,7 @@ export function studentParts(variant = 0, shirtColor) {
         12,
         0.9,
       ),
-      denim,
+      shorts || skirt ? skin : denim,
       0,
       0,
       0,

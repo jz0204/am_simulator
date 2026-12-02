@@ -50,6 +50,7 @@ export function groundTiles(
     lastEyeX = Infinity,
     lastEyeZ = Infinity;
 
+  let initialTilesReady;
   function trim() {
     for (const [id, texture] of resident) {
       if (resident.size <= limit) break;
@@ -91,6 +92,10 @@ export function groundTiles(
           pending.delete(id);
           pump();
         });
+    }
+    if (initialTilesReady && !pending.size) {
+      initialTilesReady();
+      initialTilesReady = null;
     }
   }
   function distance(id, x, z) {
@@ -147,5 +152,16 @@ export function groundTiles(
     retryAfter.clear();
     pump();
   });
-  return { materials, roofs, update };
+  return {
+    materials,
+    roofs,
+    update,
+    prepare() {
+      clearTimeout(timer);
+      return new Promise((resolve) => {
+        initialTilesReady = resolve;
+        pump();
+      });
+    },
+  };
 }

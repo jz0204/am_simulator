@@ -1,3 +1,4 @@
+import { normalizeLook } from "./wardrobe.js";
 import { RoomRelay } from "./room-relay.js";
 import { Peer } from "peerjs";
 import { inWorld } from "./world.js";
@@ -26,7 +27,7 @@ function playerLook(look) {
     look.variant < 4 &&
     typeof look.shirt === "string" &&
     /^#[0-9a-f]{6}$/i.test(look.shirt)
-    ? { variant: look.variant, shirt: look.shirt }
+    ? normalizeLook(look)
     : undefined;
 }
 function settingsOK(s) {

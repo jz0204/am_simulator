@@ -7,7 +7,7 @@ import {
   addStudentMeshes,
 } from "./students.js";
 
-export function createPlayer(scene, shirtColor = "#732f40", variant = 0) {
+export function createPlayer(scene, shirtColor = "#732f40", variant = 0, look) {
   const root = new T.Group(),
     rig = studentRig(),
     paint = new T.MeshLambertMaterial({ vertexColors: true });
@@ -16,7 +16,7 @@ export function createPlayer(scene, shirtColor = "#732f40", variant = 0) {
   root.add(rig.root);
   // The navigation camera uses -Z forward. All human and vehicle assets use +Z.
   rig.root.rotation.y = Math.PI;
-  addStudentMeshes(rig, studentParts(variant, shirtColor), paint);
+  addStudentMeshes(rig, studentParts(variant, shirtColor, look), paint);
   const scooter = new T.Mesh(scooterGeometry(), paint);
   scooter.rotation.y = Math.PI;
   scooter.castShadow = true;
@@ -47,8 +47,8 @@ export function createPlayer(scene, shirtColor = "#732f40", variant = 0) {
   let phase = 0;
   return {
     root,
-    setLook(variant, shirt) {
-      const parts = studentParts(variant, shirt);
+    setLook(variant, shirt, look) {
+      const parts = studentParts(variant, shirt, look);
       for (const [key, bones] of Object.entries(rig.bones)) {
         const meshes = bones.flatMap((bone) =>
           bone.children.filter((child) => child.isMesh),

@@ -722,7 +722,16 @@ export async function createCampus(
 ) {
   const scene = new T.Group();
   world.add(scene);
-  const loader = new T.TextureLoader(),
+  const manager = new T.LoadingManager();
+  let texturesReady = Promise.resolve(),
+    finishTextures;
+  manager.onStart = () => {
+    texturesReady = new Promise((resolve) => {
+      finishTextures = resolve;
+    });
+  };
+  manager.onLoad = () => finishTextures();
+  const loader = new T.TextureLoader(manager),
     aniso = Math.min(12, renderer.capabilities.getMaxAnisotropy());
   configureSurfaces(loader, aniso, profile, invalidate, sky);
   let small = profile === "mobile" || profile === "balanced";
@@ -829,7 +838,7 @@ export async function createCampus(
     ground,
     tiles.roofs,
   );
-  const { treeMaterial, updateTrees } = plantTrees(
+  const { treeMaterial, updateTrees, regionReady } = plantTrees(
     scene,
     data.trees,
     ground,
@@ -923,6 +932,11 @@ export async function createCampus(
     buildingAt,
     cameraArm,
     updateView,
+    async prepareView(eye, focus, quality) {
+      updateView(eye, focus, false, quality);
+      await Promise.all([tiles.prepare(), photography.ready, regionReady()]);
+      await texturesReady;
+    },
     onField,
     sidewalk: photography.sidewalk,
     updateWater: water.update,

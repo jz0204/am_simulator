@@ -147,7 +147,7 @@ export function classroomView(look) {
   );
   board.position.set(0, 2.11, -6.18);
   scene.add(board);
-  const student = createPlayer(scene, look?.shirt, look?.variant);
+  const student = createPlayer(scene, look?.shirt, look?.variant, look);
   student.root.visible = true;
   student.pose(new T.Vector3(0.05, 0, 3.75), -0.12, 0, false, 0, null);
   let previous;
