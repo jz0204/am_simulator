@@ -4,7 +4,18 @@ import { random } from "./materials.js";
 
 // A small survey-mask readback supplies the turf fraction near the camera.
 // World-aligned seeds keep individual grass tufts fixed while the player moves.
-export function lawn(scene, photography, ground, lighting) {
+export function lawn(scene, photography, ground, lighting, landscape) {
+  // Sample the same campus-wide base as the shader, including previously
+  // unmarked planting beds. Fine survey pixels still exclude paths and roads.
+  const atlas = document.createElement("canvas");
+  atlas.width = 1280;
+  atlas.height = 1760;
+  const ctx = atlas.getContext("2d");
+  ctx.drawImage(landscape.image, 0, 0, atlas.width, atlas.height);
+  const basePixels = ctx.getImageData(0, 0, atlas.width, atlas.height).data;
+  const base = new Uint8Array(atlas.width * atlas.height);
+  for (let i = 0; i < base.length; i++) base[i] = basePixels[i * 4 + 3];
+  atlas.width = atlas.height = 1;
   const geometry = new T.BufferGeometry(),
     pos = [],
     colors = [];
@@ -101,10 +112,19 @@ export function lawn(scene, photography, ground, lighting) {
           ((Math.floor((z - oz) * scale) - top) * width +
             Math.floor((x - ox) * scale) -
             left);
-        if (pixels[idx + 1] < 180 || !pixels[idx + 3]) continue;
+        if (!pixels[idx + 3] || pixels[idx] > 16 || pixels[idx + 2] > 8)
+          continue;
+        if (pixels[idx + 1] < 180) {
+          const col = Math.floor((x + 4000) / 5),
+            row = Math.floor((z + 2400) / 5);
+          if (
+            col < 0 || col >= 1280 || row < 0 || row >= 1760 ||
+            base[row * 1280 + col] < 230
+          ) continue;
+        }
         dummy.position.set(x, ground(x, z) - 0.014, z);
         dummy.rotation.y = n * 6.283;
-        dummy.scale.setScalar(0.55 + n * 0.8);
+        dummy.scale.setScalar(0.48 + n * 0.55);
         dummy.updateMatrix();
         mesh.setMatrixAt(mesh.count, dummy.matrix);
         mesh.setColorAt(

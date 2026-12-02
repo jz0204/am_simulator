@@ -24,8 +24,8 @@ vec3 sidewalkFinish(vec2 p,vec2 world,float border,float grit,float footprint){
   // Academic Plaza and the historic Corps quadrangles.
   vec2 slab=abs(fract(p/vec2(2.5,2.12)+.5)-.5)*vec2(2.5,2.12);
   float joint=thinJoint(min(slab.x,slab.y),.013,footprint);
-  vec3 stone=vec3(.43,.402,.343)*(1.+grit*.71);
-  stone*=.97+.058*stoneHash(floor(p/vec2(2.5,2.12)));
+  vec3 stone=vec3(.438,.410,.356)*(1.+grit*.43);
+  stone*=.985+.032*stoneHash(floor(p/vec2(2.5,2.12)+.5));
   float pitch=min(slab.x,slab.y);
   float bevel=(1.-smoothstep(.014,.033,pitch))*(1.-joint)*(1.-smoothstep(.018,.065,footprint));
   float brush=sin(p.y*380.+1.8*sin(p.x*3.))*(1.-smoothstep(.004,.015,footprint));

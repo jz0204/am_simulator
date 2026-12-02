@@ -877,7 +877,7 @@ export async function createCampus(
         });
     }
   }
-  const grass = lawn(scene, photography, ground, lighting);
+  const grass = lawn(scene, photography, ground, lighting, landscape);
   const reeds = pondPlantings(scene, data.land, ground, lighting);
   const updateExteriors = campusExteriors(scene, data, ground);
   const updateFixtures = streetDetails(scene, data, ground, lighting);

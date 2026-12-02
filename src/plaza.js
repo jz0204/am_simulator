@@ -205,7 +205,7 @@ export function groundMaterial(
   water,
   terrain = true,
 ) {
-  const m = new T.MeshPhongMaterial({ map, shininess: 19, specular: 0x303437 });
+  const m = new T.MeshPhongMaterial({ map, shininess: 19, specular: terrain ? 0x11160f : 0x303437 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, water);
     s.uniforms.planMap = { value: landscape };
@@ -234,18 +234,18 @@ export function groundMaterial(
           `
         #include <map_fragment>
         vec2 campusUV=(groundXZ+vec2(4000.,2400.))/vec2(6400.,8800.);
-        vec3 plan=texture2D(planMap,vec2(campusUV.x,1.-campusUV.y)).rgb;
-        if(terrainSurface) diffuseColor.rgb=mix(diffuseColor.rgb,plan,.92);
+        vec4 landscape=texture2D(planMap,vec2(campusUV.x,1.-campusUV.y));
+        vec3 plan=landscape.rgb;
+        if(terrainSurface) diffuseColor.rgb=plan;
         float waterWeight=0.;
         vec2 patchUV=(groundXZ-photoOrigin)/800.;
         float dist=length(cameraPosition.xz-groundXZ);
         if(all(greaterThanEqual(patchUV,vec2(0.))) && all(lessThanEqual(patchUV,vec2(1.)))){
           vec2 at=vec2(patchUV.x,1.-patchUV.y);
-          vec3 aerial=texture2D(nearPhoto,at).rgb;
           float edge=min(min(patchUV.x,1.-patchUV.x),min(patchUV.y,1.-patchUV.y));
           float weight=smoothstep(0.,.045,edge);
           vec4 cover=texture2D(landCover,at);
-          vec3 shade=terrainSurface?diffuseColor.rgb:aerial;
+          vec3 shade=terrainSurface?plan:texture2D(nearPhoto,at).rgb;
           if(terrainSurface && dist<340.){
             vec2 align=mat2(.771,.637,-.637,.771)*groundXZ;
             vec2 deriv=max(fwidth(align),vec2(.0001));
@@ -253,29 +253,26 @@ export function groundMaterial(
             vec3 grains=texture2D(fineGround,groundXZ*.43).rgb-.5;
             float broad=texture2D(fineGround,groundXZ*.071).g-.5;
             float turf=texture2D(fineGround,align*.27).b-.5;
-            float luma=dot(aerial,vec3(.28,.57,.15));
-            float green=smoothstep(.03,.22,(aerial.g-aerial.b)/max(.045,aerial.g))*smoothstep(.83,1.,aerial.g/max(.045,aerial.r));
             float border=(cover.a*255.-182.)/24.;
             float aa=max(.045,min(.48,footprint));
             float inside=smoothstep(-aa,aa,border);
             float w=cover.r,r=min(1.,cover.b*3.)*(1.-smoothstep(.46,.71,cover.b));
             float walk=inside*w/max(.035,r+w),road=inside*r/max(.035,r+w);
-            float grassWeight=max(smoothstep(.72,.97,cover.g),green*(1.-max(walk,max(smoothstep(.04,.72,cover.g),min(1.,cover.b*3.)))));
-            // A subtle mowing pattern reads as a lawn in motion. High-frequency
-            // texture stays at blade scale, while the survey supplies the outline.
-            float stripe=.5+.5*cos(align.x*.84+sin(align.y*.043)*.16);
-            float moisture=.5+.5*sin(align.x*.068+.9*sin(align.y*.11))*cos(align.y*.081)+broad*.27;
-            float worn=(1.-smoothstep(.11,1.05,abs(border)))*.23;
-            vec3 grass=mix(vec3(.109,.227,.084),vec3(.162,.264,.082),smoothstep(.15,.92,moisture));
+            // Base cover continues below tree crowns and across streamed tile edges.
+            float grassWeight=max(cover.g,clamp((landscape.a*255.-128.)/127.,0.,1.));
+            float stripe=.5+.5*cos(align.x*.91+.22*sin(align.y*.032));
+            float variation=.5+.25*sin(align.x*.063+sin(align.y*.052))+.25*broad;
+            vec3 grass=mix(vec3(.127,.221,.084),vec3(.154,.251,.098),variation);
             // Short blade strokes stay anchored to the turf and fade below pixel size.
             vec2 blades=align*vec2(10.,17.);
             blades.x+=.43*sin(blades.y*.81);
             vec2 tuft=fract(blades)-.5;
             float blade=(1.-smoothstep(.035,.16,abs(tuft.x+.38*tuft.y)))*
               (1.-smoothstep(.08,.43,abs(tuft.y)))*stoneHash(floor(blades));
-            vec3 lawn=mix(grass,vec3(.255,.239,.125),worn)*(.87+.18*luma+.057*stripe)*(1.+turf*.40+grains.r*.13);
+            vec3 lawn=grass*(.978+.044*stripe)*(1.+turf*.23+grains.r*.12);
             lawn+=vec3(.054,.052,.018)*blade*(1.-smoothstep(.018,.14,footprint));
-            vec3 surface=mix(mix(plan,aerial,.13),lawn,grassWeight);
+            vec3 mineral=vec3(.313,.280,.202)*(1.+grains.r*.26+broad*.09);
+            vec3 surface=mix(mineral,lawn,grassWeight);
             surface=mix(surface,streetFinish(groundXZ,align,border,grains.r,broad,footprint),road);
             surface=mix(surface,sidewalkFinish(align,groundXZ,border,grains.g,footprint),walk);
             float nearFade=1.-smoothstep(125.,340.,dist);

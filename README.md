@@ -62,7 +62,7 @@ To regenerate reference assets, run `python scripts/fetch-campus-reference.py CA
 python scripts/prepare-campus-detail.py CACHE/surfaces OSM_WAYS_DIRECTORY LIDAR_DIRECTORY
 python scripts/prepare-structures.py CACHE/structures
 python scripts/prepare-photography.py
-python scripts/prepare-landscape.py
+python scripts/prepare-landscape.py CACHE/surfaces
 ```
 
 ## Credits
