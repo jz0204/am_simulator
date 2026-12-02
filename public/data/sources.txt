@@ -124,3 +124,7 @@ https://www.openstreetmap.org/way/260850603
 University Drive and University Drive East building footprints, mapped names and heights: © OpenStreetMap contributors (ODbL), City of College Station Interactive Map building layer, and the campus survey sources above. Storefronts, windows and other facade details are reconstructed. Heights are estimated when measurements are unavailable.
 https://www.openstreetmap.org/copyright
 https://gis.cstx.gov/csgis/rest/services/IT_GIS/CollegeStationInteractiveMap/MapServer/12
+
+Taco Bell Dumpster lettering adapts two r/aggies jokes: the dumpster as a date-night destination and a Tuesday 3 a.m. anime meetup with a body pillow. Both signs are fictional campus memorabilia designed for the simulator.
+https://www.reddit.com/r/aggies/comments/1f1hv1u/i_met_my_future_wife_because_of_the_taco_bell/
+https://www.reddit.com/r/aggies/comments/15xvxpg/summoning_all_aggie_anime_enthusiasts/jx8jcj6/

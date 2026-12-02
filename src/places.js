@@ -222,7 +222,7 @@ export const places = [
     look: [-49.8, -912.2],
     lat: 30.62191,
     lon: -96.34240,
-    description: "Behind the University Drive Taco Bell, across from the Zachry side of campus. Look for the green dumpster with a five-star review of its own.",
+    description: "Behind the University Drive Taco Bell, Aggies have a running joke about the perfect date spot. Read the table reservation sign, then circle around for the anime club’s 3 a.m. meeting notice.",
   },
 ];
 

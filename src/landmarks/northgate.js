@@ -142,23 +142,44 @@ function storefront(scene, building, ground, taco) {
 
 function dumpsterDecal() {
   return new T.MeshLambertMaterial({
-    map: painted(1024, 480, (c, w, h) => {
-      c.fillStyle = "#e9dfbd";
-      c.fillRect(0, 0, w, h);
-      c.strokeStyle = "#316053";
-      c.lineWidth = 8;
-      c.strokeRect(14, 14, w - 28, h - 28);
-      c.textAlign = "center";
-      c.fillStyle = "#2a5447";
-      c.font = "bold 40px sans-serif";
-      c.fillText("★   NORTHGATE   ★", w / 2, 82);
-      c.font = "bold italic 86px Georgia";
-      c.fillText("The Best Restaurant", w / 2, 195, w - 90);
-      c.fillRect(180, 231, w - 360, 4);
-      c.font = "bold italic 75px Georgia";
-      c.fillText("The Best Study Place", w / 2, 326, w - 90);
-      c.font = "bold 35px sans-serif";
-      c.fillText("FIVE STARS  •  BEHIND TACO BELL", w / 2, 410);
+    map: painted(1024, 896, (c, width, height) => {
+      // Stack the two broadsides in one atlas and keep a solid margin for mipmaps.
+      const cards = [
+        {
+          paper: "#fff0c9", ink: "#502333", kicker: "THE BEST RESTAURANT",
+          title: "Table for two?", line: "Ask for the dumpster view.",
+          footer: "NORTHGATE  /  DATE NIGHT",
+        },
+        {
+          paper: "#f3f1d8", ink: "#173c3c", kicker: "THE BEST STUDY PLACE",
+          title: "Anime club · 3 AM", line: "Tuesdays. Bring a body pillow.",
+          footer: "AFTER HOURS  /  AGGIE LORE",
+        },
+      ];
+      const h = height / cards.length;
+      cards.forEach(({ paper, ink, kicker, title, line, footer }, i) => {
+        c.save();
+        c.translate(0, i * h);
+        c.fillStyle = paper;
+        c.fillRect(0, 0, width, h);
+        c.strokeStyle = ink;
+        c.lineWidth = 5;
+        c.strokeRect(16, 16, width - 32, h - 32);
+        c.fillStyle = ink;
+        c.textAlign = "center";
+        c.font = "bold 45px sans-serif";
+        c.fillText(kicker, width / 2, 83);
+        c.fillRect(112, 111, width - 224, 3);
+        c.font = "bold 101px Georgia, serif";
+        c.fillText(title, width / 2, 229, width - 92);
+        c.font = "bold 56px sans-serif";
+        c.fillText(line, width / 2, 315, width - 90);
+        c.fillRect(18, 351, width - 36, h - 369);
+        c.fillStyle = paper;
+        c.font = "bold 38px sans-serif";
+        c.fillText(footer, width / 2, 403);
+        c.restore();
+      });
     }),
   });
 }
@@ -209,14 +230,13 @@ function steelBin(scene, ground) {
   }
   m.box(0, 1.59, 0, 3.12, 0.12, 1.74, "#83917c");
   const face = dumpsterDecal();
-  for (const end of [-1, 1])
-    m.add(
-      new T.PlaneGeometry(2.25, 1.02),
-      [0, 0.91, end * 0.823],
-      null,
-      [0, end < 0 ? Math.PI : 0, 0],
-      face,
-    );
+  for (const end of [1, -1]) {
+    const sign = new T.PlaneGeometry(2.52, 1.1);
+    const uv = sign.attributes.uv;
+    for (let i = 0; i < uv.count; i++)
+      uv.setY(i, (uv.getY(i) + (end > 0 ? 1 : 0)) / 2);
+    m.add(sign, [0, 0.91, end * 0.823], null, [0, end < 0 ? Math.PI : 0, 0], face);
+  }
   const root = m.finish(scene, x, ground(x, z), z, yaw);
   root.name = "Taco Bell Dumpster";
 }
