@@ -1,5 +1,6 @@
 import { fieldExit, plazaExit } from "./kyle-gate.js";
 import sidewalkMask from "./class-sidewalks.json" with { type: "json" };
+import { trafficLevels } from "./traffic-levels.js";
 import { directions } from "./class-navigation.js";
 
 const [west, north, maskWidth, maskHeight, packed] = sidewalkMask;
@@ -70,13 +71,15 @@ export function classTrip(
   distance,
   walkDistance = 0,
   stops = 0,
+  level = "madness",
 ) {
   // Pace for a brisk run on footpaths and a moving scooter in the street.
   const limit = Math.ceil(
-    13 + (distance - walkDistance) / 11.2 + walkDistance / 7 + stops * 1.6,
+    (13 + (distance - walkDistance) / 11.2 + walkDistance / 7 + stops * 1.6) * trafficLevels[level].pace,
   );
   return {
     index,
+    level,
     destination,
     limit,
     remaining: limit,
@@ -97,8 +100,7 @@ export function failTrip(trip, reason) {
 function citation(t, reason, points) {
   t.violations++;
   t.score = Math.max(0, t.score - points);
-  t.citation = reason + " · −" + points;
-  t.noticeTime = 3;
+  t.onCitation?.(reason, points);
 }
 export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
   if (t.status !== "active") return;
@@ -107,7 +109,6 @@ export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
     failTrip(t, "The class bell rang.");
     return;
   }
-  t.noticeTime = Math.max(0, (t.noticeTime || 0) - dt);
   if (!riding || !sidewalk) {
     t.offroad = 0;
     t.sidewalkCited = false;
@@ -163,7 +164,7 @@ export function checkStop(t, dt, x, z, riding, speed, graph) {
     stop.done = true;
   }
 }
-export function setupClassChange(sim, updateMode) {
+export function setupClassChange(sim, updateMode, chooseLevel) {
   const el = (id) => document.getElementById(id),
     panel = el("class-hud"),
     quick = el("class-quick");
@@ -173,8 +174,6 @@ export function setupClassChange(sim, updateMode) {
   let sessionViolations = 0,
     recorded = 0;
   let index = 0,
-    oldSettings,
-    oldEnabled,
     nextIndex,
     last = 0;
 
@@ -202,7 +201,7 @@ export function setupClassChange(sim, updateMode) {
     });
     return nextClass(candidates, history);
   }
-  function start() {
+  function start(level) {
     if (!sim.walking) sim.switchMode();
     const { x, z } = sim.player;
     const choice = nextIndex ?? pickClass(x, z);
@@ -235,27 +234,36 @@ export function setupClassChange(sim, updateMode) {
       guide.distance,
       Math.min(walk, guide.distance),
       stops,
+      level,
     );
     Object.assign(t, { navigate, guide, lastX: x, lastZ: z });
-    if (sim.room?.role !== "guest") {
-      oldSettings ??= { ...sim.activity.settings };
-      oldEnabled ??= sim.activityEnabled;
-    }
+    t.onCitation = (reason, points) => {
+      const notice = el("citation-flash");
+      const line = document.createElement("div");
+      line.className = "citation-slip";
+      const callout = document.createElement("strong");
+      callout.textContent = reason === "Rolled stop" ? "Brake check!" : "Sidewalk slip!";
+      const detail = document.createElement("span");
+      detail.textContent = reason + " · −" + points + " points";
+      line.append(callout, detail);
+      notice.append(line);
+      setTimeout(() => line.remove(), 3200);
+    };
+    el("citation-flash").replaceChildren();
     updateMode();
     sim.activity.localBody.grace = 4;
     sim.clearDroppedScooter();
     sim.trip = t;
+    el("class-start").disabled = true;
     recorded = 0;
     history.push(index);
     quick.hidden = true;
+    el("traffic-quick").hidden = true;
     document.body.classList.add("class-running");
     sim.setArrival(t.destination);
     el("class-record").hidden = false;
     el("class-result").hidden = true;
-    if (sim.room?.role !== "guest") {
-      sim.activity.configure({ density: 1.16, madness: true, speed: 1 });
-      sim.setActivity(true);
-    }
+    sim.refreshTraffic();
     nextIndex = undefined;
     last = performance.now();
     if (el("simulation-dialog").open) {
@@ -263,34 +271,31 @@ export function setupClassChange(sim, updateMode) {
       sim.setPanel(false);
     }
     panel.hidden = false;
+    sim.classTick(last);
     sim.canvas.focus({ preventScroll: true });
-    sim.captureMouse();
     sim.invalidate();
   }
-  function restore() {
-    if (oldSettings) {
-      sim.activity.configure(oldSettings);
-      sim.setActivity(oldEnabled);
-      oldSettings = oldEnabled = null;
-    }
-  }
   quick.onclick = el("class-start").onclick = () => {
+    if (sim.trip?.status === "active") return;
     nextIndex = undefined;
-    start();
+    chooseLevel("run", start);
   };
   el("result-done").onclick = () => el("class-end").click();
-  el("result-next").onclick = start;
+  el("result-next").onclick = () => chooseLevel("run", start);
   el("class-again").onclick = quick.onclick;
   el("class-end").onclick = () => {
     sim.clearDroppedScooter();
     sim.trip = null;
+    el("class-start").disabled = false;
+    el("citation-flash").replaceChildren();
     sim.setArrival(null);
     quick.hidden = false;
+    el("traffic-quick").hidden = false;
     el("map-name").textContent = "Campus map";
     document.body.classList.remove("class-running");
     el("class-record").hidden = true;
     el("class-result").hidden = true;
-    restore();
+    sim.refreshTraffic();
     panel.hidden = true;
   };
   sim.classTick = (time) => {
@@ -333,6 +338,7 @@ export function setupClassChange(sim, updateMode) {
     const dx = p[0] - sim.player.x,
       dz = p[1] - sim.player.z;
     const lesson = classes[index];
+    el("run-level").textContent = trafficLevels[t.level].label;
     el("class-title").textContent =
       lesson.course +
       " · " +
@@ -386,7 +392,7 @@ export function setupClassChange(sim, updateMode) {
       }
       panel.hidden = true;
       nextIndex ??= pickClass(sim.player.x, sim.player.z);
-      el("result-route").textContent = lesson.course + " · " + lesson.room;
+      el("result-route").textContent = trafficLevels[t.level].label + " · " + lesson.course + " · " + lesson.room;
       const upcoming = classes[nextIndex.index];
       el("upcoming-room").textContent = upcoming.course + " · " + upcoming.room;
       el("result-people").textContent = t.knocked.size;
@@ -397,14 +403,14 @@ export function setupClassChange(sim, updateMode) {
       el("result-early").textContent = Math.floor(t.remaining) + "s";
     }
     el("class-again").hidden = active;
-    el("class-notice").textContent =
-      active && t.noticeTime > 0 ? t.citation : "";
+
     if (!active && !t.finished) {
       t.finished = true;
+      el("class-start").disabled = false;
       sim.releaseMouse();
       sim.clearDroppedScooter();
       sim.setArrival(null);
-      restore();
+      sim.refreshTraffic();
     }
   };
 }

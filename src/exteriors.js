@@ -33,7 +33,7 @@ export function campusExteriors(scene, data, ground) {
     const [x, z] = a,
       [xx, zz] = b,
       length = Math.hypot(xx - x, zz - z);
-    if (length < 0.22) return;
+    if (length < (type === "curb" ? 0.025 : 0.22)) return;
     const dx = (xx - x) / length,
       dz = (zz - z) / length;
     const e = {

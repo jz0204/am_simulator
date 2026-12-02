@@ -270,7 +270,7 @@ export function sceneLighting(scene, ground, buildings) {
     c.setTransform(scale, 0, 0, scale, -ox * scale, -oz * scale);
     const y = Math.max(0.22, solar.y),
       angle = Math.atan2(-solar.z, -solar.x);
-    strength.value = quality === "mobile" ? 0.69 : 0.44;
+    strength.value = quality === "mobile" ? 0.57 : 0.35;
     collect(trees, x, z, extent * 0.5 + 77, ([tx, tz, h, w, v]) => {
       const projection = (h * 0.64) / y,
         px = tx - projection * solar.x,

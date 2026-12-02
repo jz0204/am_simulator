@@ -233,3 +233,19 @@ test("a fast rider striking a pedestrian from behind stays upright in either con
     assert.ok(!rider.flight);
   }
 });
+
+test("each class difficulty has a distinct personal deadline", () => {
+  const limit = (level) => classTrip(0, [20, 10], 720, 125, 3, level).limit;
+  assert.ok(limit("normal") > limit("busy"));
+  assert.ok(limit("busy") > limit("madness"));
+});
+
+test("the comic citation fires once per continuous sidewalk offense", () => {
+  const trip = classTrip(0, [100, 150], 500);
+  const events = [];
+  trip.onCitation = (...event) => events.push(event);
+  for (let i = 0; i < 15; i++) tickTrip(trip, .1, 0, 0, true, 8, true);
+  assert.deepEqual(events, [["Sidewalk riding", 20]]);
+  assert.equal(trip.score, 80);
+  assert.equal(trip.status, "active");
+});

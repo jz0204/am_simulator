@@ -1758,9 +1758,6 @@ body:not(.arrived) #world {
   height: 19px;
   color: #ffda91;
 }
-#class-notice {
-  color: #ffd18b;
-}
 .class-running #class-hud {
   max-width: min(340px, calc(100vw - 86px));
 }
@@ -2082,4 +2079,85 @@ body.booting #scene {
     margin-top: 8px;
     padding: 9px;
   }
+}
+
+/* A tablet needs three separate zones: movement, actions, and navigation. */
+@media (pointer: coarse) and (min-width: 621px) {
+  .walking {
+    --map-width: clamp(132px, 19vw, 202px);
+    --hud-inset: max(16px, env(safe-area-inset-right));
+  }
+  .walking .minimap, .walking.class-running .minimap {
+    width: var(--map-width);
+    inset: auto var(--hud-inset) max(16px, env(safe-area-inset-bottom)) auto;
+  }
+  .walking .place-card {
+    left: max(138px, calc(env(safe-area-inset-left) + 130px));
+    right: calc(var(--map-width) + var(--hud-inset) + 16px);
+    bottom: max(16px, env(safe-area-inset-bottom));
+    max-width: none;
+    width: auto;
+    text-align: left;
+    pointer-events: none;
+  }
+  .walking .place-card .place-actions, .walking .place-kicker { justify-content: flex-start; }
+  .walking .place-actions { gap: 7px; margin-top: 9px; }
+  .walking .place-actions button { min-height: 44px; pointer-events: auto; }
+  .walking .place-card h1 { font-size: clamp(24px, 3vw, 35px); }
+}
+#traffic-quick {
+  position: absolute; top: 134px; left: 28px; z-index: 4;
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 40px; padding: 7px 13px; border: 1px solid #f4e9cc80;
+  border-radius: 6px; background: #292922eb; color: #fff9e9; font-weight: 650;
+}
+#traffic-quick .ico { width: 16px; height: 16px; }
+#traffic-quick[hidden], .class-running #traffic-quick { display: none; }
+#level-intro { margin: 17px 22px; color: #62574f; }
+.level-options { display: grid; gap: 8px; padding: 0 22px 22px; }
+.level-options button {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 58px; text-align: left; background: #fffcf6; color: #35272a;
+  border: 1px solid #d9cfc3; border-left: 4px solid #879172; border-radius: 5px;
+  padding: 10px 14px;
+}
+.level-options [data-level="busy"] { border-left-color: #bb812c; }
+.level-options [data-level="madness"] { border-left-color: #7a2940; }
+.level-options button:hover, .level-options button:focus-visible, .level-options .current {
+  background: #f3e7da; outline: 2px solid #82475a; outline-offset: -2px;
+}
+.level-options strong, .level-options small { display: block; }
+.level-options strong { font-size: 17px; }
+.level-options small { margin-top: 2px; color: #635953; }
+.level-options kbd { color: #504640; border: 1px solid #c9baad; border-radius: 4px; padding: 3px 6px; }
+.level-options button[hidden], #level-dialog[data-mode="traffic"] .run-copy { display: none; }
+@media (pointer: coarse) { .level-options kbd { display:none; } #traffic-quick { min-height: 44px; } }
+@media (max-width: 620px) { #traffic-quick { top: 118px; left: 14px; } }
+#run-level {
+  display:block; margin-bottom:3px; font: 700 10px/1.2 var(--mono);
+  letter-spacing: .08em; text-transform: uppercase; color:#ffda94;
+}
+#class-record {
+  color:#281e24; background-color:#ffe084;
+  background-image: radial-gradient(#a6632629 .8px, transparent 1px);
+  background-size: 5px 5px; border: 2px solid #35222b; border-radius: 3px;
+  box-shadow: 3px 3px 0 #35222b; transform: rotate(1deg);
+  font: italic 900 14px/1.25 var(--sans,system-ui); text-transform: uppercase;
+}
+#class-record strong { color:#fff8e9; background:#64243b; padding:2px 7px; border-radius:2px; }
+#class-session { font-size:11px; }
+#citation-flash {
+  position:absolute; z-index:7; top:38%; left:50%; transform:translateX(-50%);
+  display:grid; gap:8px; justify-items:center; pointer-events:none;
+}
+.citation-slip {
+  text-align:center; width:max-content; max-width:85vw; padding:8px 16px;
+  border:3px solid #35222b; background:#ffe084; color:#32212a;
+  border-radius:3px 12px 4px 10px; box-shadow:4px 4px 0 #64243b; transform:rotate(-3deg);
+}
+.citation-slip strong { display:block; font:italic 900 clamp(18px,3vw,30px)/1 system-ui; text-transform:uppercase; }
+.citation-slip span { display:block; margin-top:4px; font:700 13px/1.2 system-ui; }
+@media (prefers-reduced-motion:no-preference) {
+  .citation-slip { animation:citation-stamp .22s ease-out both; }
+  @keyframes citation-stamp { from { opacity:0; transform:rotate(-8deg) scale(1.18); } to { opacity:1; transform:rotate(-3deg) scale(1); } }
 }

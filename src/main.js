@@ -67,6 +67,7 @@ const hudBindings = [
   ["scooter-bell", "J"],
   ["stadium-gate", "B"],
   ["class-quick", "C"],
+  ["traffic-quick", "Y", "level-dialog"],
   ["class-again", "C"],
   ["result-next", "C"],
   ["result-done", "X"],
@@ -657,7 +658,9 @@ window.addEventListener("keydown", (e) => {
   if (dialog) {
     // Press the panel's key a second time to return directly to mouse look.
     // Search inputs and native pickers always keep their normal typing.
-    if (!e.repeat && !editing && panelKeys.get(dialog.id) === k) {
+    const closeKey = dialog.id === "level-dialog" && dialog.dataset.mode === "run"
+      ? "c" : panelKeys.get(dialog.id);
+    if (!e.repeat && !editing && closeKey === k) {
       e.preventDefault();
       const recapture = resumePanel;
       dialog.close();
@@ -788,8 +791,8 @@ async function init() {
   visit(index, false);
   updateMode();
   if (!sim.flat) {
-    setupPlay(sim, openDialog, updateMode);
-    setupClassChange(sim, updateMode);
+    const chooseLevel = setupPlay(sim, openDialog, updateMode);
+    setupClassChange(sim, updateMode, chooseLevel);
   } else
     for (const id of ["simulation-open", "room-open", "controls-simulation"])
       $(id).hidden = true;

@@ -320,17 +320,18 @@ export class CampusActivity {
             busPose(bus.route, bus.distance + i * 3, bus.pullout),
         );
     }
-    for (const [mode, cap] of [
-      [CAR, mobile ? 22 : 42],
-      [FOOT, mobile ? 34 : 60],
-      [SCOOTER, madness ? (mobile ? 65 : 108) : mobile ? 21 : 36],
+    const cars = mobile ? 28 : 54, walkers = mobile ? 43 : 76;
+    for (const [mode, cap, spacing] of [
+      [CAR, madness ? Math.round(cars * .78) : cars, madness ? 70 : 55],
+      [FOOT, madness ? Math.round(walkers * .79) : walkers, madness ? 35 : 28],
+      [SCOOTER, madness ? (mobile ? 65 : 108) : mobile ? 21 : 36, madness ? 8 : 80],
     ]) {
       const edges = candidates.filter(({ e }) => Boolean(e.flags & mode));
       const target = Math.min(
         Math.round(cap * density),
         Math.ceil(
           (edges.reduce((s, { e }) => s + e.len, 0) /
-            (mode === CAR ? 70 : mode === FOOT ? 35 : madness ? 8 : 80)) *
+            spacing) *
             density,
         ),
       );

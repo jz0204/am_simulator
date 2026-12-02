@@ -2,43 +2,43 @@ import * as T from "three";
 
 export const skies = {
   Afternoon: {
-    sky: "#438bb9",
-    horizon: "#cfdfdc",
-    fog: "#cfdfdc",
-    skyLight: "#d6e8ff",
+    sky: "#4589bd",
+    horizon: "#d5e3e9",
+    fog: "#d5e3e9",
+    skyLight: "#dce8ff",
     sun: "#ffe5bf",
-    ground: "#c2af97",
+    ground: "#c3b49d",
     dir: [-0.8, 0.9, 0.39],
-    strength: 2.24,
-    ambient: 1.52,
+    strength: 2.04,
+    ambient: 1.64,
     exposure: 1.04,
     twilight: 0,
     haze: 0.21,
   },
   "Golden hour": {
-    sky: "#507fae",
-    horizon: "#f2cba0",
-    fog: "#eacba9",
-    skyLight: "#cfddfa",
-    sun: "#ffcd8c",
+    sky: "#657eb9",
+    horizon: "#ffd0ae",
+    fog: "#eacbbb",
+    skyLight: "#d8dafa",
+    sun: "#ffc694",
     ground: "#938979",
     dir: [-0.91, 0.42, 0.41],
-    strength: 2.85,
-    ambient: 1.21,
+    strength: 2.58,
+    ambient: 1.39,
     exposure: 1.07,
     twilight: 0,
     haze: 0.72,
   },
   "Blue hour": {
-    sky: "#273c69",
-    horizon: "#a694a6",
-    fog: "#a394a7",
-    skyLight: "#b7c9f2",
+    sky: "#354975",
+    horizon: "#c1a2b8",
+    fog: "#b4a0b4",
+    skyLight: "#c4d1f3",
     sun: "#e8af91",
     ground: "#666579",
     dir: [-0.91, 0.135, 0.36],
     strength: 0.63,
-    ambient: 0.77,
+    ambient: 0.88,
     exposure: 0.95,
     twilight: 1,
     haze: 0.87,
@@ -71,19 +71,39 @@ export function campusSky() {
       void main(){
         vec3 d=normalize(ray);float h=max(d.y,0.),mu=clamp(dot(d,solar),-1.,1.);
         float sunward=pow(max(0.,dot(normalize(d.xz+vec2(.00001)),normalize(solar.xz))),3.2);
-        vec3 base=mix(horizon,zenith,pow(h,.48));
-        base+=vec3(.26,.104,.024)*sunward*exp(-h*5.)*haze;
-        vec2 p=d.xz/(.20+h)*vec2(1.18,2.82)+vec2(time*.0014,time*.00053);
-        float n=clouds(p+vec2(2.8,-3.4)),rim=clouds(p+vec2(2.8,-3.4)+solar.xz*.14)-n;
-        float cloud=smoothstep(.48,.70,n)*smoothstep(.008,.16,h);
-        float light=clamp(.57+rim*4.+.22*sunward,0.,1.);
-        vec3 cloudBase=mix(vec3(.48,.55,.65),vec3(.115,.142,.228),dusk);
-        vec3 cloudTop=mix(vec3(1.06,1.04,.98),vec3(.47,.342,.385),dusk);
-        vec3 col=mix(base,mix(cloudBase,cloudTop,light),cloud*mix(.37,.80,max(dusk,haze)));
+        vec3 base=mix(horizon,zenith,pow(h,.59));
+        float sunset=smoothstep(.3,.8,haze);
+        float belt=exp(-pow((h-.105)/.115,2.));
+        base+=vec3(.22,.081,.028)*sunward*exp(-h*5.)*haze;
+        base=mix(base,vec3(.68,.40,.55),.18*belt*(1.-sunward)*sunset);
+
+        // A high cirrus veil and a lower bank travel at different apparent speeds.
+        vec2 skyUV=d.xz/(.16+h);
+        vec2 drift=vec2(time*.0016,time*.00045);
+        vec2 veilUV=skyUV*vec2(1.2,4.8)+vec2(-3.8,1.3)+drift*.45;
+        veilUV.y+=.74*sin(veilUV.x*1.7)+noise(veilUV*.58);
+        float veil=smoothstep(.47,.78,clouds(veilUV))*smoothstep(.02,.23,h);
+        base=mix(base,mix(vec3(.94,.95,1.),vec3(.52,.43,.59),sunset),veil*.32);
+
+        vec2 p=skyUV*vec2(1.82,2.12)+vec2(3.2,-2.3)+drift;
+        vec2 warp=vec2(noise(p*.48),noise(p*.48+15.));
+        p+=.87*(warp-.5);
+        float n=clouds(p);
+        float sunSample=clouds(p+solar.xz*.24);
+        float density=smoothstep(.43,.73,n);
+        float cloud=density*smoothstep(.007,.125,h);
+        float crest=clamp(.58+3.6*(n-sunSample)+.23*sunward,0.,1.);
+        vec3 underside=mix(vec3(.52,.65,.78),vec3(.43,.33,.46),sunset);
+        vec3 lit=mix(vec3(1.16,1.15,1.12),vec3(1.48,.89,.63),sunset);
+        underside=mix(underside,vec3(.19,.19,.34),dusk*.70);
+        lit=mix(lit,vec3(.79,.50,.63),dusk*.76);
         float angle=max(0.,1.-mu);
-        col+=mix(vec3(1.25,.74,.39),vec3(.49,.22,.124),dusk)*exp(-angle*43.)*(1.-cloud*.72);
-        col+=vec3(1.45,.94,.54)*exp(-angle*550.)*(1.-cloud*.85)*(1.-dusk*.86);
-        col+=vec3(6.,4.7,3.2)*(1.-smoothstep(.000035,.000068,angle))*(1.-cloud*.93)*(1.-dusk);
+        vec3 silver=vec3(.38,.27,.18)*sunward*(1.-density)*exp(-angle*3.);
+        vec3 col=mix(base,mix(underside,lit,crest)+silver,cloud*.84);
+        float transmission=1.-cloud*.80;
+        col+=mix(vec3(1.09,.64,.35),vec3(.49,.22,.16),dusk)*exp(-angle*24.)*transmission;
+        col+=vec3(1.34,.96,.64)*exp(-angle*460.)*transmission*(1.-dusk*.85);
+        col+=vec3(5.5,4.4,3.2)*(1.-smoothstep(.000031,.000085,angle))*transmission*(1.-dusk);
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

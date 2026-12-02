@@ -349,12 +349,12 @@ export class Simulator {
     this.sky.material.uniforms.solar.value.copy(this.lightDir);
     this.sun.color.set(l.sun);
     this.sun.intensity = l.strength;
-    this.sun.shadow.intensity = l.twilight ? 0.7 : 0.88;
+    this.sun.shadow.intensity = l.twilight ? 0.58 : 0.77;
     this.hemi.color.set(l.skyLight);
     this.hemi.groundColor.set(l.ground);
     this.hemi.intensity = l.ambient;
     this.scene.fog.color.set(l.fog);
-    this.scene.fog.density = l.twilight ? 0.00057 : 0.00048;
+    this.scene.fog.density = l.twilight ? 0.00064 : 0.00050;
     this.campus?.setLighting(this.lightDir, l.twilight);
     this.shadowCenter.x = Infinity;
     this.invalidate();
@@ -646,12 +646,6 @@ export class Simulator {
   roomPose() {
     return this.shared.pose();
   }
-  shareWorld(pose) {
-    return this.shared.snapshot(pose);
-  }
-  receiveWorld(snapshot) {
-    this.shared.receive(snapshot);
-  }
   receiveImpulse(force) {
     if (this.walking && launch(this.activity.localBody, ...force))
       this.knockedDown();
@@ -664,11 +658,9 @@ export class Simulator {
     )
       return;
     const actor = this.shared.people.get(member.id);
-    const target = msg.person
-      ? msg.person === this.room.id
-        ? this.activity.localBody
-        : this.shared.people.get(msg.person)
-      : this.activity.actors.find((p) => p.id === msg.actor);
+    const target = msg.person === this.room.id
+      ? this.activity.localBody
+      : this.shared.people.get(msg.person);
     if (
       !actor ||
       !target ||
@@ -678,26 +670,17 @@ export class Simulator {
       return;
     const result = resolveImpact(actor, target, msg.vx, msg.vz);
     if (result.second && target === this.activity.localBody) this.knockedDown();
-    if (result.second && target.edge)
-      this.room.connections
-        .get(member.id)
-        ?.send({ type: "knocked", id: target.id });
     this.activity.onCollision?.(actor, target, result);
   }
   leaveRoom() {
     if (!this.shared) return;
-    if (this.shared.traffic.size || this.wasGuest) {
-      this.activity.actors = [];
-      this.activity.lastStock = -Infinity;
-      this.wasGuest = false;
-    }
-    this.shared.clear();
+    this.shared.update(0);
     this.invalidate();
   }
   simulate(dt) {
     const a = this.activity,
-      p = this.player,
-      people = this.shared.update(dt);
+      p = this.player;
+    this.shared.update(dt);
     a.localBody.grace = Math.max(0, (a.localBody.grace || 0) - dt);
     this.recovery = Math.max(0, (this.recovery || 0) - dt);
     if (a.localBody.flight) {
@@ -731,15 +714,6 @@ export class Simulator {
       mode: this.riding ? 4 : 2,
     });
     this.motionX = this.motionZ = 0;
-    const bodies =
-      this.walking || this.room?.role === "host"
-        ? [a.localBody, ...people]
-        : people;
-    if (this.room?.role === "guest") {
-      this.wasGuest = true;
-      a.rebuild(bodies);
-      return;
-    }
     const t = this.walking ? p : this.controls.target;
     a.simulate(
       this.activityEnabled ? dt * a.settings.speed : 0,
@@ -747,7 +721,7 @@ export class Simulator {
       t,
       this.walking,
       this.profile,
-      bodies,
+      this.walking ? [a.localBody] : [],
     );
   }
   setActivity(enabled) {
@@ -795,11 +769,13 @@ export class Simulator {
     const blocked = (x, z) => {
       if (touchesBuilding(this.campus.blocked, x, z, this.avatarYaw, mode))
         return true;
-      const hit = a.playerBlocked(x, z, this.avatarYaw, mode, {
+      const previous = {
         x: p.x,
         z: p.z,
         yaw: this.avatarYaw,
-      });
+      };
+      const hit = a.playerBlocked(x, z, this.avatarYaw, mode, previous) ||
+        this.shared?.playerGrid?.hit(x, z, this.avatarYaw, mode, null, previous);
       if (hit && !contacted.has(hit)) {
         contacted.add(hit);
         Object.assign(a.localBody, {
@@ -817,7 +793,6 @@ export class Simulator {
         if (this.room?.role === "guest" && hit.proxy && result.closing > 1) {
           this.room.uplink?.send({
             type: "contact",
-            actor: hit.id,
             person: hit.playerId,
             vx: this.motionX,
             vz: this.motionZ,
@@ -1029,8 +1004,7 @@ export class Simulator {
       this.simLast = time;
       this.simulate(
         this.panel &&
-          this.trip?.status === "active" &&
-          this.room?.role !== "host"
+          this.trip?.status === "active"
           ? 0
           : simDt,
       );
@@ -1153,9 +1127,9 @@ export class Simulator {
           this.shadowCenter.set(t.x, t.z);
           const texel = (2 * span) / this.sun.shadow.mapSize.x;
           this.sun.shadow.radius = clamp(
-            (this.lightName === "Golden hour" ? 0.28 : 0.16) / texel,
+            (this.lightName === "Golden hour" ? 0.37 : 0.23) / texel,
             1.35,
-            4.5,
+            5.6,
           );
           this.sun.target.position.set(
             Math.round(t.x / texel) * texel,

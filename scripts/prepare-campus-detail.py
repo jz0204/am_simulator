@@ -183,14 +183,61 @@ fixtures = set()
 entrances = set()
 for k, r in core["land"] + area["land"]:
     layers.append((Polygon(r).buffer(0), 1 if k else 5))
+
+
+# Join adjacent survey parcels before drawing curbs. Bound the setback by both
+# adjoining segment lengths so rounding never consumes a narrow path or island.
+def round_ring(ring):
+    points = list(ring.coords)[:-1]
+    result = []
+    for i, (x, z) in enumerate(points):
+        ax, az = points[i - 1]
+        bx, bz = points[(i + 1) % len(points)]
+        left, right = math.hypot(ax - x, az - z), math.hypot(bx - x, bz - z)
+        if min(left, right) < 0.01:
+            continue
+        ax, az = (ax - x) / left, (az - z) / left
+        bx, bz = (bx - x) / right, (bz - z) / right
+        turn = math.acos(max(-1, min(1, -ax * bx - az * bz)))
+        cut = min(0.43 * left, 0.43 * right, 0.95 * math.tan(turn / 2))
+        if cut < 0.13:
+            result.append((x, z))
+            continue
+        count = min(8, max(2, math.ceil(cut / 0.26)))
+        for j in range(count + 1):
+            t = j / count
+            result.append(
+                (
+                    x + cut * ((1 - t) ** 2 * ax + t * t * bx),
+                    z + cut * ((1 - t) ** 2 * az + t * t * bz),
+                )
+            )
+    return result if len(result) >= 3 else points
+
+
+walk_features = list(features("Sidewalks"))
+survey_walks = [
+    p
+    for f in walk_features
+    if f["attributes"].get("Type", "").strip() not in ("Sand", "Crushed Granite")
+    for p in feature_shape(f)
+]
+walk_index = STRtree(survey_walks)
 for k, flags, s, *ids in area["ways"]:
     pts = [(area["nodes"][i][0] * 0.1, area["nodes"][i][1] * 0.1) for i in ids]
-    layers.append(
-        (
-            LineString(pts).buffer([1.05, 2, 3.1, 4.6, 6.1][k], quad_segs=2),
-            2 if k == 0 else 3,
+    line = LineString(pts)
+    if k == 0:
+        nearby = walk_index.query(line.buffer(1.2))
+        if len(nearby):
+            measured = unary_union([survey_walks[i] for i in nearby])
+            # Do not paint a second, wider path over a measured sidewalk.
+            if measured.buffer(1.15).covers(line):
+                continue
+            line = line.difference(measured)
+    if not line.is_empty:
+        layers.append(
+            (line.buffer([1.05, 2, 3.1, 4.6, 6.1][k], quad_segs=5), 2 if k == 0 else 3)
         )
-    )
 counts = Counter()
 for layer, material in [
     ("GolfCourses", 1),
@@ -202,7 +249,23 @@ for layer, material in [
     ("Sidewalks", 2),
     ("CampusPoolsFountains", 5),
 ]:
-    for f in features(layer):
+    if layer == "Sidewalks":
+        counts[layer] += len(survey_walks)
+        joined = unary_union(survey_walks).simplify(0.42, preserve_topology=True)
+        for part in polys(joined):
+            rounded = Polygon(
+                round_ring(part.exterior), [round_ring(r) for r in part.interiors]
+            ).buffer(0)
+            for p in polys(rounded):
+                layers.append((p, 2))
+                for ring in rings(p):
+                    curbs.append([2, ring + [ring[0]]])
+    for f in walk_features if layer == "Sidewalks" else features(layer):
+        if layer == "Sidewalks" and f["attributes"].get("Type", "").strip() not in (
+            "Sand",
+            "Crushed Granite",
+        ):
+            continue
         for p in feature_shape(f):
             counts[layer] += 1
             kind = f["attributes"].get("Type", "").strip()
@@ -353,7 +416,12 @@ write(
         buildings=added,
         heights=rooflevels,
         raised=raised,
-        curbs=curbs,
+        # A short chord is sufficient once the geometry is rounded and sampled
+        # to decimetres. Avoid extra instances for collinear curb pieces.
+        curbs=[
+            [kind, list(LineString(path).simplify(0.065).coords) if kind == 2 else path]
+            for kind, path in curbs
+        ],
         rails=tracks,
         lines=markings,
         fountains=fountains,

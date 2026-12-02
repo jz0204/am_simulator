@@ -16,8 +16,8 @@ test("room relay delivers a guest's pose to its host and reports host departure"
     await new Promise((r) => server.close(r));
   });
   const domain = "127.0.0.1:" + server.address().port,
-    hostId = "aggieland-v3-campus",
-    guestId = "aggieland-v3-guest-ABCDEFGH";
+    hostId = "aggieland-v4-campus",
+    guestId = "aggieland-v4-guest-ABCDEFGH";
   const next = async (c) => JSON.parse((await once(c, "message"))[0]);
   async function connect(id) {
     const client = new WebSocket("ws://" + domain + "/campus-rooms?id=" + id, {

@@ -19,38 +19,54 @@ def bake_pavement(folder):
     }
 
     @lru_cache(maxsize=20)
-    def classes(index):
+    def coverage(index):
         pixels = np.asarray(Image.open(folder / f"{index}.png").convert("RGB"))
-        walk = pixels[:, :, 0] >= 128
-        street = (~walk) & (pixels[:, :, 2] >= 43) & (pixels[:, :, 2] <= 115)
-        return walk.astype("uint8") + street.astype("uint8") * 2
+        walk = pixels[:, :, 0]
+        blue = pixels[:, :, 2].astype("uint16")
+        street = np.where(blue <= 115, np.minimum(255, blue * 3), 0).astype("uint8")
+        return np.stack([walk, street], axis=-1)
 
     for index in range(cols * rows):
         row, col = divmod(index, cols)
-        padded = np.pad(classes(index), halo, mode="edge")
+        padded = np.pad(
+            coverage(index), ((halo, halo), (halo, halo), (0, 0)), mode="edge"
+        )
         for dz in (-1, 0, 1):
             for dx in (-1, 0, 1):
                 if not (dx or dz) or not (
                     0 <= col + dx < cols and 0 <= row + dz < rows
                 ):
                     continue
-                source = classes(index + dz * cols + dx)
+                source = coverage(index + dz * cols + dx)
                 oy, iy = axes[dz]
                 ox, ix = axes[dx]
                 padded[oy, ox] = source[iy, ix]
 
-        # Negative outside; positive on each side of a street/sidewalk seam.
-        # Filtering the distance, rather than the colours, smooths diagonal
-        # edges without blurring the asphalt or the brick at the boundary.
-        distance = np.full(padded.shape, -10.0, dtype="float32")
-        if np.any(padded):
-            outside = padded == 0
-            distance[outside] = 0.5 - distance_transform_edt(outside)[outside]
-            for kind in (1, 2):
-                mask = padded == kind
-                if mask.any():
-                    distance[mask] = distance_transform_edt(mask)[mask] - 0.5
-        distance = gaussian_filter(distance, 0.78)[full, full] * (400 / size)
+        # Resolve fractional edge coverage from the supersampled vector raster.
+        # A distance measured only to thresholded pixel centres leaves a repeating
+        # scallop along diagonal brick bands. The local coverage gradient locates
+        # the boundary between pixels for the nearest metre of the material.
+        fields = []
+        for channel in range(2):
+            fraction = padded[:, :, channel].astype("float32") / 255
+            mask = fraction >= 0.5
+            if not mask.any():
+                fields.append(np.full(mask.shape, -10.0, dtype="float32"))
+                continue
+            distance = np.where(
+                mask,
+                distance_transform_edt(mask) - 0.5,
+                0.5 - distance_transform_edt(~mask),
+            )
+            distance = gaussian_filter(distance, 0.85)
+            opacity = gaussian_filter(fraction, 1.15)
+            gz, gx = np.gradient(opacity)
+            # Linearize the Gaussian CDF near its midpoint. Blend back to the
+            # metric distance before the derivative flattens out.
+            local = (opacity - 0.5) / np.maximum(0.10, np.hypot(gx, gz))
+            blend = np.clip(1.7 - np.abs(distance), 0.0, 1.0)
+            fields.append(distance + blend * (np.clip(local, -1.7, 1.7) - distance))
+        distance = np.maximum(*fields)[full, full] * (400 / size)
         alpha = np.round(np.clip(182 + 24 * distance, 128, 255)).astype("uint8")
         file = folder / f"{index}.png"
         # RGB stays at full survey resolution. Alpha >= .5 also preserves its

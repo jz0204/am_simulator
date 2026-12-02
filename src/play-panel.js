@@ -1,3 +1,4 @@
+import { trafficLevels } from "./traffic-levels.js";
 import { CampusRoom } from "./rooms.js";
 const $ = (id) => document.getElementById(id);
 function saved(key, value) {
@@ -18,18 +19,15 @@ export function setupPlay(sim, openDialog, updateMode) {
     openDialog("simulation-dialog");
   $("room-open").onclick = () => openDialog("room-dialog");
   let signature = "",
-    lastRole = "solo",
     local = { ...sim.activity.settings, enabled: sim.activityEnabled };
   const renderSettings = () => {
     const s = sim.activity.settings,
-      guest = sim.room?.role === "guest",
-      key = [s.speed, s.density, s.madness, sim.activityEnabled, guest].join(
+      key = [s.speed, s.density, s.madness, sim.activityEnabled, sim.trip?.status].join(
         ",",
       );
     if (key === signature) return;
     signature = key;
-    $("traffic-settings").disabled = guest;
-    $("host-controls").hidden = !guest;
+    $("traffic-settings").disabled = sim.trip?.status === "active";
     $("traffic-speed").value = String(s.speed);
     $("traffic-density").value = String(s.density);
     document.querySelector(
@@ -43,19 +41,26 @@ export function setupPlay(sim, openDialog, updateMode) {
       : "Cars, buses, pedestrians and scooter riders follow campus routes.";
   };
   $("traffic-settings").onchange = () => {
-    if (sim.room?.role === "guest") return;
     const s = {
       speed: Number($("traffic-speed").value),
       density: Number($("traffic-density").value),
       madness: $("scooter-madness").checked,
     };
-    sim.activity.configure(s);
-    sim.setActivity($("campus-activity").checked);
-    local = { ...s, enabled: sim.activityEnabled };
-    renderSettings();
-    sim.invalidate();
+    local = { ...s, enabled: $("campus-activity").checked };
+    sim.refreshTraffic();
   };
-  sim.onRoomSettings = renderSettings;
+  sim.refreshTraffic = () => {
+    const preset = sim.trip?.status === "active" ? trafficLevels[sim.trip.level] : null;
+    const { density, speed, madness } = preset || local;
+    sim.activity.configure({ density, speed, madness });
+    sim.setActivity(preset ? true : local.enabled);
+    renderSettings();
+  };
+  const applyExploreTraffic = (level) => {
+    const { density, speed, madness } = trafficLevels[level];
+    local = { density, speed, madness, enabled: true };
+    sim.refreshTraffic();
+  };
   const nameField = $("player-name");
   nameField.value =
     saved("name") ||
@@ -63,12 +68,6 @@ export function setupPlay(sim, openDialog, updateMode) {
       String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
   const room = (sim.room = new CampusRoom(sim, (r) => {
     const active = r.role === "host" || r.role === "guest";
-    if (lastRole === "guest" && r.role !== "guest") {
-      const { enabled, ...traffic } = local;
-      sim.activity.configure(traffic);
-      sim.setActivity(enabled);
-    }
-    lastRole = r.role;
     $("room-status").textContent = active
       ? "Exploring the public campus"
       : r.status;
@@ -100,5 +99,48 @@ export function setupPlay(sim, openDialog, updateMode) {
     if (event.persisted && document.body.classList.contains("exploring"))
       room.enter(nameField.value);
   });
+  const picker = $("level-dialog");
+  const choices = [...picker.querySelectorAll("[data-level]")];
+  let selectLevel;
+  const chooseLevel = (mode, accept) => {
+    picker.querySelector(".close").title = "Cancel (Esc)";
+    const run = mode === "run";
+    selectLevel = accept;
+    picker.dataset.mode = mode;
+    $("level-title").textContent = run ? "Choose your run" : "Campus traffic";
+    $("level-intro").textContent = run
+      ? "Choose a deadline and traffic level for your ride to class."
+      : "Choose the traffic on your campus.";
+    for (const button of choices) {
+      const key = button.dataset.level;
+      button.hidden = run && key === "quiet";
+      const active = sim.activity.settings;
+      const preset = trafficLevels[key];
+      const selected = !run && sim.activityEnabled && active.density === preset.density &&
+        active.speed === preset.speed && active.madness === preset.madness;
+      button.classList.toggle("current", selected);
+      if (selected) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    }
+    openDialog("level-dialog");
+    choices.find(button => !button.hidden).focus({preventScroll:true});
+  };
+  for (const button of choices) button.onclick = () => {
+    picker.close();
+    sim.setPanel(false);
+    selectLevel(button.dataset.level);
+    sim.canvas.focus({preventScroll:true});
+    sim.captureMouse();
+  };
+  picker.addEventListener("keydown", (event) => {
+    const button = choices.find(b => !b.hidden && b.dataset.shortcut === event.key);
+    if (!button || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    button.click();
+  });
+  $("traffic-quick").hidden = false;
+  $("traffic-quick").onclick = () => chooseLevel("traffic", applyExploreTraffic);
   renderSettings();
+  return chooseLevel;
 }

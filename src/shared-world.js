@@ -1,3 +1,4 @@
+import { CollisionGrid } from "./collisions.js";
 import { fallPose } from "./impact.js";
 import * as T from "three";
 import { createPlayer } from "./player.js";
@@ -54,7 +55,7 @@ export class SharedWorld {
   constructor(sim) {
     this.sim = sim;
     this.people = new Map();
-    this.traffic = new Map();
+    this.playerGrid = new CollisionGrid();
   }
   pose() {
     const s = this.sim,
@@ -76,100 +77,11 @@ export class SharedWorld {
         : []),
     ];
   }
-  snapshot(pose) {
-    const s = this.sim,
-      a = s.activity,
-      actors = [];
-    for (const n of a.actors)
-      if (!n.gone && Math.hypot(n.x - pose[0], n.z - pose[1]) < 530) {
-        const fall = fallPose(n, n.yaw, n.recovery);
-        actors.push([
-          n.id,
-          n.mode,
-          rounded(n.x),
-          rounded(n.z),
-          rounded(n.yaw, 100),
-          rounded(n.speed),
-          n.shade,
-          rounded(n.gait % 6.283),
-          rounded(n.bump),
-          rounded(fall?.height || 0, 100),
-          ...(fall
-            ? [fall.pitch, fall.roll, fall.tuck].map((v) => rounded(v, 100))
-            : []),
-        ]);
-      }
-    actors.sort(
-      (a, b) =>
-        Math.hypot(a[2] - pose[0], a[3] - pose[1]) -
-        Math.hypot(b[2] - pose[0], b[3] - pose[1]),
-    );
-    return {
-      actors: actors.slice(0, 320),
-      clock: rounded(a.clock, 100),
-      delays: s.transit.buses.map((b) => rounded(b.delay || 0, 100)),
-      busOffsets: s.transit.buses.map((b) => rounded(b.pullout || 0, 100)),
-      settings: { ...a.settings, enabled: s.activityEnabled },
-    };
-  }
-  receive(w) {
-    const s = this.sim,
-      a = s.activity;
-    a.clock = w.clock;
-    s.transit.buses.forEach((b, i) => {
-      b.delay = w.delays[i] || 0;
-      b.pullout = w.busOffsets?.[i] || 0;
-    });
-    s.transit.update(w.clock);
-    const settings = w.settings;
-    Object.assign(a.settings, {
-      density: settings.density,
-      speed: settings.speed,
-      madness: settings.madness,
-    });
-    s.activityEnabled = settings.enabled;
-    s.onRoomSettings?.();
-    const active = new Map();
-    for (const [
-      id,
-      mode,
-      x,
-      z,
-      yaw,
-      speed,
-      shade,
-      gait,
-      bump,
-      airHeight = 0,
-      pitch,
-      roll,
-      tuck,
-    ] of w.actors) {
-      const actor = this.traffic.get(id) || { id, x, z, yaw };
-      Object.assign(actor, {
-        mode,
-        airHeight,
-        remoteFall:
-          pitch === undefined ? null : { pitch, roll, tuck, height: airHeight },
-        proxy: true,
-        tx: x,
-        tz: z,
-        tyaw: yaw,
-        speed,
-        shade,
-        gait,
-        bump,
-      });
-      active.set(id, actor);
-    }
-    this.traffic = active;
-    a.actors = [...active.values()];
-    s.invalidate();
-  }
   update(dt) {
     const s = this.sim,
       members = s.room?.members || new Map(),
       alpha = 1 - Math.exp(-Math.max(0.016, dt) * 15);
+    this.playerGrid.clear();
     for (const [id, p] of this.people)
       if (!members.has(id)) {
         p.avatar.root.removeFromParent();
@@ -224,6 +136,7 @@ export class SharedWorld {
       }
       p.airHeight = height || 0;
       p.mode = riding ? SCOOTER : FOOT;
+      this.playerGrid.add(p);
       p.position.set(p.x, s.campus.walkHeight(p.x, p.z), p.z);
       p.avatar.root.visible = true;
       p.avatar.pose(
@@ -235,15 +148,5 @@ export class SharedWorld {
         pitch === undefined ? null : { pitch, roll, height, tuck },
       );
     }
-    for (const a of this.traffic.values()) {
-      a.x += (a.tx - a.x) * alpha;
-      a.z += (a.tz - a.z) * alpha;
-      a.yaw = blendAngle(a.yaw, a.tyaw, alpha);
-    }
-    return [...this.people.values()];
-  }
-  clear() {
-    this.traffic.clear();
-    this.update(0);
   }
 }

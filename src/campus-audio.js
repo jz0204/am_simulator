@@ -219,20 +219,7 @@ export function campusAudio(sim, effects, music) {
     }
   });
   sim.hearCampus = (type, x, z) => {
-    if (type === "bell") {
-      sound("scooter-bell", x, z, 0.85);
-      return;
-    }
-    if (performance.now() < nextCrash || !sim.walking) return;
-    nextCrash = performance.now() + 350;
-    sound(
-      type === "fender" ? "fender" : type === "rider" ? "clatter" : "scuff",
-      x,
-      z,
-      0.68,
-    );
-    if (type !== "fender")
-      sound("voice-" + (1 + Math.floor(Math.random() * 4)), x, z, 0.7);
+    if (type === "bell") sound("scooter-bell", x, z, 0.85);
   };
   return { activate, update, collision, bell };
 }

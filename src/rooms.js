@@ -3,7 +3,7 @@ import { RoomRelay } from "./room-relay.js";
 import { CampusLink } from "./campus-link.js";
 import { Peer } from "peerjs";
 import { inWorld } from "./world.js";
-const publicId = "aggieland-v3-campus",
+const publicId = "aggieland-v4-campus",
   alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const token = () =>
   Array.from(
@@ -36,43 +36,6 @@ function playerLook(look) {
     ? normalizeLook(look)
     : undefined;
 }
-function settingsOK(s) {
-  return (
-    s &&
-    [0, 0.5, 1, 1.5].includes(s.density) &&
-    [0.5, 1, 1.5, 2].includes(s.speed) &&
-    typeof s.madness === "boolean" &&
-    typeof s.enabled === "boolean"
-  );
-}
-const positions = new Set([1, 2, 4]);
-function worldOK(w) {
-  return (
-    w &&
-    Number.isFinite(w.clock) &&
-    w.clock >= 0 &&
-    settingsOK(w.settings) &&
-    Array.isArray(w.delays) &&
-    w.delays.length <= 80 &&
-    w.delays.every((n) => Number.isFinite(n) && n >= 0) &&
-    (w.busOffsets === undefined ||
-      (Array.isArray(w.busOffsets) &&
-        w.busOffsets.length === w.delays.length &&
-        w.busOffsets.every(
-          (n) => Number.isFinite(n) && Math.abs(n) <= 3.15,
-        ))) &&
-    Array.isArray(w.actors) &&
-    w.actors.length <= 320 &&
-    w.actors.every(
-      (a) =>
-        Array.isArray(a) &&
-        (a.length === 9 || a.length === 10 || a.length === 13) &&
-        a.every(Number.isFinite) &&
-        positions.has(a[1]) &&
-        inWorld(a[2], a[3], -200),
-    )
-  );
-}
 export class CampusRoom {
   constructor(sim, changed) {
     this.sim = sim;
@@ -98,7 +61,7 @@ export class CampusRoom {
     const endpoint =
       document.querySelector('meta[name="campus-relay"]')?.content ||
       import.meta.env.VITE_ROOM_RELAY_URL;
-    const id = host ? publicId : "aggieland-v3-guest-" + token();
+    const id = host ? publicId : "aggieland-v4-guest-" + token();
     const httpBackup = !endpoint && (import.meta.env.VITE_CAMPUS_LINK === "1" || location.hostname.endsWith(".vercel.app"));
     let peer;
     try {
@@ -160,7 +123,7 @@ export class CampusRoom {
           return;
         }
         if (
-          msg?.type === "contact" &&
+          msg?.type === "contact" && typeof msg.person === "string" &&
           member &&
           performance.now() >= (c.nextContact || 0)
         ) {
@@ -204,7 +167,7 @@ export class CampusRoom {
         if (
           this.role === "guest" &&
           msg?.type === "sound" &&
-          ["bell", "fender", "rider", "pedestrian"].includes(msg.sound) &&
+          msg.sound === "bell" &&
           Number.isFinite(msg.x) &&
           Number.isFinite(msg.z)
         ) {
@@ -221,22 +184,12 @@ export class CampusRoom {
           this.sim.receiveImpulse?.(msg.force);
           return;
         }
-        if (
-          this.role === "guest" &&
-          msg?.type === "knocked" &&
-          Number.isSafeInteger(msg.id) &&
-          this.sim.trip?.status === "active"
-        ) {
-          this.sim.trip.knocked.add(msg.id);
-          return;
-        }
         if (msg?.type === "full") {
           retry();
           return;
         }
         if (
           msg?.type !== "state" ||
-          !worldOK(msg.world) ||
           !Array.isArray(msg.players) ||
           msg.players.length > 512
         )
@@ -266,7 +219,7 @@ export class CampusRoom {
           this.connected();
         }
         this.lastState = performance.now();
-        this.sim.receiveWorld(msg.world);
+        this.sim.invalidate();
         if (this.signature !== signature) {
           this.signature = signature;
           this.emit();
@@ -316,12 +269,16 @@ export class CampusRoom {
         this.connections.get(id)?.send({ type: "sound", sound, x, z });
   }
   sendPose(c) {
-    if (c?.open)
-      c.send({
-        name: this.name,
-        pose: this.sim.roomPose(),
-        look: this.sim.look,
-      });
+    if (!c?.open) return;
+    const message = { name: this.name, pose: this.sim.roomPose(), look: this.sim.look };
+    this.sendPresence(c, message, JSON.stringify(message));
+  }
+  sendPresence(c, message, key) {
+    const now = performance.now();
+    if (key === c.lastPresence && now - c.sentAt < 4500) return;
+    c.lastPresence = key;
+    c.sentAt = now;
+    c.send(message);
   }
   tick() {
     if (this.role === "guest") {
@@ -332,10 +289,7 @@ export class CampusRoom {
       this.sendPose(this.uplink);
       return;
     }
-    const now = performance.now();
-    if (document.hidden && this.members.size && this.lastTick)
-      this.sim.simulate(Math.min(0.5, (now - this.lastTick) / 1000));
-    this.lastTick = now;
+    if (!this.connections.size) return;
     const players = [
       {
         id: this.id,
@@ -345,6 +299,8 @@ export class CampusRoom {
       },
       ...this.members.values(),
     ];
+    const message = { type: "state", players };
+    const key = JSON.stringify(message);
     for (const [id, c] of this.connections) {
       if (performance.now() - c.lastSeen() > 45000) {
         c.close();
@@ -352,11 +308,7 @@ export class CampusRoom {
       }
       const player = this.members.get(id);
       if (!c.open || !player || c.bufferSize > 1) continue;
-      c.send({
-        type: "state",
-        players,
-        world: this.sim.shareWorld(player.pose),
-      });
+      this.sendPresence(c, message, key);
     }
     if (this.members.size) this.sim.invalidate();
   }
@@ -391,6 +343,5 @@ export class CampusRoom {
     this.uplink = null;
     peer?.destroy();
     this.sim.leaveRoom?.();
-    this.lastTick = 0;
   }
 }

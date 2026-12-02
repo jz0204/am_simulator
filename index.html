@@ -184,24 +184,26 @@
       </section>
       <button
         id="class-quick"
-        aria-label="Ride to class in Scooter Madness"
+        aria-label="Run to class. Choose difficulty"
         aria-keyshortcuts="C"
         title="Run to class (C)"
         hidden
       >
         <i data-icon="class-run"></i
         ><span
-          ><strong>Scooter Madness</strong
+          ><strong>Run to class</strong
           ><small>Can you get to class in time?</small></span
         ><span aria-hidden="true">→</span>
       </button>
+      <button id="traffic-quick" aria-label="Adjust campus traffic" title="Adjust campus traffic (Y)" hidden><i data-icon="sliders"></i> Traffic</button>
+      <div id="citation-flash" role="status" aria-live="polite" aria-atomic="false"></div>
       <aside id="class-hud" hidden aria-label="Run to class">
-        <strong id="class-title"></strong><span id="class-clock"></span>
+        <small id="run-level"></small><strong id="class-title"></strong><span id="class-clock"></span>
         <div>
           <b id="class-arrow" aria-hidden="true">↑</b>
           <span id="class-hint"></span>
         </div>
-        <div id="class-notice" role="status"></div>
+
         <button id="class-again" hidden>New run</button>
         <button id="class-end">End run</button>
       </aside>
@@ -481,7 +483,11 @@
         <dl>
           <div>
             <dt>Start or end a class run</dt>
-            <dd>C / X</dd>
+            <dd>C, then 1–3 / X</dd>
+          </div>
+          <div>
+            <dt>Adjust exploration traffic</dt>
+            <dd>Y</dd>
           </div>
           <div>
             <dt>Use the stadium gate</dt>
@@ -521,6 +527,19 @@
         </div>
       </div>
     </dialog>
+    <dialog id="level-dialog" class="panel small-panel" aria-labelledby="level-title" aria-describedby="level-intro">
+      <div class="panel-head">
+        <h2 id="level-title">Choose your run</h2>
+        <button class="close" aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <p id="level-intro"></p>
+      <div class="level-options">
+        <button data-level="normal" data-shortcut="1" aria-keyshortcuts="1"><span><strong>Normal</strong><small>Everyday campus traffic<span class="run-copy"> · generous deadline</span></small></span><kbd>1</kbd></button>
+        <button data-level="busy" data-shortcut="2" aria-keyshortcuts="2"><span><strong>Busy</strong><small>Crowded crossings<span class="run-copy"> · tighter deadline</span></small></span><kbd>2</kbd></button>
+        <button data-level="madness" data-shortcut="3" aria-keyshortcuts="3"><span><strong>Scooter Madness</strong><small>Fast, weaving riders<span class="run-copy"> · toughest deadline</span></small></span><kbd>3</kbd></button>
+        <button data-level="quiet" data-shortcut="4" aria-keyshortcuts="4"><span><strong>Quiet</strong><small>Light traffic, fewer riders</small></span><kbd>4</kbd></button>
+      </div>
+    </dialog>
     <dialog
       id="simulation-dialog"
       class="panel small-panel"
@@ -538,7 +557,7 @@
           <label><input id="campus-music" type="checkbox" checked> Acoustic soundtrack</label>
         </fieldset>
         <fieldset>
-          <legend>Scooter Madness</legend>
+          <legend>Run to class</legend>
           <p>
             Start here and take any route to class. The gold line updates as you
             move. Ride the street, walk the sidewalks and stop at signs. Crashes
@@ -642,9 +661,6 @@
             ><input id="campus-activity" type="checkbox" checked />
           </div>
         </fieldset>
-        <p id="host-controls" class="setting-note" hidden>
-          Traffic settings are shared across the public campus.
-        </p>
         <div id="quality-row" class="switch-row">
           <label for="render-quality"
             >Render quality <small id="render-size"></small

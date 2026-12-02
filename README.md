@@ -32,11 +32,11 @@ The production server serves the build and the shared public campus on port 3000
 
 ## Play together
 
-Selecting **Start exploring** connects players to the public campus at their chosen landmarks. Press **P** to see the roster or change your display name. One browser coordinates traffic, the bus clock and nearby collisions. When that player leaves, remaining browsers elect a successor. Players can keep exploring during reconnection.
+Selecting **Start exploring** connects players to the public campus at their chosen landmarks. Press **P** to see the roster or change your display name. One browser relays player presence, rider bells and player-to-player contacts. Each browser simulates its own traffic and buses. When that player leaves, remaining browsers elect a successor. Players can keep exploring during reconnection.
 
 The Node server carries messages over a same-origin WebSocket. Static sites use PeerJS Cloud for discovery and WebRTC for gameplay. On Vercel, pairs that cannot establish a direct data channel exchange snapshots and acknowledged events through short-lived, same-origin HTTPS mailboxes. Set `VITE_CAMPUS_LINK=1` to enable the same fallback on a custom Vercel domain. A static site can also use the Node relay by setting `VITE_ROOM_RELAY_URL` to its `wss://…/campus-rooms` address and setting `ROOM_ORIGINS` on the server to the allowed web origins.
 
-**J** or the **Bell** button rings the scooter bell for nearby players. **Simulation → Sound** has separate controls for effects and music. Free roam and timed class runs each have their own acoustic score.
+During exploration, **Traffic** or **Y** opens your local traffic presets. **J** or the **Bell** button rings the scooter bell for nearby players. **Simulation → Sound** has separate controls for effects and music. Free roam and timed class runs each have their own acoustic score.
 
 ## Campus and transit
 
@@ -71,7 +71,7 @@ Map data © OpenStreetMap contributors, under the Open Database License. Imagery
 
 ## Class change
 
-Select **Run to class** to draw one of 20 campus routes. The HUD names the course and its classroom or teaching building. Three runs pair archived classroom assignments into a fictional day. Other practice runs include an Academic Building seminar and an Evans Library workshop. Walking into the entrance marker opens a representative 3D classroom with the course on the board. On the results screen, **Run to next class** starts the displayed lesson from the building you just reached.
+Select **Run to class** and choose **Normal**, **Busy**, or **Scooter Madness**. Each runner has a personal deadline. Each run sets traffic on that player’s device and restores their exploration settings when it ends. The HUD names the course and its classroom or teaching building. Three runs pair archived classroom assignments into a fictional day. Other practice runs include an Academic Building seminar and an Evans Library workshop. Walking into the entrance marker opens a representative 3D classroom with the course on the board. On the results screen, **Run to next class** starts the displayed lesson from the building you just reached.
 
 Follow the gold line. Walk to the street, mount the scooter, make a full stop at mapped signs and dismount for the final approach. The top-right counter records traffic violations. Sidewalk riding and rolling a stop deduct points and the run continues. Missing the bell ends the run. The minimap guides you to a green arrival ring. A crash costs travel time. The player gets up and can remount, and hitting another person carries no points penalty. The arrival screen shows unique people knocked over, the player's falls, violations, travel time and time remaining.
 

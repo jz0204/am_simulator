@@ -428,7 +428,7 @@ export function makeTrafficModels(scene) {
       place(car.trim, a.x, h, a.z, a.yaw);
     },
     person(a, h, riding, far) {
-      const fall = a.remoteFall || fallPose(a, a.yaw, a.recovery);
+      const fall = fallPose(a, a.yaw, a.recovery);
       const lift = fall?.height || a.airHeight || 0;
       riding = riding && !fall && !a.airHeight;
       const variant = a.shade % students.length,

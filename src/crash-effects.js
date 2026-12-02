@@ -88,23 +88,6 @@ export function crashEffects(sim, layer, audio) {
     active = new Set(),
     recent = new WeakMap();
   sim.activity.onCollision = (a, b, result) => {
-    if (
-      sim.room?.role === "host" &&
-      sim.room.members.size &&
-      result.closing > 2.2
-    ) {
-      const human = [a.mode, b.mode].some((m) => m === 2 || m === 4);
-      sim.room.broadcastSound(
-        human
-          ? a.mode === 4 || b.mode === 4
-            ? "rider"
-            : "pedestrian"
-          : "fender",
-        (a.x + b.x) * 0.5,
-        (a.z + b.z) * 0.5,
-        sim.room.id,
-      );
-    }
     audio.collision(a, b, result);
     if (!sim.walking || sim.panel || result.closing < 2.2) return;
     const x = (a.x + b.x) * 0.5,

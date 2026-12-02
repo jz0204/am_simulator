@@ -92,3 +92,21 @@ test("a measured overhang retracts the camera while the walkway stays open", asy
   sim.updateChase();
   assert.equal(sim.chaseArm, 1);
 });
+
+test("multiplayer guests simulate traffic around their own player and keep it after disconnect", () => {
+  const sim = walker();
+  const local = sim.activity.localBody, pedestrian = { id: 17 };
+  let step, cleared = false;
+  sim.activity.actors = [pedestrian];
+  sim.activity.settings = { speed: 1.5 };
+  sim.activity.simulate = (...args) => { step = args; };
+  sim.activityEnabled = true;
+  sim.room = { role: "guest" };
+  sim.shared = { update(dt) { cleared = dt === 0; return [{ x: 1200, z: 900 }]; } };
+  sim.simulate(0.1);
+  assert.ok(Math.abs(step[0] - .15) < 1e-8);
+  assert.deepEqual(step[5], [local]);
+  sim.leaveRoom();
+  assert.ok(cleared);
+  assert.equal(sim.activity.actors[0], pedestrian);
+});
