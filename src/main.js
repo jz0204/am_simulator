@@ -1,3 +1,4 @@
+import { inject } from "@vercel/analytics";
 import { campusAudio } from "./campus-audio.js";
 import { welcomeScreen } from "./welcome.js";
 import { crashEffects } from "./crash-effects.js";
@@ -13,6 +14,9 @@ import { fetchMap } from "./campus.js";
 import { Simulator, lightingNames } from "./simulator.js";
 import { AerialMap } from "./aerial.js";
 import { inWorld } from "./world.js";
+
+if (import.meta.env.PROD && import.meta.env.VERCEL_HOSTED && !globalThis.__AGGIELAND_FILES__)
+  inject();
 
 mountIcons();
 for (const link of document.querySelectorAll("a[data-file]"))

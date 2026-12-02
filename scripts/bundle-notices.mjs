@@ -7,6 +7,7 @@ const packages = [
   "webrtc-adapter",
   "sdp",
   "@msgpack/msgpack",
+  "@vercel/analytics",
 ];
 const notices = [];
 for (const pkg of packages) {
