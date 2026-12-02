@@ -196,17 +196,24 @@
         ><span aria-hidden="true">→</span>
       </button>
       <button id="traffic-quick" aria-label="Adjust campus traffic" title="Adjust campus traffic (Y)" hidden><i data-icon="sliders"></i> Traffic</button>
-      <div id="citation-flash" role="status" aria-live="polite" aria-atomic="false"></div>
-      <aside id="class-hud" hidden aria-label="Run to class">
-        <small id="run-level"></small><strong id="class-title"></strong><span id="class-clock"></span>
-        <div>
-          <b id="class-arrow" aria-hidden="true">↑</b>
-          <span id="class-hint"></span>
-        </div>
-
-        <button id="class-again" hidden>New run</button>
-        <button id="class-end">End run</button>
-      </aside>
+      <div class="run-overlay">
+        <aside id="class-hud" hidden aria-label="Run to class">
+          <button id="run-summary" aria-expanded="false" aria-controls="run-info run-actions" aria-label="Class details and run controls">
+            <strong id="run-destination"></strong><i data-icon="chevron-down"></i>
+          </button>
+          <div id="run-info"><small id="run-level"></small><strong id="class-title"></strong></div>
+          <span id="class-clock"></span>
+          <div class="run-guidance">
+            <b id="class-arrow" aria-hidden="true">↑</b>
+            <span id="class-hint"></span>
+          </div>
+          <div id="run-actions">
+            <button id="class-again" hidden>New run</button>
+            <button id="class-end">End run</button>
+          </div>
+        </aside>
+        <div id="citation-flash" role="status" aria-live="polite" aria-atomic="true"></div>
+      </div>
       <div class="scene-location">
         <span class="location-glyph"><i data-icon="pin"></i></span>
         <div>

@@ -1575,6 +1575,8 @@ body:not(.arrived) #world {
   }
 }
 
+.run-overlay, #run-info { display: contents; }
+#run-summary { display: none; }
 #class-hud {
   position: absolute;
   z-index: 5;
@@ -2146,6 +2148,7 @@ body.booting #scene {
 }
 #class-record strong { color:#fff8e9; background:#64243b; padding:2px 7px; border-radius:2px; }
 #class-session { font-size:11px; }
+#class-session:not(:empty)::before { content: " · "; }
 #citation-flash {
   position:absolute; z-index:7; top:38%; left:50%; transform:translateX(-50%);
   display:grid; gap:8px; justify-items:center; pointer-events:none;
@@ -2156,8 +2159,140 @@ body.booting #scene {
   border-radius:3px 12px 4px 10px; box-shadow:4px 4px 0 #64243b; transform:rotate(-3deg);
 }
 .citation-slip strong { display:block; font:italic 900 clamp(18px,3vw,30px)/1 system-ui; text-transform:uppercase; }
-.citation-slip span { display:block; margin-top:4px; font:700 13px/1.2 system-ui; }
+.citation-slip :is(span, b) { font:700 13px/1.2 system-ui; }
+.citation-slip strong { margin-bottom:4px; }
 @media (prefers-reduced-motion:no-preference) {
   .citation-slip { animation:citation-stamp .22s ease-out both; }
   @keyframes citation-stamp { from { opacity:0; transform:rotate(-8deg) scale(1.18); } to { opacity:1; transform:rotate(-3deg) scale(1); } }
+}
+
+/* On a phone the active run takes the place of the location label. The
+   citation follows its height in normal flow, clear of the riding view. */
+@media (max-width: 620px), (max-height: 530px) and (orientation: landscape) {
+  .class-running .scene-location { display: none; }
+  .class-running .run-overlay {
+    position: absolute;
+    z-index: 6;
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: calc(max(10px, env(safe-area-inset-right)) + 100px);
+    max-width: 360px;
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .class-running #class-hud {
+    position: relative;
+    inset: auto;
+    display: grid;
+    width: 100%;
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 7px;
+    padding: 6px 10px;
+    border: 1px solid #fff6dd4d;
+    border-radius: 14px;
+    background: #282924ed;
+    box-shadow: 0 2px 6px #17171340;
+    font: 600 12px/1.25 system-ui;
+  }
+  #class-hud #run-summary {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    text-align: left;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #fff8e9;
+    font: 700 14px/1.2 system-ui;
+    pointer-events: auto;
+  }
+  /* The whole two-line summary is a touch target. */
+  #run-summary::after { content: ""; position: absolute; inset: 0; min-height: 44px; border-radius: 14px; }
+  #run-summary .ico { width: 13px; height: 13px; color: #ffe1a7; }
+  #run-summary[aria-expanded="true"] .ico { transform: rotate(180deg); }
+  #class-clock {
+    margin: 0;
+    white-space: nowrap;
+    font: 600 11px/1.3 var(--mono);
+    color: #ffdd9f;
+  }
+  .run-guidance {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-height: 17px;
+    color: #f4efe5;
+    font-weight: 500;
+  }
+  #class-arrow { font-size: 15px; }
+  #run-info, #run-actions { display: none; }
+  #run-summary[aria-expanded="true"] ~ :is(#run-info, #run-actions) {
+    display: block;
+    grid-column: 1 / -1;
+    position: relative;
+    order: 1;
+  }
+  #run-summary[aria-expanded="true"] ~ #run-info {
+    margin-top: 3px;
+    padding-top: 6px;
+    border-top: 1px solid #ffffff33;
+  }
+  #run-actions button { min-height: 44px; pointer-events: auto; }
+  .class-running #class-record {
+    top: max(9px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    padding: 4px 5px;
+    transform: none;
+    font-size: 10px;
+    box-shadow: 2px 2px #35222b;
+  }
+  .class-running .time-control { right: max(10px, env(safe-area-inset-right)); }
+  .class-running .time-control:has([aria-expanded="true"]) { z-index: 8; }
+  .class-running #time-button {
+    max-width: 94px;
+    gap: 4px;
+    padding-inline: 7px;
+    font-size: 11px;
+  }
+  .class-running #time-button .ico:last-child { display: none; }
+  #class-record strong { margin-left: 2px; padding: 1px 4px; }
+  #class-session { display: block; text-align: right; font-size: 9px; }
+  #class-session:not(:empty)::before { content: none; }
+  .class-running #citation-flash {
+    position: static;
+    transform: none;
+    display: block;
+    max-width: 100%;
+  }
+  .citation-slip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px 7px;
+    max-width: 100%;
+    padding: 4px 7px;
+    text-align: left;
+    border-width: 1px;
+    border-radius: 4px 7px 4px 6px;
+    box-shadow: 2px 2px #562638;
+    transform: none;
+    animation: none;
+  }
+  .citation-slip strong { margin: 0; font-size: 12px; }
+  .citation-slip b { color: #612039; font-size: 12px; }
+  .citation-slip .citation-reason {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }

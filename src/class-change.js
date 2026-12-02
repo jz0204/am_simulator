@@ -167,7 +167,20 @@ export function checkStop(t, dt, x, z, riding, speed, graph) {
 export function setupClassChange(sim, updateMode, chooseLevel) {
   const el = (id) => document.getElementById(id),
     panel = el("class-hud"),
-    quick = el("class-quick");
+    quick = el("class-quick"),
+    summary = el("run-summary"),
+    notice = el("citation-flash");
+  let citationTimer;
+  function clearCitation() {
+    clearTimeout(citationTimer);
+    notice.replaceChildren();
+  }
+  summary.onclick = () => {
+    summary.setAttribute(
+      "aria-expanded",
+      String(summary.getAttribute("aria-expanded") !== "true"),
+    );
+  };
   quick.hidden = false;
   sim.onRideChange = updateMode;
   const history = [];
@@ -238,18 +251,24 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     );
     Object.assign(t, { navigate, guide, lastX: x, lastZ: z });
     t.onCitation = (reason, points) => {
-      const notice = el("citation-flash");
+      clearCitation();
       const line = document.createElement("div");
       line.className = "citation-slip";
       const callout = document.createElement("strong");
       callout.textContent = reason === "Rolled stop" ? "Brake check!" : "Sidewalk slip!";
       const detail = document.createElement("span");
-      detail.textContent = reason + " · −" + points + " points";
-      line.append(callout, detail);
+      detail.className = "citation-reason";
+      detail.textContent = reason + " · ";
+      const deduction = document.createElement("b");
+      deduction.textContent = "−" + points + " points";
+      line.append(callout, detail, deduction);
       notice.append(line);
-      setTimeout(() => line.remove(), 3200);
+      citationTimer = setTimeout(clearCitation, 3200);
     };
-    el("citation-flash").replaceChildren();
+    clearCitation();
+    summary.setAttribute("aria-expanded", "false");
+    el("run-destination").textContent = classes[index].room;
+    summary.setAttribute("aria-label", classes[index].room + ", class details and run controls");
     updateMode();
     sim.activity.localBody.grace = 4;
     sim.clearDroppedScooter();
@@ -287,7 +306,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     sim.clearDroppedScooter();
     sim.trip = null;
     el("class-start").disabled = false;
-    el("citation-flash").replaceChildren();
+    clearCitation();
     sim.setArrival(null);
     quick.hidden = false;
     el("traffic-quick").hidden = false;
@@ -382,7 +401,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     }
     el("class-violations").textContent = String(t.violations);
     el("class-session").textContent = sessionViolations
-      ? " · Session " + sessionViolations
+      ? "Session " + sessionViolations
       : "";
     if (t.status === "won") {
       if (el("class-result").hidden) {
@@ -406,6 +425,8 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
 
     if (!active && !t.finished) {
       t.finished = true;
+      clearCitation();
+      summary.setAttribute("aria-expanded", "true");
       el("class-start").disabled = false;
       sim.releaseMouse();
       sim.clearDroppedScooter();
