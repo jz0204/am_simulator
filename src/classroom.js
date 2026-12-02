@@ -5,7 +5,7 @@ import { createPlayer } from "./player.js";
 
 // A representative teaching room seen on arrival. The board and furniture
 // follow the lesson; the campus map keeps the outdoor entrance coordinates.
-export function classroomView() {
+export function classroomView(look) {
   const scene = new T.Scene();
   scene.background = new T.Color("#c3cdd1");
   const camera = new T.PerspectiveCamera(54, 1, 0.1, 40);
@@ -147,7 +147,7 @@ export function classroomView() {
   );
   board.position.set(0, 2.11, -6.18);
   scene.add(board);
-  const student = createPlayer(scene);
+  const student = createPlayer(scene, look?.shirt, look?.variant);
   student.root.visible = true;
   student.pose(new T.Vector3(0.05, 0, 3.75), -0.12, 0, false, 0, null);
   let previous;

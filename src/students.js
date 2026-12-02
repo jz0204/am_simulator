@@ -466,9 +466,9 @@ export function studentPose(
     riding ? -0.034 : 0,
   );
   t.rotation.set(
-    riding ? 0.065 : amount * 0.029,
+    riding ? 0.065 : amount * 0.029 + tuck * 0.29,
     0,
-    riding ? lean * 0.055 + bump * 0.105 : 0,
+    riding ? lean * 0.055 + bump * 0.105 : tuck * 0.09,
   );
   if (riding) {
     t.updateMatrix();
@@ -487,7 +487,11 @@ export function studentPose(
     if (tuck > 0) {
       hip.rotation.x -= tuck * (0.68 + 0.18 * side);
       knee.rotation.x += tuck * (1.08 - 0.15 * side);
-      arm.rotation.set(-0.85 * tuck, 0, side * (0.07 + 0.91 * tuck));
+      arm.rotation.set(
+        (-1.08 + side * 0.28) * tuck,
+        side * tuck * 0.25,
+        side * (0.07 + 0.91 * tuck),
+      );
       elbow.rotation.set(-0.16 - 0.82 * tuck, 0, 0);
     } else if (riding) grip(arm, elbow, side);
     else {

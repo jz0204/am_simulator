@@ -191,3 +191,58 @@ test("walking and riding arrivals leave the collision grid at the entrance", () 
     assert.equal(activity.grid.hit(a.x, a.z, 0, FOOT), null);
   }
 });
+
+test("perpendicular cars take turns crossing the same junction", () => {
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, -35],
+      [0, 0],
+      [0, 35],
+      [-35, 0],
+      [35, 0],
+    ],
+    ways: [
+      [2, 7, 9, 0, 1, 2],
+      [2, 7, 9, 3, 1, 4],
+    ],
+  });
+  const activity = new CampusActivity(
+    graph,
+    new Transit([]),
+    () => 0,
+    () => false,
+    null,
+  );
+  const cars = [0, 3].map((from, i) => {
+    const edge = graph.out[from][0];
+    const car = {
+      id: i + 1,
+      mode: 1,
+      edge,
+      s: 24 - i * 2,
+      offset: 0,
+      yaw: Math.atan2(edge.dx, edge.dz),
+      speed: 7,
+      cruise: 1,
+      gait: 0,
+      wait: 0,
+      cooldown: 0,
+      bump: 0,
+      detour: graph.out[1].find((e) => e.b === (i ? 4 : 2)),
+    };
+    activity.position(car);
+    return car;
+  });
+  activity.actors = cars;
+  activity.rebuild([]);
+  let yielded = false;
+  const crossed = new Set();
+  for (let i = 0; i < 110; i++) {
+    activity.move(0.05, { x: 100, z: 100 }, false);
+    for (const car of cars) if (car.edge.a === 1) crossed.add(car.id);
+    if (cars[1].edge.a === 3 && cars[1].speed < 4) yielded = true;
+  }
+  assert.ok(yielded);
+  assert.equal(crossed.size, 2);
+  assert.equal(activity.contacts, 0);
+});

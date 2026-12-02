@@ -47,13 +47,37 @@ export function createPlayer(scene, shirtColor = "#732f40", variant = 0) {
   let phase = 0;
   return {
     root,
+    setLook(variant, shirt) {
+      const parts = studentParts(variant, shirt);
+      for (const [key, bones] of Object.entries(rig.bones)) {
+        const meshes = bones.flatMap((bone) =>
+          bone.children.filter((child) => child.isMesh),
+        );
+        const old = meshes[0]?.geometry;
+        for (const mesh of meshes) mesh.geometry = parts[key];
+        old?.dispose();
+      }
+    },
+    showDroppedScooter(drop) {
+      if (!drop) {
+        root.add(scooter);
+        scooter.position.set(0, 0, 0);
+        scooter.rotation.set(0, Math.PI, 0);
+        scooter.visible = false;
+        return;
+      }
+      scene.add(scooter);
+      scooter.position.set(drop.x, drop.y + 0.21, drop.z);
+      scooter.rotation.set(0, drop.yaw + Math.PI, 1.26, "YXZ");
+      scooter.visible = true;
+    },
     pose(position, yaw, travel, riding, steer, fall) {
       phase += Math.min(travel, 0.9) * 3.4;
       root.position.copy(position);
       root.rotation.y = yaw;
       rig.root.rotation.set(fall?.pitch || 0, Math.PI, fall?.roll || 0, "YXZ");
       rig.root.position.y = (fall?.height || 0) + 0.18 * (fall?.tuck || 0);
-      scooter.visible = riding && !fall;
+      if (scooter.parent === root) scooter.visible = riding && !fall;
       contact.scale.set(0.75, riding ? 1.36 : 0.72, 1);
       studentPose(
         rig,

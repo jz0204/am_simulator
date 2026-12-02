@@ -23,11 +23,21 @@ function layer(scene, geometry, cap, mat = material) {
   scene.add(m);
   return m;
 }
-function place(m, x, y, z, yaw, color = identity, pitch = 0, scale = 1) {
+function place(
+  m,
+  x,
+  y,
+  z,
+  yaw,
+  color = identity,
+  pitch = 0,
+  scale = 1,
+  roll = 0,
+) {
   if (m.count >= m.instanceMatrix.count) return;
   temp.rotation.order = "YXZ";
   temp.position.set(x, y, z);
-  temp.rotation.set(pitch, yaw, 0, "YXZ");
+  temp.rotation.set(pitch, yaw, roll, "YXZ");
   temp.scale.setScalar(scale);
   temp.updateMatrix();
   m.setMatrixAt(m.count, temp.matrix);
@@ -452,6 +462,9 @@ export function makeTrafficModels(scene) {
           a.z,
           a.yaw,
           color,
+          fall?.pitch || 0,
+          1,
+          fall?.roll || 0,
         );
         if (riding) place(distantScooter, a.x, h + lift, a.z, a.yaw);
         return;

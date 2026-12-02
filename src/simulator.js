@@ -1,3 +1,4 @@
+import { fieldExit, plazaExit } from "./kyle-gate.js";
 import { touchesBuilding } from "./collisions.js";
 import { createArrival } from "./arrival.js";
 import { classroomView } from "./classroom.js";
@@ -383,8 +384,9 @@ export class Simulator {
       }
     return this.place.walk;
   }
-  spawn(x, z, lookX, lookZ) {
-    if (this.trip) failTrip(this.trip, "Fast travel ended the run");
+  spawn(x, z, lookX, lookZ, throughGate = false) {
+    if (this.trip && !throughGate)
+      failTrip(this.trip, "Fast travel ended the run");
     if (this.activity) this.activity.localBody.flight = null;
     this.recovery = 0;
     this.transition = null;
@@ -523,7 +525,21 @@ export class Simulator {
   setArrival(point) {
     this.arrival.set(point);
   }
+  parkClassScooter() {
+    if (this.trip?.status === "active" && !this.trip.scooter) {
+      const { x, z } = this.player;
+      this.trip.scooter = {
+        x,
+        z,
+        y: this.campus.walkHeight(x, z),
+        yaw: this.avatarYaw,
+      };
+      this.avatar?.showDroppedScooter(this.trip.scooter);
+    }
+  }
   knockedDown() {
+    this.parkClassScooter();
+    if (this.trip?.scooter) this.trip.findScooter = true;
     this.steering = 0;
     this.footVX = this.footVZ = 0;
     this.scooterSpeed = 0;
@@ -533,16 +549,32 @@ export class Simulator {
     this.onRideChange?.();
     this.invalidate();
   }
+  clearDroppedScooter() {
+    if (this.trip?.scooter) {
+      delete this.trip.scooter;
+      this.trip.findScooter = false;
+      this.avatar?.showDroppedScooter(null);
+      this.onRideChange?.();
+    }
+  }
   mountScooter() {
     if (this.activity.localBody.flight || this.recovery > 0) return;
     if (!this.walking) this.switchMode();
+    const drop = this.trip?.scooter;
+    if (drop) {
+      if (Math.hypot(drop.x - this.player.x, drop.z - this.player.z) > 1.65) {
+        this.trip.findScooter = true;
+        this.invalidate();
+        return;
+      }
+      this.clearDroppedScooter();
+    } else if (this.riding) this.parkClassScooter();
     this.footVX = this.footVZ = 0;
     this.steering = 0;
     this.riding = !this.riding;
     this.avatarYaw = this.yaw;
     this.scooterSpeed = 0;
-    if (this.riding && this.campus.onField(this.player.x, this.player.z))
-      this.gate();
+
     this.pitch = 0.16;
     this.invalidate();
   }
@@ -596,7 +628,7 @@ export class Simulator {
           this.campus.blocked(x, z) ||
           a.playerBlocked(x, z, this.avatarYaw, a.localBody.mode, a.localBody),
       );
-      if (!a.localBody.flight) this.recovery = 0.75;
+      if (!a.localBody.flight) this.recovery = 0.95;
       p.set(
         a.localBody.x,
         this.campus.walkHeight(a.localBody.x, a.localBody.z),
@@ -609,7 +641,7 @@ export class Simulator {
       vz: this.motionZ || 0,
       x: p.x,
       z: p.z,
-      yaw: this.avatarYaw,
+      yaw: this.avatarYaw + Math.PI,
       mode: this.riding ? 4 : 2,
     });
     this.motionX = this.motionZ = 0;
@@ -686,7 +718,7 @@ export class Simulator {
         Object.assign(a.localBody, {
           x: p.x,
           z: p.z,
-          yaw: this.avatarYaw,
+          yaw: this.avatarYaw + Math.PI,
           mode,
         });
         const result = resolveImpact(
@@ -695,6 +727,7 @@ export class Simulator {
           this.motionX,
           this.motionZ,
         );
+        a.onCollision?.(a.localBody, hit, result);
         if (result.second && hit.edge && this.trip?.status === "active")
           this.trip.knocked.add(hit.id);
         if (result.first) this.knockedDown();
@@ -707,6 +740,13 @@ export class Simulator {
       if (a.localBody.flight) break;
       if (z && !blocked(p.x, p.z + z / n)) p.z += z / n;
       if (a.localBody.flight) break;
+    }
+    if (
+      this.campus.onField(p.x, p.z) &&
+      Math.hypot(p.x - fieldExit[0], p.z - fieldExit[1]) < 2.3
+    ) {
+      this.gate();
+      return length;
     }
     p.y = this.campus.walkHeight(p.x, p.z);
     this.stepDistance = Math.hypot(p.x - oldX, p.z - oldZ);
@@ -757,9 +797,9 @@ export class Simulator {
     if (dist || turnDistance || pitch) this.invalidate();
   }
   gate() {
-    const d = Math.hypot(this.player.x - 175.4, this.player.z - 416.9);
-    if (d < 100) this.spawn(70, 289, 46, 180);
-    else this.spawn(177, 439, 146, 362);
+    if (this.campus.onField(this.player.x, this.player.z))
+      this.spawn(...plazaExit, 46, 180, true);
+    else this.spawn(177, 439, 146, 362, true);
   }
   zoom(scale) {
     if (this.walking) return;
@@ -975,7 +1015,7 @@ export class Simulator {
       const bearing =
         (Math.atan2(this.direction.x, -this.direction.z) / rad + 360) % 360;
       if (this.trip?.status === "won") {
-        this.drawClassroom ??= classroomView();
+        this.drawClassroom ??= classroomView(this.look);
         this.drawClassroom(
           this.renderer,
           this.camera.aspect,

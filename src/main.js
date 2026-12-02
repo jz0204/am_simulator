@@ -1,3 +1,5 @@
+import { welcomeScreen } from "./welcome.js";
+import { crashEffects } from "./crash-effects.js";
 import { setupClassChange } from "./class-change.js";
 import "./style.css";
 import { setupPlay } from "./play-panel.js";
@@ -14,7 +16,11 @@ mountIcons();
 for (const link of document.querySelectorAll("a[data-file]"))
   link.href = asset("/data/" + link.dataset.file);
 const $ = (id) => document.getElementById(id);
-const dialogs = [...document.querySelectorAll("dialog")];
+const welcome = $("welcome");
+welcome.addEventListener("cancel", (e) => e.preventDefault());
+welcome.showModal();
+const dialogs = [...document.querySelectorAll("dialog:not(#welcome)")];
+let comics;
 const pinBox = $("pins"),
   modeButton = $("mode-switch"),
   joystick = $("joystick");
@@ -250,7 +256,9 @@ function updateMode() {
   $("scooter-mode").setAttribute("aria-pressed", String(riding));
   $("scooter-mode").querySelector("span").textContent = riding
     ? "Dismount"
-    : "Ride a scooter";
+    : sim.trip?.scooter
+      ? "Pick up scooter"
+      : "Ride a scooter";
   $("scooter-brake").hidden =
     !riding || !matchMedia("(pointer:coarse)").matches;
   document.body.classList.toggle("walking", walking);
@@ -344,6 +352,7 @@ function renderPins(s) {
   });
 }
 function onState(s) {
+  comics?.update();
   state = s;
   s.trip = sim?.trip;
   if (!sim) return;
@@ -356,7 +365,6 @@ function onState(s) {
   if (!$("loading").hidden) {
     $("loading").hidden = true;
     document.body.classList.add("arrived");
-    sim.onArrival?.();
   }
   const renderSize = sim.canvas.width + " × " + sim.canvas.height + " px";
   if ($("render-size").textContent !== renderSize)
@@ -428,7 +436,9 @@ function onState(s) {
   const hideGate = !s.walking || d > 218;
   if (gate.hidden !== hideGate) gate.hidden = hideGate;
   if (!hideGate) {
-    const action = d < 100 ? "Exit to plaza" : "Enter field";
+    const action = sim.campus.onField(s.x, s.z)
+      ? "Exit to plaza"
+      : "Enter field";
     if (gate.textContent !== action) gate.textContent = action;
   }
 }
@@ -554,6 +564,7 @@ const moves = [
 ];
 window.addEventListener("keydown", (e) => {
   if (
+    welcome.open ||
     e.ctrlKey ||
     e.altKey ||
     e.metaKey ||
@@ -654,7 +665,6 @@ async function init() {
   if (!location.hash)
     index = places.findIndex((p) => p.id === "academic-building");
   visit(index, false);
-  if (!sim.flat) sim.switchMode();
   updateMode();
   if (!sim.flat) {
     setupPlay(sim, openDialog, updateMode);
@@ -662,10 +672,41 @@ async function init() {
   } else
     for (const id of ["simulation-open", "room-open", "controls-simulation"])
       $(id).hidden = true;
+  if (!sim.flat) {
+    comics = crashEffects(sim, $("comic-layer"), $("crash-sound"));
+    if (!sim.reduced) {
+      sim.camera.position
+        .sub(sim.controls.target)
+        .applyAxisAngle(sim.camera.up, 0.31)
+        .multiplyScalar(1.22)
+        .add(sim.controls.target);
+      sim.camera.position.y += 33;
+      sim.visit(places[index], true);
+      sim.transition.duration = 3100;
+    }
+  }
+  welcomeScreen(
+    welcome,
+    sim,
+    index,
+    (i, animate) => visit(i, animate),
+    () => {
+      if (!sim.flat) {
+        comics.enableAudio();
+        sim.visit(places[index], false);
+        sim.switchMode();
+        updateMode();
+      }
+      document.body.classList.add("exploring");
+      sim.canvas.focus({ preventScroll: true });
+      sim.onArrival?.();
+    },
+  );
   sim.start();
 }
 init().catch((error) => {
   console.error(error);
+  if (welcome.open) welcome.close();
   $("loading").innerHTML =
     'Campus data could not load. <button type="button">Retry</button>';
   $("loading").querySelector("button").onclick = () => location.reload();

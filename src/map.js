@@ -111,6 +111,20 @@ export class CampusMap {
       ctx.lineWidth = 2 * ratio;
       ctx.stroke();
     }
+    if (state?.trip?.scooter) {
+      const drop = state.trip.scooter;
+      ctx.fillStyle = "#ffd050";
+      ctx.strokeStyle = "#392a24";
+      ctx.lineWidth = 2 * ratio;
+      ctx.beginPath();
+      ctx.arc(px(drop.x), pz(drop.z), 8 * ratio, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#392a24";
+      ctx.font = "bold " + 10 * ratio + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("S", px(drop.x), pz(drop.z) + 3.5 * ratio);
+    }
     if (large) {
       ctx.font = 9 * ratio + 'px "IBM Plex Mono", monospace';
       ctx.fillStyle = "#d8d6bba8";

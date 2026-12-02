@@ -1822,3 +1822,205 @@ body:not(.arrived) #world {
     white-space: nowrap;
   }
 }
+
+#welcome[open] {
+  position: fixed;
+  inset: auto auto clamp(24px, 8vh, 90px) clamp(20px, 6vw, 100px);
+  margin: 0;
+  padding: 0;
+  width: min(390px, calc(100vw - 36px));
+  max-height: 92dvh;
+  background: #f7f3e9;
+  color: #332621;
+  border: 1px solid #ffe8c3;
+  border-radius: 14px;
+  box-shadow: 0 14px 65px #18100f55;
+}
+#welcome::backdrop {
+  background: linear-gradient(90deg, #21161962, transparent 75%);
+}
+body:has(#welcome[open]) #scene {
+  position: fixed;
+  inset: 0;
+}
+body:has(#welcome[open]) #scene > :not(#viewport),
+body:has(#welcome[open]) .masthead,
+body:has(#welcome[open]) .statusbar {
+  visibility: hidden;
+}
+.welcome-content {
+  padding: clamp(18px, 3vw, 30px);
+}
+.welcome-content h1 {
+  font: normal clamp(40px, 5vw, 60px) / 1 var(--serif);
+  margin: 9px 0;
+}
+.welcome-content p {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 4px 0 16px;
+  color: #5a5048;
+}
+.welcome-content label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.welcome-content select {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 14px;
+  padding: 7px;
+  color: #332621;
+  background: #fffaf2;
+  border: 1px solid #b9aa96;
+  border-radius: 5px;
+}
+.aggie-builder {
+  display: grid;
+  grid-template-columns: 30% 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  margin-bottom: 12px;
+  border-block: 1px solid #d3c5b5;
+}
+.aggie-builder[hidden] {
+  display: none;
+}
+.aggie-builder canvas {
+  width: 100%;
+  height: auto;
+  background: radial-gradient(ellipse at bottom, #c5b69b, #eae2d2 75%);
+  border-radius: 8px;
+}
+.aggie-builder > div {
+  display: grid;
+  gap: 8px;
+}
+#enter-campus {
+  width: 100%;
+  margin-top: 15px;
+  padding: 12px;
+  background: #662739;
+  color: white;
+  border: 0;
+  border-radius: 6px;
+  font:
+    600 15px "DM Sans",
+    sans-serif;
+}
+#enter-campus:disabled {
+  background: #7d706c;
+}
+@media (max-width: 600px) {
+  #welcome[open] {
+    inset: auto 0 16px;
+    margin-inline: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #welcome[open] {
+    animation: aggie-welcome 0.65s ease-out both;
+  }
+  .exploring #world {
+    animation: campus-enter 0.65s ease-out both;
+  }
+  @keyframes aggie-welcome {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes campus-enter {
+    from {
+      opacity: 0.3;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+#comic-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#comic-layer span {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+#comic-layer b {
+  display: block;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  transform: translateX(-50%) rotate(-7deg);
+  font:
+    italic 900 19px/1 "DM Sans",
+    sans-serif;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  color: #32222b;
+}
+.comic-yelp {
+  border: 2px solid #35242a;
+  border-radius: 50% 50% 52% 15%;
+  background: #fff7e7;
+  padding: 8px 13px;
+  box-shadow: 2px 2px #33232a;
+}
+.comic-crash {
+  background: #ffd65d;
+  padding: 13px 17px;
+  clip-path: polygon(
+    0 24%,
+    20% 27%,
+    15% 0,
+    39% 17%,
+    56% 0,
+    65% 19%,
+    95% 5%,
+    87% 36%,
+    100% 52%,
+    85% 65%,
+    96% 96%,
+    69% 83%,
+    57% 100%,
+    43% 84%,
+    17% 99%,
+    19% 73%,
+    0 77%,
+    10% 52%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  #comic-layer b {
+    animation: impact-pop 0.8s ease-out both;
+  }
+  @keyframes impact-pop {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, 6px) scale(0.75);
+    }
+    18% {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1.08) rotate(-7deg);
+    }
+    85% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -14px) rotate(-4deg);
+    }
+  }
+}

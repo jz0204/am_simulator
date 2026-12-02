@@ -1,3 +1,4 @@
+import { gateLocal } from "./kyle-gate.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -460,6 +461,35 @@ function kyleField(scene, elevation, field) {
       m.box(s * 28, 0.65, z, 0.75, 1.3, 6, "#73384a");
     }
   }
+  const [gateX, gateZ] = gateLocal;
+  for (const side of [-1, 1]) {
+    m.box(gateX + side * 2.8, 1.85, gateZ, 0.22, 3.4, 0.28, "#653040");
+    m.box(gateX + side * 2.8, 2.95, gateZ, 0.28, 0.32, 0.32, "#f3dca1");
+  }
+  m.box(gateX, 3.5, gateZ, 5.9, 0.85, 0.28, "#572032");
+  m.sign(
+    gateX,
+    3.51,
+    gateZ + 0.151,
+    5.6,
+    0.69,
+    "EXIT  ·  PLAZA",
+    0,
+    "#572032",
+    "#fff0c7",
+  );
+  for (let step = 1; step <= 3; step++)
+    for (const side of [-1, 1])
+      m.box(
+        gateX + side * 0.36,
+        0.246,
+        gateZ + step * 1.9,
+        0.96,
+        0.03,
+        0.14,
+        "#ffe2a3",
+        side * -0.52,
+      );
   const group = m.finish(scene, 175.4, y + 1.0, 416.9, angle);
   const distant = seating(group, false);
   let close;

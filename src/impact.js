@@ -9,8 +9,17 @@ export function resolveImpact(a, b, vx, vz) {
     bz = b.vz ?? Math.cos(b.yaw) * (b.speed || 0);
   const closing = Math.max(0, (vx - bx) * nx + (vz - bz) * nz);
   const impulse = (1.22 * closing) / (1 / mass[a.mode] + 1 / mass[b.mode]);
-  const tumble = (body, sign, ux, uz) => {
+  const tumble = (body, other, sign, ux, uz) => {
     if (body.proxy || (body.mode !== 2 && body.mode !== 4)) return false;
+    // A rider overtaking a pedestrian from behind can stay on the deck.
+    // Use the pedestrian's facing and the actual approach, in either body order.
+    if (
+      body.mode === 4 &&
+      other.mode === 2 &&
+      -sign * (nx * Math.sin(other.yaw) + nz * Math.cos(other.yaw)) > 0.52 &&
+      -sign * (nx * ux + nz * uz) > 1
+    )
+      return false;
     const change = impulse / mass[body.mode];
     const sideways = Math.abs(
       nx * Math.cos(body.yaw) - nz * Math.sin(body.yaw),
@@ -24,8 +33,8 @@ export function resolveImpact(a, b, vx, vz) {
     );
   };
   return {
-    first: tumble(a, -1, vx, vz),
-    second: tumble(b, 1, bx, bz),
+    first: tumble(a, b, -1, vx, vz),
+    second: tumble(b, a, 1, bx, bz),
     closing,
   };
 }
@@ -81,13 +90,22 @@ export function stepFall(body, dt, blocked) {
 export function fallPose(body, yaw, recovery = 0) {
   const f = body.flight;
   if (!f && recovery <= 0) return null;
-  const blend = f ? Math.min(1, f.age / 0.24) : Math.min(1, recovery / 0.75);
-  const eased = blend * blend * (3 - 2 * blend);
+  const smooth = (n) => {
+    const t = Math.max(0, Math.min(1, n));
+    return t * t * (3 - 2 * t);
+  };
   const angle = (body.fallAngle ?? yaw) - yaw;
+  const lift = f ? smooth(f.age / 0.17) : 1;
+  const standing = f ? 0 : smooth((0.95 - recovery - 0.15) / 0.8);
+  const tilt =
+    lift * (1 - standing) * (f ? 1.16 + 0.26 * smooth(f.age / 0.49) : 1.42);
+  const brace = f
+    ? lift * (0.7 + 0.3 * Math.sin(Math.min(1, f.age / 0.65) * Math.PI))
+    : (1 - standing) * (0.75 + 0.25 * Math.sin(standing * Math.PI));
   return {
-    pitch: Math.cos(angle) * 1.23 * eased,
-    roll: -Math.sin(angle) * 1.23 * eased,
-    tuck: eased,
+    pitch: Math.cos(angle) * tilt,
+    roll: -Math.sin(angle) * tilt,
+    tuck: brace,
     height: f?.height || 0,
   };
 }

@@ -20,6 +20,15 @@ const poseOK = (p) =>
   p.every(Number.isFinite) &&
   inWorld(p[0], p[1]) &&
   (p[3] === 0 || p[3] === 1);
+function playerLook(look) {
+  return Number.isInteger(look?.variant) &&
+    look.variant >= 0 &&
+    look.variant < 4 &&
+    typeof look.shirt === "string" &&
+    /^#[0-9a-f]{6}$/i.test(look.shirt)
+    ? { variant: look.variant, shirt: look.shirt }
+    : undefined;
+}
 function settingsOK(s) {
   return (
     s &&
@@ -142,6 +151,7 @@ export class CampusRoom {
           id: c.peer,
           name: nameFor(msg.name),
           pose: msg.pose,
+          look: playerLook(msg.look),
         });
         if (isNew) this.emit();
       });
@@ -187,6 +197,7 @@ export class CampusRoom {
               id: p.id,
               name: nameFor(p.name),
               pose: p.pose,
+              look: playerLook(p.look),
             });
         const hostMember = members.get(prefix + code);
         if (!hostMember) return;
@@ -214,7 +225,12 @@ export class CampusRoom {
     this.sim.invalidate();
   }
   sendPose(c) {
-    if (c?.open) c.send({ name: this.name, pose: this.sim.roomPose() });
+    if (c?.open)
+      c.send({
+        name: this.name,
+        pose: this.sim.roomPose(),
+        look: this.sim.look,
+      });
   }
   tick() {
     if (this.role === "guest") {
@@ -230,7 +246,12 @@ export class CampusRoom {
       this.sim.simulate(Math.min(0.5, (now - this.lastTick) / 1000));
     this.lastTick = now;
     const players = [
-      { id: this.id, name: this.name, pose: this.sim.roomPose() },
+      {
+        id: this.id,
+        name: this.name,
+        pose: this.sim.roomPose(),
+        look: this.sim.look,
+      },
       ...this.members.values(),
     ];
     for (const [id, c] of this.connections) {

@@ -1,3 +1,4 @@
+import { fieldExit, plazaExit } from "./kyle-gate.js";
 import sidewalkMask from "./class-sidewalks.json" with { type: "json" };
 import { directions } from "./class-navigation.js";
 
@@ -156,7 +157,17 @@ export function setupClassChange(sim, updateMode) {
     const { x, z } = sim.player;
     index = nextIndex ?? nextClass(x, z, history);
     const entrance = sim.safePosition(...classes[index].entrance);
-    const navigate = directions(sim.network, entrance, sim.campus.blocked);
+    const route = directions(sim.network, entrance, sim.campus.blocked);
+    const navigate = (x, z) => {
+      if (!sim.campus.onField(x, z)) return route(x, z);
+      const outside = route(...plazaExit);
+      return {
+        points: [fieldExit, plazaExit, ...outside.points],
+        distance:
+          Math.hypot(x - fieldExit[0], z - fieldExit[1]) + outside.distance,
+        gate: true,
+      };
+    };
     const guide = navigate(x, z);
     const t = classTrip(index, entrance, guide.distance);
     Object.assign(t, { navigate, guide, lastX: x, lastZ: z });
@@ -166,6 +177,7 @@ export function setupClassChange(sim, updateMode) {
     }
     updateMode();
     sim.activity.localBody.grace = 4;
+    sim.clearDroppedScooter();
     sim.trip = t;
     recorded = 0;
     history.push(index);
@@ -200,6 +212,7 @@ export function setupClassChange(sim, updateMode) {
   el("result-next").onclick = start;
   el("class-again").onclick = quick.onclick;
   el("class-end").onclick = () => {
+    sim.clearDroppedScooter();
     sim.trip = null;
     sim.setArrival(null);
     quick.hidden = false;
@@ -243,7 +256,10 @@ export function setupClassChange(sim, updateMode) {
       );
     }
     const active = t.status === "active",
-      p = t.guide.points[0];
+      p =
+        t.findScooter && t.scooter
+          ? [t.scooter.x, t.scooter.z]
+          : t.guide.points[0];
     const dx = p[0] - sim.player.x,
       dz = p[1] - sim.player.z;
     const lesson = classes[index];
@@ -272,6 +288,16 @@ export function setupClassChange(sim, updateMode) {
         Math.round(Math.hypot(dx, dz)) +
         " m"
       : t.message;
+    if (active && t.guide.gate)
+      el("class-hint").textContent =
+        "Leave through the plaza exit · " +
+        Math.ceil(Math.hypot(dx, dz)) +
+        " m";
+    if (active && t.findScooter && t.scooter)
+      el("class-hint").textContent =
+        Math.hypot(dx, dz) <= 1.65
+          ? "Pick up your scooter · E or Ride"
+          : "Return to your scooter · " + Math.ceil(Math.hypot(dx, dz)) + " m";
     if (active && (sim.activity.localBody.flight || sim.recovery > 0))
       el("class-hint").textContent = "Getting up…";
     if (t.violations > recorded) {
@@ -304,6 +330,7 @@ export function setupClassChange(sim, updateMode) {
     el("class-notice").textContent =
       active && t.noticeTime > 0 ? t.citation : "";
     if (!active) {
+      sim.clearDroppedScooter();
       sim.setArrival(null);
       restore();
     }

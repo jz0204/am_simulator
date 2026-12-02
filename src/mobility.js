@@ -445,6 +445,48 @@ export class CampusActivity {
         if (!lanes.has(a.edge.id)) lanes.set(a.edge.id, []);
         lanes.get(a.edge.id).push(a);
       }
+    // Reserve the last few metres of a junction. A car on the crossing keeps
+    // its turn until its tail clears, so perpendicular queues can take turns.
+    this.crossings ??= new Map();
+    for (const [node, reservation] of this.crossings) {
+      const car = reservation.car;
+      if (car.edge.b === node && Math.abs(car.s - reservation.position) > 0.4) {
+        reservation.position = car.s;
+        reservation.moved = this.clock;
+      }
+      const stalled =
+        car.edge.b === node && this.clock - reservation.moved > 3.8;
+      if (stalled) car.yieldUntil = this.clock + 2.2;
+      if (
+        stalled ||
+        car.gone ||
+        !lanes.get(car.edge.id)?.includes(car) ||
+        (car.edge.b !== node && (car.edge.a !== node || car.s > 6)) ||
+        car.retries >= 3
+      )
+        this.crossings.delete(node);
+    }
+    const approaching = new Map();
+    for (const lane of lanes.values())
+      for (const car of lane) {
+        const e = car.edge,
+          distance = e.len - car.s;
+        if (
+          this.graph.nodes[e.b][2] === 2 ||
+          distance > 14 ||
+          car.yieldUntil > this.clock ||
+          car.gone ||
+          car.retries >= 3 ||
+          this.crossings.has(e.b) ||
+          this.graph.out[e.b].filter((next) => next.flags & CAR).length < 3
+        )
+          continue;
+        const other = approaching.get(e.b);
+        if (!other || distance < other.edge.len - other.s)
+          approaching.set(e.b, car);
+      }
+    for (const [node, car] of approaching)
+      this.crossings.set(node, { car, position: car.s, moved: this.clock });
     const localBuses = this.transit.buses.filter((b) =>
       this.centers.some((p) => Math.hypot(b.x - p.x, b.z - p.z) < 820),
     );
@@ -467,7 +509,7 @@ export class CampusActivity {
           const base = a.mode === SCOOTER && e.kind > 0 ? 2.15 : 0.23;
           a.offset = (a.z - e.z) * e.dx - (a.x - e.x) * e.dz - base;
           a.speed = 0;
-          a.cooldown = a.recovery = 0.75;
+          a.cooldown = a.recovery = 0.95;
         }
         this.grid.add(a);
         continue;
@@ -508,6 +550,9 @@ export class CampusActivity {
           if (forward > 0 && Math.abs(x * e.dz - z * e.dx) < 1.6)
             gap = Math.min(gap, forward - 3.1);
         }
+        const crossing = this.crossings.get(e.b)?.car;
+        if (crossing && crossing !== a && remaining > 3.5)
+          gap = Math.min(gap, remaining - 3.5);
         speed = Math.min(speed, Math.max(0, gap * 0.75));
         clearDistance = Math.max(0, gap);
       }
@@ -611,6 +656,7 @@ export class CampusActivity {
         a.bump = clamp(a.speed * 0.16, 0.18, 1);
         if (other) {
           const result = resolveImpact(a, other, vx, vz);
+          this.onCollision?.(a, other, result);
           if (result.second && other === this.localBody) this.onImpact?.();
         }
         a.speed = 0;
@@ -754,6 +800,7 @@ export class CampusActivity {
         this.blocked,
         (body, vx, vz, bus) => {
           const result = resolveImpact(bus, body, vx, vz);
+          this.onCollision?.(bus, body, result);
           if (result.second && body === this.localBody) this.onImpact?.();
         },
       );

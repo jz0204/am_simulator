@@ -94,7 +94,7 @@ test("class selection avoids nearby buildings and rotates destinations", () => {
   }
 });
 
-test("a rider can knock someone over, recover and remount in the same scored transfer", () => {
+test("rear impacts spare the rider and a later fall requires retrieving the same scooter", () => {
   const localBody = { x: 0, z: 0, yaw: 0, mode: 4 },
     victim = { id: 17, x: 0, z: 1, yaw: 0, mode: 2, edge: {} };
   const grid = new CollisionGrid();
@@ -120,14 +120,24 @@ test("a rider can knock someone over, recover and remount in the same scored tra
     invalidate() {},
   });
   sim.advance(0, 0.5);
-  assert.ok(victim.flight && localBody.flight);
+  assert.ok(victim.flight && !localBody.flight);
+  assert.equal(sim.trip.falls, 0);
+  assert.equal(sim.riding, true);
+  launch(localBody, 1, 0, 11);
+  sim.knockedDown();
+  const drop = sim.trip.scooter;
   assert.deepEqual([...sim.trip.knocked], [17]);
   assert.equal(sim.trip.falls, 1);
   sim.mountScooter();
   assert.equal(sim.riding, false);
   for (let k = 0; k < 30; k++) sim.simulate(0.1);
   assert.equal(localBody.flight, null);
+  assert.ok(Math.hypot(sim.player.x - drop.x, sim.player.z - drop.z) > 1.65);
   sim.mountScooter();
+  assert.equal(sim.riding, false);
+  sim.player.set(drop.x, drop.y, drop.z);
+  sim.mountScooter();
+  assert.equal(sim.trip.scooter, undefined);
   assert.equal(sim.riding, true);
   assert.equal(sim.trip.status, "active");
   assert.equal(sim.trip.violations, 0);
@@ -197,4 +207,15 @@ test("guidance keeps moving forward on a segment longer than the street search r
       navigate(x, 0).points[0][0] > x,
       "Guidance pointed backward at " + x,
     );
+});
+
+test("a fast rider striking a pedestrian from behind stays upright in either contact order", () => {
+  for (const reverse of [false, true]) {
+    const walker = { x: 0, z: 0, yaw: Math.PI, mode: 2, vz: -1 };
+    const rider = { x: 0, z: 0.8, yaw: Math.PI, mode: 4, vz: -12 };
+    if (reverse) resolveImpact(walker, rider, 0, -1);
+    else resolveImpact(rider, walker, 0, -12);
+    assert.ok(walker.flight);
+    assert.ok(!rider.flight);
+  }
 });

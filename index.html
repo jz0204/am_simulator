@@ -29,6 +29,40 @@
     />
   </head>
   <body>
+    <dialog id="welcome" aria-labelledby="welcome-title">
+      <div class="welcome-content">
+        <img src="/mark.svg" alt="" width="42" height="42" />
+        <h1 id="welcome-title">Howdy, Aggie.</h1>
+        <p>Choose your Aggie and where to begin exploring Texas A&amp;M.</p>
+        <div class="aggie-builder">
+          <canvas
+            width="240"
+            height="240"
+            aria-label="Preview of your Aggie"
+          ></canvas>
+          <div>
+            <label
+              >Appearance<select id="aggie-look">
+                <option value="0">Maroon cap</option>
+                <option value="1">Ponytail</option>
+                <option value="2">Short curls · navy pack</option>
+                <option value="3">Short curls · tan pack</option>
+              </select></label
+            >
+            <label
+              >Shirt<select id="aggie-shirt">
+                <option value="#732f40">Aggie maroon</option>
+                <option value="#d6bd96">Sandstone</option>
+                <option value="#496c85">Denim blue</option>
+                <option value="#536c4b">Live oak</option>
+              </select></label
+            >
+          </div>
+        </div>
+        <label>Start exploring at<select id="landing"></select></label>
+        <button id="enter-campus" disabled>Loading campus…</button>
+      </div>
+    </dialog>
     <header class="masthead">
       <a class="brand" href="#kyle-field" aria-label="Aggieland home"
         ><img src="/mark.svg" width="42" height="42" alt="" /><span
@@ -255,6 +289,7 @@
       <div id="loading" role="status">
         <span class="spinner"></span><span>Loading campus</span>
       </div>
+      <div id="comic-layer" aria-hidden="true"></div>
       <div id="toast" role="status"></div>
     </main>
     <footer class="statusbar">
@@ -452,10 +487,14 @@
           <p>
             Start here and take any route to class. The gold line updates as you
             move. Ride the street, walk the sidewalks and stop at signs. Crashes
-            cost time. Get back up and remount to continue. Violations cost
-            points. Reach the glowing ring before the bell.
+            cost time. Get up and walk back to your fallen scooter to remount.
+            Violations cost points. Reach the glowing ring before the bell.
           </p>
           <button id="class-start" class="settings-link">Run to class</button>
+          <label
+            ><input id="crash-sound" type="checkbox" checked /> Collision
+            sounds</label
+          >
           <details>
             <summary>Timetable and riding rules</summary>
             <p>

@@ -6,9 +6,13 @@ const blendAngle = (a, b, t) =>
   a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 const rounded = (x, scale = 10) => Math.round(x * scale) / scale;
 const colors = ["#344b6b", "#4c6243", "#74394d", "#8b6148", "#53577c"];
-function skin(scene, id, name) {
+function skin(scene, id, name, look) {
   const h = [...id].reduce((n, c) => n + c.charCodeAt(0), 0);
-  const avatar = createPlayer(scene, colors[h % colors.length], h % 4);
+  const avatar = createPlayer(
+    scene,
+    look?.shirt ?? colors[h % colors.length],
+    look?.variant ?? h % 4,
+  );
   const canvas = document.createElement("canvas");
   canvas.width = 384;
   canvas.height = 64;
@@ -147,6 +151,7 @@ export class SharedWorld {
     for (const {
       id,
       name,
+      look,
       pose: [x, z, yaw, riding],
     } of members.values()) {
       let p = this.people.get(id);
@@ -157,7 +162,7 @@ export class SharedWorld {
           yaw,
           proxy: true,
           position: new T.Vector3(),
-          avatar: skin(s.scene, id, name),
+          avatar: skin(s.scene, id, name, look),
         };
         this.people.set(id, p);
       }

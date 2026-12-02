@@ -890,7 +890,8 @@ export async function createCampus(
   }
   const walkHeight = (x, z) =>
     onField(x, z) ? fieldY : Math.max(ground(x, z), portico.height(x, z));
-  const blocked = (x, z) => portico.blocked(x, z) || buildingBlocked(x, z);
+  const blocked = (x, z) =>
+    !onField(x, z) && (portico.blocked(x, z) || buildingBlocked(x, z));
   const updateView = (p, focus, walking, quality) => {
     lighting.update(p, focus, quality);
     photography.update(p, focus, quality, ground);
