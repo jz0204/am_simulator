@@ -254,6 +254,8 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
   function start(level) {
     if (sim.runCountdown || sim.racePending) return;
     sim.runCountdown = true;
+    sim.endFlyover();
+    updateMode();
     sim.clearInput();
     clearTimeout(goTimer);
     go.hidden = true;
@@ -363,6 +365,8 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
   sim.prepareRace = (course, lane, token, finish) => {
     sim.clearInput();
     sim.runCountdown = true;
+    sim.endFlyover();
+    updateMode();
     if (!sim.walking) sim.switchMode();
     sim.riding = true;
     sim.scooterSpeed = 0;
@@ -397,6 +401,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     if (sim.trip?.raceToken) sim.onRaceExit?.();
     sim.clearDroppedScooter();
     sim.trip = null;
+    updateMode();
     el("class-start").disabled = false;
     clearFeedback();
     sim.setArrival(null);

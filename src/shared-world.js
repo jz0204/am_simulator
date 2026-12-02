@@ -102,8 +102,10 @@ export class SharedWorld {
       id,
       name,
       look,
-      pose: [x, z, yaw, riding, pitch, roll, height, tuck],
+      pose: [x, z, yaw, rideFlag, pitch, roll, height, tuck],
     } of members.values()) {
+      // Three.js skips a subtree only when visible is the boolean false.
+      const riding = rideFlag === 1;
       let p = this.people.get(id);
       if (!p) {
         p = {

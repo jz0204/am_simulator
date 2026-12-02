@@ -2423,7 +2423,8 @@ body.booting #scene {
   position: absolute;
   z-index: 5;
   top: 30%;
-  right: max(12px, env(safe-area-inset-right));
+  /* Keep the camera controls tappable when a nearby rider offers a race. */
+  right: calc(96px + env(safe-area-inset-right));
   max-width: min(270px, 56vw);
   padding: 8px 12px;
   border-radius: 8px;
@@ -2446,3 +2447,16 @@ body.booting #scene {
 .rider-marker.at-right { translate: calc(-100% - 10px) 0; }
 .rider-marker.at-right::before { left: auto; right: -9px; }
 #room-roster button { padding: 4px 8px; margin-left: 8px; color: #653148; text-decoration: underline; }
+
+
+.camera-tools .fly-mode {
+  min-width: 42px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font: 600 13px var(--sans, sans-serif);
+}
+.camera-tools .fly-mode[aria-pressed="true"] {
+  color: #322619;
+  background: #f1d59d;
+}

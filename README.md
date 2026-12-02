@@ -23,6 +23,7 @@ The production server serves the build and the shared public campus on port 3000
 ## Explore
 
 - Drag to orbit, use the + and − buttons or a mouse wheel to zoom, and right-drag or use WASD to pan. The arrow keys rotate the camera.
+- Select **Fly** or press **U** to see the campus from above. Use WASD or the touch pad to fly, and look around with the mouse or a swipe. Space and Shift raise and lower the camera. The + and − buttons also adjust height. **Return** takes you back to your Aggie. Starting a class run or multiplayer race closes the flyover.
 - On foot, use WASD to move at 5 m/s and hold Shift to sprint at 10.5 m/s. Push the touch pad fully forward to sprint on a phone. Drag or use the arrow keys to turn. The camera follows the student and moves closer near walls. Press **V** to switch between third person and orbit. At Kyle Field, **Exit to plaza** takes you out of the bowl. **Enter field** returns you to the turf.
 - Choose **Ride a scooter** or press **E** to mount or dismount. W accelerates, S brakes and then reverses, A and D steer, and Space brakes. On touchscreens, use the movement pad and brake button. The scooter reaches 17 m/s on pavement and 10 m/s on grass.
 - Open **Campus map** with **M**. Select **Entire campus**, tap a location, and choose **Walk here** or **Ride here**. Select an **AggieSpirit route** to see its alignment, stops and moving buses. Choose a named stop to explore it or **Watch bus** to follow a vehicle currently inside the map.

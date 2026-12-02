@@ -68,6 +68,7 @@ const pins = places.map((p, i) => {
 // riding or class-run action. The same binding supplies the visible keycap.
 const hudBindings = [
   ["mode-switch", "V"],
+  ["fly-mode", "U"],
   ["scooter-mode", "E"],
   ["scooter-bell", "J"],
   ["player-kick", "K"],
@@ -327,14 +328,19 @@ function updateMode() {
   const mouseHint = locked()
     ? "<kbd>Esc</kbd> Release mouse"
     : "<kbd>Enter</kbd> Mouse look";
-  $("scooter-mode").hidden = sim.flat;
+  const flying = Boolean(sim.flyover), fly = $("fly-mode");
+  fly.hidden = Boolean(sim.flat || sim.trip || sim.runCountdown);
+  fly.textContent = flying ? "Return" : "Fly";
+  fly.title = flying ? "Return to your Aggie (U)" : "Fly over campus (U)";
+  fly.setAttribute("aria-pressed", String(flying));
+  $("scooter-mode").hidden = sim.flat || flying;
   $("scooter-mode").setAttribute("aria-pressed", String(riding));
   $("scooter-mode").querySelector("span").textContent = riding
     ? "Dismount"
     : sim.trip?.scooter
       ? "Pick up scooter"
       : "Ride a scooter";
-  $("player-kick").hidden = sim.flat || !walking || riding;
+  $("player-kick").hidden = sim.flat || !walking || riding || flying;
   $("scooter-bell").hidden = !riding;
   $("scooter-brake").hidden =
     !riding || !matchMedia("(pointer:coarse)").matches;
@@ -347,14 +353,14 @@ function updateMode() {
     icon("arrow-up-right");
   $("mode-text").textContent = sim.flat
     ? "Aerial map"
-    : walking
+    : flying ? "Campus flyover" : walking
       ? riding
         ? "On a scooter"
         : "On foot"
       : "Orbit view";
   $("status-hints").innerHTML = sim.flat
     ? "<span>Drag to pan</span><span>Scroll to zoom</span>"
-    : riding
+    : flying ? (sim.touch ? "<span>Drag to look · pad to fly · + / − height</span>" : "<span>W A S D to fly</span><span>Space to rise · Shift to descend</span>") : riding
       ? "<span>W / S throttle</span><span>A / D steer</span><span>Space brake</span>" +
         (sim.touch ? "" : "<span>" + mouseHint + "</span>")
       : walking
@@ -364,7 +370,11 @@ function updateMode() {
           "</span><span>W A S D to move</span><span><kbd>Shift</kbd> Sprint</span>"
         : hintOrbit;
   joystick.hidden = !walking || !matchMedia("(pointer:coarse)").matches;
-  $("zoom-in").disabled = $("zoom-out").disabled = walking;
+  $("zoom-in").disabled = $("zoom-out").disabled = walking && !flying;
+  for (const [id, label] of [["zoom-in", flying ? "Fly higher" : "Zoom in"], ["zoom-out", flying ? "Fly lower" : "Zoom out"]]) {
+    $(id).title = label;
+    $(id).setAttribute("aria-label", label);
+  }
   gate.hidden =
     !walking ||
     !sim.player ||
@@ -435,6 +445,7 @@ function renderPins(s) {
   });
 }
 function onState(s) {
+  $("fly-mode").disabled = Boolean(sim?.racePending && !sim?.flyover);
   audio?.update();
   comics?.update();
   state = s;
@@ -474,7 +485,7 @@ function onState(s) {
     description =
       (s.bus.dwell ? "At " : "Next stop · ") +
       s.bus.route.stops[s.bus.nextStop][0];
-  } else if (s.walking) {
+  } else if (s.walking || s.flying) {
     const selected = places[index];
     const nearest =
       Math.hypot(selected.x - s.x, selected.z - s.z) < 105
@@ -505,7 +516,8 @@ function onState(s) {
     area = s.riding
       ? Math.round(Math.abs(s.speed) * 2.237) + " mph"
       : "On foot";
-    kicker = s.riding ? "SCOOTER" : "CAMPUS WALK";
+    kicker = s.flying ? "CAMPUS FLYOVER" : s.riding ? "SCOOTER" : "CAMPUS WALK";
+    if (s.flying) area = Math.round(s.alt) + " m above ground";
     description = !named && close ? nearest.description : "";
   }
   const signature = title + "|" + kicker + "|" + area + "|" + description;
@@ -541,6 +553,12 @@ function ride() {
   sim.canvas.focus({ preventScroll: true });
 }
 $("scooter-mode").onclick = ride;
+$("fly-mode").onclick = () => {
+  sim.toggleFlyover();
+  updateMode();
+  sim.canvas.focus({preventScroll: true});
+  sim.captureMouse();
+};
 const brake = $("scooter-brake");
 brake.onpointerdown = (e) => {
   e.preventDefault();
@@ -688,7 +706,7 @@ window.addEventListener("keydown", (e) => {
     sim.releaseMouse();
     return;
   }
-  if (moves.includes(k) || (k === " " && sim.riding)) {
+  if (moves.includes(k) || (k === " " && (sim.riding || sim.flyover))) {
     e.preventDefault();
     sim.keys.add(k);
     sim.invalidate?.();

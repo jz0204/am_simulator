@@ -560,7 +560,16 @@ function architecture(scene, data, ground) {
       );
     });
   };
-  return { blocked, buildingAt, updateCoping };
+  function roofAt(x, z) {
+    let top = ground(x, z);
+    for (const b of collision.get(Math.floor(x / 50) + "," + Math.floor(z / 50)) || []) {
+      if (b.water || !contains(b, x, z)) continue;
+      for (const point of b.r[0]) if (Number.isFinite(point[2])) top = Math.max(top, point[2]);
+      for (const [, height] of b.t || []) top = Math.max(top, height);
+    }
+    return top;
+  }
+  return { blocked, buildingAt, roofAt, updateCoping };
 }
 function streetDetails(scene, data, ground, lighting, graph) {
   const groups = new Map(),
@@ -857,6 +866,7 @@ export async function createCampus(
   const {
     blocked: buildingBlocked,
     buildingAt,
+    roofAt,
     updateCoping,
   } = architecture(scene, data, ground);
   const updateAreaTerrain = districtTerrain(
@@ -1000,6 +1010,7 @@ export async function createCampus(
     walkHeight,
     blocked,
     buildingAt,
+    roofAt,
     cameraArm,
     updateView,
     async prepareView(eye, focus, quality) {

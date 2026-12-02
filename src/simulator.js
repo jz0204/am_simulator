@@ -139,6 +139,7 @@ export class Simulator {
     this.chaseHead = 0;
     this.stepDistance = 0;
     this.walking = false;
+    this.flyover = null;
     this.riding = false;
     this.scooterSpeed = 0;
     this.steering = 0;
@@ -282,7 +283,7 @@ export class Simulator {
     let last = null;
     const look = (dx, dy) => {
       this.yaw -= dx * 0.004;
-      this.pitch = T.MathUtils.clamp(this.pitch + dy * 0.0034, -0.16, 0.98);
+      this.pitch = T.MathUtils.clamp(this.pitch + dy * 0.0034, this.flyover ? -0.55 : -0.16, this.flyover ? 1.5 : 0.98);
       this.invalidate();
     };
     document.addEventListener("pointerlockchange", () => {
@@ -446,6 +447,7 @@ export class Simulator {
     return this.place.walk;
   }
   spawn(x, z, lookX, lookZ, throughGate = false) {
+    this.endFlyover();
     if (this.trip && !throughGate)
       failTrip(this.trip, "Fast travel ended the run");
     if (this.activity) this.activity.localBody.flight = null;
@@ -536,7 +538,50 @@ export class Simulator {
       Math.abs(Math.sin(delta * 0.5)) > 0.008
     );
   }
+  toggleFlyover() {
+    if (this.flyover) { this.endFlyover(); return; }
+    if (this.trip || this.runCountdown || this.racePending || this.panel ||
+        this.activity.localBody.flight || this.recovery > 0) return;
+    if (!this.walking) this.switchMode();
+    this.clearInput();
+    this.riding = false;
+    this.kickUntil = 0;
+    this.avatar.pose(this.player, this.avatarYaw, 0, false, 0, null);
+    this.flyover = { focus: this.player.clone(), height: 95, pitch: this.pitch, yaw: this.yaw };
+    this.pitch = 0.78;
+    this.updateFlyover(0,0,0,0,0);
+    this.onRideChange?.();
+    this.invalidate();
+  }
+  endFlyover() {
+    if (!this.flyover) return;
+    this.pitch = this.flyover.pitch;
+    this.yaw = this.flyover.yaw;
+    this.flyover = null;
+    this.clearInput();
+    this.updateChase();
+    this.onRideChange?.();
+    this.invalidate();
+  }
+  updateFlyover(dt, dx, dz, turn, pitch) {
+    const flight = this.flyover, point = flight.focus;
+    this.yaw += turn * dt * 1.4;
+    this.pitch = clamp(this.pitch - pitch * dt, -0.55, 1.5);
+    const vertical = Number(this.keys.has(" ")) - Number(this.keys.has("shift"));
+    flight.height = clamp(flight.height + vertical * dt * 85, 30, 600);
+    const speed = clamp(flight.height * 0.85, 35, 170);
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    point.x = clamp(point.x + (dx*cos - dz*sin)*speed*dt, bounds.west+3, bounds.east-3);
+    point.z = clamp(point.z + (-dx*sin - dz*cos)*speed*dt, bounds.north+3, bounds.south-3);
+    point.y = this.campus.ground(point.x, point.z);
+    const y = Math.max(point.y + flight.height, this.campus.roofAt(point.x, point.z) + 8);
+    this.camera.position.set(point.x, y, point.z);
+    const horizontal = Math.cos(this.pitch);
+    this.camera.lookAt(point.x-sin*horizontal, y-Math.sin(this.pitch), point.z-cos*horizontal);
+    if (dx || dz || turn || pitch || vertical) this.invalidate();
+  }
   switchMode() {
+    this.endFlyover();
     if (this.walking) this.releaseMouse();
     if (this.trip) failTrip(this.trip, "Left street view");
     this.transition = null;
@@ -623,7 +668,7 @@ export class Simulator {
   kick() {
     const now = performance.now();
     if (
-      !this.walking || this.riding || this.panel ||
+      !this.walking || this.flyover || this.riding || this.panel ||
       this.activity.localBody.flight || this.recovery > 0 ||
       now < this.kickUntil || (this.trip && this.trip.status !== "active")
     ) return;
@@ -665,6 +710,7 @@ export class Simulator {
     }
   }
   knockedDown() {
+    this.endFlyover();
     this.kickUntil = 0;
     this.parkClassScooter();
     if (this.trip?.scooter) this.trip.findScooter = true;
@@ -686,6 +732,7 @@ export class Simulator {
     }
   }
   mountScooter() {
+    if (this.flyover) return;
     if (this.activity.localBody.flight || this.recovery > 0) return;
     if (!this.walking) this.switchMode();
     const drop = this.trip?.scooter;
@@ -963,6 +1010,11 @@ export class Simulator {
     else this.spawn(177, 439, 146, 362, true);
   }
   zoom(scale) {
+    if (this.flyover) {
+      this.flyover.height = clamp(this.flyover.height / scale, 30, 600);
+      this.invalidate();
+      return;
+    }
     if (this.walking) return;
     this.transition = null;
     this.controls.enabled = true;
@@ -1002,6 +1054,10 @@ export class Simulator {
     if (len > 1) {
       dx /= len;
       dz /= len;
+    }
+    if (this.flyover) {
+      this.updateFlyover(dt, dx, dz, turn, pitch);
+      return;
     }
     if (this.riding) {
       this.ride(dt, dx, dz, turn, pitch);
@@ -1108,7 +1164,7 @@ export class Simulator {
       const elapsed = this.lastDraw ? time - this.lastDraw : 0;
       const hasInput =
         (this.keys.size > 0 &&
-          !(this.keys.size === 1 && this.keys.has("shift"))) ||
+          (this.flyover || !(this.keys.size === 1 && this.keys.has("shift")))) ||
         this.stick.x !== 0 ||
         this.stick.z !== 0;
       let damped = false;
@@ -1143,7 +1199,7 @@ export class Simulator {
       } else {
         this.updateMovement(dt);
         if (this.walking) {
-          damped = this.updateChase(dt);
+          if (!this.flyover) damped = this.updateChase(dt);
           if (damped) this.dirty = true;
         } else damped = this.controls.update(dt);
       }
@@ -1169,8 +1225,8 @@ export class Simulator {
       }
       this.lastDraw = time;
       this.dirty = false;
-      const cp = this.camera.position,
-        t = this.walking ? this.player : this.controls.target;
+      const street = this.walking && !this.flyover, cp = this.camera.position,
+        t = this.flyover?.focus ?? (street ? this.player : this.controls.target);
       this.camera.getWorldDirection(this.direction);
       const bearing =
         (Math.atan2(this.direction.x, -this.direction.z) / rad + 360) % 360;
@@ -1183,7 +1239,7 @@ export class Simulator {
           this.lightName,
         );
       } else {
-        const span = this.walking
+        const span = street
           ? this.profile === "balanced"
             ? 62
             : 84
@@ -1200,14 +1256,14 @@ export class Simulator {
           1800,
         );
         const movingShadow =
-          this.walking &&
+          street &&
           shift > 0.22 &&
           (time - (this.lastShadowDraw || 0) > interval || !continuous);
         if (
           shift > span * 0.21 ||
           Math.abs(span - (this.shadowSpan || 0)) > 8 ||
           movingShadow ||
-          (this.walking &&
+          (street &&
             this.activityEnabled &&
             this.profile !== "mobile" &&
             time - (this.lastShadowDraw || 0) > Math.max(350, interval))
@@ -1240,27 +1296,28 @@ export class Simulator {
         }
         this.sky.position.copy(cp);
         if (!this.reduced) this.sky.material.uniforms.time.value = time * 0.001;
-        this.campus.updateView(cp, t, this.walking, this.profile, this.activity.clock);
+        this.campus.updateView(cp, t, street, this.profile, this.activity.clock);
         this.activity.update(
-          this.walking ? this.player : cp,
+          street ? this.player : cp,
           t,
-          this.walking,
+          street,
           this.profile,
-          !(this.walking && this.campus.onField(t.x, t.z)),
-          this.walking ? this.direction : undefined,
+          !(street && this.campus.onField(t.x, t.z)),
+          street ? this.direction : undefined,
         );
         this.campus.updateWater(this.camera, this.profile, time);
         this.arrival.update(this.reduced ? 0 : time * 0.001);
         this.renderer.render(this.scene, this.camera);
       }
       this.onState({
-        x: this.walking ? t.x : cp.x,
-        z: this.walking ? t.z : cp.z,
+        x: street ? t.x : cp.x,
+        z: street ? t.z : cp.z,
         focusX: t.x,
         focusZ: t.z,
         bearing,
         alt: cp.y - this.campus.ground(cp.x, cp.z),
-        walking: this.walking,
+        walking: street,
+        flying: Boolean(this.flyover),
         riding: this.riding,
         speed: this.scooterSpeed,
         bus: this.following,
