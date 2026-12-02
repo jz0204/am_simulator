@@ -14,6 +14,7 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createCampus } from "./campus.js";
 
+const kickDuration = 500;
 const rad = Math.PI / 180,
   up = new T.Vector3(0, 1, 0);
 export class Simulator {
@@ -44,6 +45,7 @@ export class Simulator {
     );
     for (const [x, z, yaw] of data.cars || [])
       sim.activity.parked.add({ x, z, yaw, mode: 1 });
+    sim.activity.onPlayerHit = (npc) => sim.awardKnockdown(npc, "bump");
     sim.activity.onImpact = () => sim.knockedDown();
     sim.arrival = createArrival(sim.scene, sim.campus.walkHeight);
     sim.avatar = createPlayer(sim.scene);
@@ -123,6 +125,9 @@ export class Simulator {
       this.invalidate();
     });
     this.keys = new Set();
+    this.kickUntil = 0;
+    this.roamPoints = 0;
+    this.roamKnockdowns = new WeakSet();
     this.stick = { x: 0, z: 0 };
     this.player = new T.Vector3();
     this.avatarYaw = 0;
@@ -460,6 +465,7 @@ export class Simulator {
     const follow = dt === undefined ? 1 : -Math.expm1(-16 * dt);
     const delta = this.avatarYaw - this.visualYaw;
     this.visualYaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * follow;
+    const kick = this.kickUntil ? clamp((this.kickUntil - performance.now()) / kickDuration, 0, 1) : 0;
     this.avatar.pose(
       p,
       this.visualYaw,
@@ -471,6 +477,7 @@ export class Simulator {
         this.avatarYaw + Math.PI,
         this.recovery,
       ),
+      kick,
     );
     this.stepDistance = 0;
     const pitch = clamp(this.pitch, -0.16, 0.98),
@@ -590,6 +597,46 @@ export class Simulator {
         yaw: this.avatarYaw,
       };
       this.avatar?.showDroppedScooter(this.trip.scooter);
+    }
+  }
+  awardKnockdown(npc, action) {
+    if (!npc.edge || (npc.mode !== 2 && npc.mode !== 4)) return;
+    const points = action === "kick" ? 10 : 5;
+    if (this.trip) {
+      if (this.trip.status !== "active" || this.trip.knocked.has(npc.id)) return;
+      this.trip.knocked.add(npc.id);
+      this.trip.score += points;
+    } else {
+      if (this.roamKnockdowns.has(npc)) return;
+      this.roamKnockdowns.add(npc);
+      this.roamPoints += points;
+    }
+    this.onBonus?.(action, points);
+  }
+  kick() {
+    const now = performance.now();
+    if (
+      !this.walking || this.riding || this.panel ||
+      this.activity.localBody.flight || this.recovery > 0 ||
+      now < this.kickUntil || (this.trip && this.trip.status !== "active")
+    ) return;
+    this.kickUntil = now + kickDuration;
+    this.invalidate();
+    const dx = -Math.sin(this.avatarYaw), dz = -Math.cos(this.avatarYaw);
+    for (const reach of [0.35, 0.62, 0.9]) {
+      const x = this.player.x + reach * dx, z = this.player.z + reach * dz;
+      if (touchesBuilding(this.campus.blocked, x, z, this.avatarYaw, 2)) return;
+      const npc = this.activity.playerBlocked(x, z, this.avatarYaw, 2);
+      if (!npc) continue;
+      if (npc.edge && launch(npc, dx * 4, dz * 4, 4.5)) {
+        this.activity.onCollision?.(this.activity.localBody, npc, {
+          first: false,
+          second: true,
+          closing: 4.5,
+        });
+        this.awardKnockdown(npc, "kick");
+      }
+      return;
     }
   }
   knockedDown() {
@@ -799,8 +846,7 @@ export class Simulator {
           });
         }
         a.onCollision?.(a.localBody, hit, result);
-        if (result.second && hit.edge && this.trip?.status === "active")
-          this.trip.knocked.add(hit.id);
+        if (result.second && result.fromFirst) this.awardKnockdown(hit, "bump");
         if (result.first) this.knockedDown();
         else this.scooterSpeed *= result.closing > 3 ? 0.25 : 0.8;
       }
@@ -1058,8 +1104,14 @@ export class Simulator {
           if (damped) this.dirty = true;
         } else damped = this.controls.update(dt);
       }
+      // Draw the final resting pose as the kick finishes, even when standing still.
+      if (this.kickUntil) {
+        this.dirty = true;
+        if (time >= this.kickUntil) this.kickUntil = 0;
+      }
       const continuous = Boolean(
-        this.transition ||
+        this.kickUntil ||
+          this.transition ||
           hasInput ||
           Math.hypot(this.footVX, this.footVZ) >= 0.05 ||
           damped ||

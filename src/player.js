@@ -71,7 +71,7 @@ export function createPlayer(scene, shirtColor = "#732f40", variant = 0, look) {
       scooter.rotation.set(0, drop.yaw + Math.PI, 1.26, "YXZ");
       scooter.visible = true;
     },
-    pose(position, yaw, travel, riding, steer, fall) {
+    pose(position, yaw, travel, riding, steer, fall, kick = 0) {
       phase += Math.min(travel, 0.9) * 3.4;
       root.position.copy(position);
       root.rotation.y = yaw;
@@ -88,6 +88,12 @@ export function createPlayer(scene, shirtColor = "#732f40", variant = 0, look) {
         0,
         fall?.tuck || 0,
       );
+      if (kick > 0 && !riding && !fall) {
+        const swing = Math.sin(kick * Math.PI);
+        rig.bones.thigh[1].rotation.x -= 1.45 * swing;
+        rig.bones.shin[1].rotation.x += 0.7 * swing * kick;
+        rig.bones.upperArm[0].rotation.x -= 0.4 * swing;
+      }
     },
   };
 }

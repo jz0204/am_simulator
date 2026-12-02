@@ -170,11 +170,37 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     quick = el("class-quick"),
     summary = el("run-summary"),
     notice = el("citation-flash");
-  let citationTimer;
-  function clearCitation() {
-    clearTimeout(citationTimer);
+  let feedbackTimer;
+  function clearFeedback() {
+    clearTimeout(feedbackTimer);
     notice.replaceChildren();
   }
+  function showFeedback(title, description, points, total) {
+    clearFeedback();
+    const line = document.createElement("div");
+    line.className = points > 0 ? "citation-slip bonus-slip" : "citation-slip";
+    const callout = document.createElement("strong");
+    callout.textContent = title;
+    const detail = document.createElement("span");
+    detail.className = "citation-reason";
+    detail.textContent = description + " · ";
+    const change = document.createElement("b");
+    change.textContent = (points > 0 ? "+" : "−") + Math.abs(points) + " points";
+    if (total !== undefined) change.textContent += " · " + total + " total";
+    line.append(callout, detail, change);
+    notice.append(line);
+    feedbackTimer = setTimeout(clearFeedback, points > 0 ? 2300 : 3200);
+  }
+  const cheers = {
+    kick: ["Nice kick!", "Gig ’em!", "Extra credit!"],
+    bump: ["Nice bump!", "Scoot happens!", "Class impact!"],
+  };
+  const nextCheer = { kick: 0, bump: 0 };
+  sim.onBonus = (action, points) => {
+    const lines = cheers[action];
+    showFeedback(lines[nextCheer[action]++ % lines.length], "Knockdown", points,
+      sim.trip ? undefined : sim.roamPoints);
+  };
   summary.onclick = () => {
     summary.setAttribute(
       "aria-expanded",
@@ -250,22 +276,9 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
       level,
     );
     Object.assign(t, { navigate, guide, lastX: x, lastZ: z });
-    t.onCitation = (reason, points) => {
-      clearCitation();
-      const line = document.createElement("div");
-      line.className = "citation-slip";
-      const callout = document.createElement("strong");
-      callout.textContent = reason === "Rolled stop" ? "Brake check!" : "Sidewalk slip!";
-      const detail = document.createElement("span");
-      detail.className = "citation-reason";
-      detail.textContent = reason + " · ";
-      const deduction = document.createElement("b");
-      deduction.textContent = "−" + points + " points";
-      line.append(callout, detail, deduction);
-      notice.append(line);
-      citationTimer = setTimeout(clearCitation, 3200);
-    };
-    clearCitation();
+    t.onCitation = (reason, points) =>
+      showFeedback(reason === "Rolled stop" ? "Brake check!" : "Sidewalk slip!", reason, -points);
+    clearFeedback();
     summary.setAttribute("aria-expanded", "false");
     el("run-destination").textContent = classes[index].room;
     summary.setAttribute("aria-label", classes[index].room + ", class details and run controls");
@@ -306,7 +319,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     sim.clearDroppedScooter();
     sim.trip = null;
     el("class-start").disabled = false;
-    clearCitation();
+    clearFeedback();
     sim.setArrival(null);
     quick.hidden = false;
     el("traffic-quick").hidden = false;
@@ -367,7 +380,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
       ? Math.round(t.guide.distance) + " m to class"
       : "Campus map";
     el("class-clock").textContent =
-      Math.ceil(t.remaining) + "s · " + t.score + "/100";
+      Math.ceil(t.remaining) + "s · " + t.score + " pts";
     el("class-arrow").hidden = !active;
     el("class-arrow").style.transform =
       "rotate(" + (Math.atan2(dx, -dz) + sim.yaw) + "rad)";
@@ -416,7 +429,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
       el("upcoming-room").textContent = upcoming.course + " · " + upcoming.room;
       el("result-people").textContent = t.knocked.size;
       el("result-falls").textContent = t.falls;
-      el("result-score").textContent = t.score + "/100";
+      el("result-score").textContent = t.score + " pts";
       el("result-violations").textContent = t.violations;
       el("result-time").textContent = Math.ceil(t.limit - t.remaining) + "s";
       el("result-early").textContent = Math.floor(t.remaining) + "s";
@@ -425,7 +438,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
 
     if (!active && !t.finished) {
       t.finished = true;
-      clearCitation();
+      clearFeedback();
       summary.setAttribute("aria-expanded", "true");
       el("class-start").disabled = false;
       sim.releaseMouse();

@@ -699,6 +699,8 @@ export class CampusActivity {
         if (other) {
           const result = resolveImpact(a, other, vx, vz);
           this.onCollision?.(a, other, result);
+          if (result.first && other === this.localBody && !result.fromFirst)
+            this.onPlayerHit?.(a);
           if (result.second && other === this.localBody) this.onImpact?.();
         }
         a.speed = 0;

@@ -46,6 +46,8 @@ export function resolveImpact(a, b, vx, vz) {
     );
   };
   return {
+    // Credit the body contributing more of the speed along the contact normal.
+    fromFirst: vx * nx + vz * nz >= -(bx * nx + bz * nz),
     first: tumble(a, b, -1, vx, vz),
     second: tumble(b, a, 1, bx, bz),
     closing,

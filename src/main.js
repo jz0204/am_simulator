@@ -65,6 +65,7 @@ const hudBindings = [
   ["mode-switch", "V"],
   ["scooter-mode", "E"],
   ["scooter-bell", "J"],
+  ["player-kick", "K"],
   ["stadium-gate", "B"],
   ["class-quick", "C"],
   ["traffic-quick", "Y", "level-dialog"],
@@ -324,6 +325,7 @@ function updateMode() {
     : sim.trip?.scooter
       ? "Pick up scooter"
       : "Ride a scooter";
+  $("player-kick").hidden = sim.flat || !walking || riding;
   $("scooter-bell").hidden = !riding;
   $("scooter-brake").hidden =
     !riding || !matchMedia("(pointer:coarse)").matches;
@@ -799,6 +801,7 @@ async function init() {
   if (!sim.flat) {
     audio = campusAudio(sim, $("crash-sound"), $("campus-music"));
     $("scooter-bell").onclick = audio.bell;
+    $("player-kick").onclick = () => sim.kick();
     comics = crashEffects(sim, $("comic-layer"), audio);
     await sim.campus.prepareView(
       sim.camera.position,

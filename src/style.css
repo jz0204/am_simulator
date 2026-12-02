@@ -2296,3 +2296,19 @@ body.booting #scene {
     clip-path: inset(50%);
   }
 }
+
+.bonus-slip {
+  background: #ccefa6;
+  border-color: #253d2d;
+  color: #163921;
+  box-shadow: 2px 2px #31523a;
+}
+.bonus-slip b { color: #24542f; }
+.walking:not(.class-running) #citation-flash {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(110px, env(safe-area-inset-right));
+  transform: none;
+  justify-items: start;
+}
+.walking:not(.class-running):has(.bonus-slip) .scene-location { visibility: hidden; }

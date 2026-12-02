@@ -155,7 +155,7 @@ test("rear impacts spare the rider and a later fall requires retrieving the same
   assert.equal(sim.riding, true);
   assert.equal(sim.trip.status, "active");
   assert.equal(sim.trip.violations, 0);
-  assert.equal(sim.trip.score, 100);
+  assert.equal(sim.trip.score, 105);
 });
 
 test("relative approach and side contact determine who falls", () => {
@@ -248,4 +248,35 @@ test("the comic citation fires once per continuous sidewalk offense", () => {
   assert.deepEqual(events, [["Sidewalk riding", 20]]);
   assert.equal(trip.score, 80);
   assert.equal(trip.status, "active");
+});
+
+test("a kick scores once per NPC and only after a successful knockdown", () => {
+  const npc = { id: 21, edge: {}, x: 0, z: -0.9, yaw: 0, mode: 2 };
+  const grid = new CollisionGrid();
+  grid.add(npc);
+  const awards = [];
+  const sim = Object.assign(Object.create(Simulator.prototype), {
+    walking: true, player: new Vector3(), avatarYaw: Math.PI, kickUntil: 0,
+    trip: classTrip(0, classes[0].entrance, 500),
+    campus: {blocked: () => false}, invalidate() {},
+    activity: {localBody: {}, playerBlocked: (...args) => grid.hit(...args)},
+    onBonus: (...args) => awards.push(args),
+  });
+  sim.kick();
+  assert.equal(npc.flight, undefined);
+  sim.avatarYaw = 0;
+  sim.kick(); // still cooling down from the miss
+  assert.equal(sim.trip.score, 100);
+  sim.kickUntil = 0;
+  sim.kick();
+  assert.ok(npc.flight);
+  assert.equal(sim.trip.score, 110);
+  npc.flight = null;
+  sim.kickUntil = 0;
+  sim.kick();
+  assert.deepEqual(awards, [["kick", 10]]);
+  sim.trip.status = "won";
+  sim.awardKnockdown({...npc, id: 22}, "bump");
+  assert.equal(sim.trip.score, 110);
+  assert.equal(sim.trip.violations, 0);
 });
