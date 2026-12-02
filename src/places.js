@@ -145,6 +145,22 @@ export const places = [
     description:
       "The Zachry Engineering Education Complex anchors the Engineering Quad near University Drive.",
   },
+  {
+    id: "blocker",
+    name: "Blocker Building",
+    area: "Architecture",
+    icon: "layers",
+    x: -12.5,
+    z: -654,
+    height: 12,
+    orbit: [123, 140, 20],
+    walk: [56, -600],
+    look: [-10, -635],
+    lat: 30.61958,
+    lon: -96.34208,
+    description:
+      "The John R. Blocker Building houses Mathematics and Statistics on Ireland Street. Approach the recessed south entrance to reach the BLOC classrooms.",
+  },
 ];
 
 export const numberFor = (i) => String(i + 1).padStart(2, "0");

@@ -580,6 +580,8 @@ document.addEventListener("fullscreenchange", () =>
 const lightIcons = ["sun", "sunset", "moon"];
 lightingNames.forEach((name, i) => {
   const b = document.createElement("button");
+  b.dataset.hudKey = String(i + 1);
+  b.setAttribute("aria-keyshortcuts", b.dataset.hudKey);
   b.setAttribute("role", "menuitemradio");
   b.setAttribute("aria-checked", String(name === usingLight));
   b.innerHTML = icon(lightIcons[i]) + name;
@@ -608,6 +610,13 @@ document.addEventListener("pointerdown", (e) => {
 $("time-menu").onkeydown = (e) => {
   const opts = [...$("time-menu").children],
     i = opts.indexOf(document.activeElement);
+  const byKey = opts.find((option) => option.dataset.hudKey === e.key);
+  if (byKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    e.stopPropagation();
+    byKey.click();
+    return;
+  }
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     opts[

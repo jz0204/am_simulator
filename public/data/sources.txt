@@ -61,3 +61,20 @@ https://polyhaven.com/a/grass_ground
 Rob Tuytel and Rico Cilliers — Island Tree 01
 https://polyhaven.com/a/island_tree_01
 https://polyhaven.com/license
+
+Student animation
+The distance-driven walking poses use retargeted samples of Walk_Loop from the Universal Animation Library by Quaternius, released under CC0 1.0.
+https://quaternius.com/packs/universalanimationlibrary.html
+https://github.com/J-Ponzo/gltf-universal-animation-library
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Architectural references for the original campus models
+John R. Blocker Building, Texas A&M Department of Mathematics
+https://www.math.tamu.edu/about/blocker.html
+Zachry Engineering Education Complex, Texas A&M University
+https://stories.tamu.edu/wp-content/uploads/2021/02/Zachry_003.jpg
+Evans Library Annex, Texas A&M University Libraries
+https://library.tamu.edu/medical-sciences/images/evans.jpg
+Albritton Bell Tower, Cushing Memorial Library and Archives
+https://www.flickr.com/photos/cushinglibrary/3228478939
+https://www.flickr.com/photos/cushinglibrary/3228479397

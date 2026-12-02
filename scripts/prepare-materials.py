@@ -137,6 +137,35 @@ def facade(style):
     surface.save(OUT / (style + "-relief.webp"), lossless=True, method=6)
 
 
+def library_facade():
+    # The Evans Annex elevation alternates deep-set ribbon glazing with warm,
+    # panel-jointed concrete spandrels. All colour and relief are procedural.
+    w, h = 768, 256
+    y, x = np.indices((h, w))
+    noise = np.random.default_rng(1968).normal(0, 2.4, (h, w))
+    shadow = 6 * np.exp(-((y - 15) / 9) ** 2)
+    tone = noise - shadow + 1.5 * np.cos(2 * np.pi * x / w)
+    rgb = Image.fromarray((np.array([192, 176, 161]) + tone[:, :, None]).clip(0, 255).astype("uint8"))
+    relief = Image.new("RGB", (w, h), (147, 12, 0))
+    paint, mask = ImageDraw.Draw(rgb), ImageDraw.Draw(relief)
+    for seam in range(0, w, w // 3):
+        paint.line((seam, 0, seam, h), fill=(152, 139, 127), width=2)
+    paint.rectangle((0, 37, w, 162), fill=(66, 65, 59))
+    mask.rectangle((0, 37, w, 162), fill=(87, 38, 0))
+    for bay in range(6):
+        left = bay * w // 6
+        for row in range(41, 158):
+            t = (row - 41) / 117
+            paint.line((left+3, row, left+w//6-3, row),
+                       fill=(int(86-18*t), int(99-21*t), int(99-19*t)))
+        mask.rectangle((left+3, 41, left+w//6-3, 157), fill=(88, 230, 0))
+        paint.line((left+2, 41, left+2, 157), fill=(136, 131, 118))
+        paint.line((left, 70, left+w//6, 70), fill=(78, 78, 69), width=2)
+        mask.line((left, 70, left+w//6, 70), fill=(112, 44, 0), width=2)
+    rgb.save(OUT / "library.webp", quality=89, method=6)
+    relief.save(OUT / "library-relief.webp", lossless=True, method=6)
+
+
 def paving():
     channels = []
     for material in ["asphalt_02", "concrete_floor_02", "grass_ground"]:
@@ -236,6 +265,7 @@ if __name__ == "__main__":
     foliage()
     masonry()
     paving()
+    library_facade()
     for style in ("brick", "stone", "glass", "garage", "small"):
         facade(style)
     for channel, name in (("Diffuse", "oak-bark"), ("Displacement", "oak-relief")):

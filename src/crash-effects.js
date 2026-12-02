@@ -1,7 +1,91 @@
+// Draw each kind of reaction without replacement. Crowded intersections have
+// enough consecutive impacts that independent random picks sound repetitive.
+const reactions = {
+  airborne: [
+    "I can see my dorm!",
+    "Extra air credit!",
+    "Unplanned layover!",
+    "Guess I’m a flyer.",
+    "Gravity graded that.",
+    "That’s my stop!",
+    "My backpack flew coach!",
+    "Howdy, altitude!",
+    "Is flight a lab credit?",
+    "Tell my TA I flew!",
+  ],
+  rider: [
+    "Scoot happens.",
+    "Handlebars, behave!",
+    "Who ordered the wobble?",
+    "I meant to park!",
+    "Steering is an elective.",
+    "Recalculating…",
+    "My bell said howdy!",
+    "That turn was curved.",
+  ],
+  pedestrian: [
+    "My coffee!",
+    "Howdy—whoa!",
+    "I yield! I yield!",
+    "Saved by the backpack!",
+    "Pop quiz?!",
+    "There goes my breakfast.",
+    "That woke me up!",
+    "Personal space, Ags!",
+  ],
+  transit: [
+    "Express to Oopsville.",
+    "Next stop: paperwork.",
+    "Mind the bonk.",
+    "Transfer denied.",
+    "Revised bus timetable.",
+    "A very local stop.",
+  ],
+  fender: [
+    "Parallel parking final.",
+    "The bumpers met.",
+    "That’ll buff out?",
+    "Group project energy.",
+    "An unscheduled carpool.",
+    "Awkward four-way Howdy.",
+  ],
+  sound: [
+    "KRAK!",
+    "KER-CHUNK!",
+    "BONK!",
+    "CLANG!",
+    "KA-THUNK!",
+    "SKRONK!",
+    "BWONK!",
+  ],
+};
+function comicDeck() {
+  const bags = new Map(),
+    previous = new Map();
+  return (kind) => {
+    let bag = bags.get(kind);
+    if (!bag?.length) {
+      bag = [...reactions[kind]];
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [bag[i], bag[j]] = [bag[j], bag[i]];
+      }
+      if (bag.at(-1) === previous.get(kind)) {
+        [bag[0], bag[bag.length - 1]] = [bag.at(-1), bag[0]];
+      }
+      bags.set(kind, bag);
+    }
+    const line = bag.pop();
+    previous.set(kind, line);
+    return line;
+  };
+}
+
 // Local, short-lived comic panels. Use the same contact result that drives physics.
 export function crashEffects(sim, layer, soundToggle) {
   let audio,
     last = -Infinity;
+  const draw = comicDeck();
   const active = new Set(),
     recent = new WeakMap();
   function enableAudio() {
@@ -75,20 +159,34 @@ export function crashEffects(sim, layer, soundToggle) {
     const human = [a.mode, b.mode].some((m) => m === 2 || m === 4);
     const el = document.createElement("b");
     el.className = human ? "comic-yelp" : "comic-crash";
-    el.textContent = human
-      ? result.first || result.second
-        ? "YIKES!"
-        : "Oof!"
-      : "CRUNCH!";
+    const toppled = result.first || result.second;
+    const kind = human
+      ? toppled
+        ? "airborne"
+        : a.mode === 4 || b.mode === 4
+          ? "rider"
+          : "pedestrian"
+      : a.mode === 8 || b.mode === 8
+        ? "transit"
+        : "fender";
+    const line = draw(kind);
+    el.textContent = human ? line : draw("sound");
+    if (!human) {
+      const caption = document.createElement("small");
+      caption.textContent = line;
+      el.append(caption);
+    }
+    const duration = 1000 + line.length * 24;
+    el.style.setProperty("--comic-time", duration + "ms");
     const anchor = document.createElement("span");
     anchor.append(el);
     layer.append(anchor);
-    const effect = { anchor, x, y, z };
+    const effect = { anchor, x, y, z, halfWidth: el.offsetWidth * 0.56 + 5 };
     active.add(effect);
     setTimeout(() => {
       anchor.remove();
       active.delete(effect);
-    }, 820);
+    }, duration);
     last = now;
     recent.set(a, now + 1450);
     recent.set(b, now + 1450);
@@ -105,8 +203,12 @@ export function crashEffects(sim, layer, soundToggle) {
         }
         const screen = sim.project(effect.x, effect.y, effect.z);
         effect.anchor.hidden = !screen.visible;
+        const left = Math.max(
+          effect.halfWidth,
+          Math.min(sim.viewWidth - effect.halfWidth, screen.x),
+        );
         effect.anchor.style.transform =
-          "translate(" + screen.x + "px," + screen.y + "px)";
+          "translate(" + left + "px," + screen.y + "px)";
       }
     },
   };

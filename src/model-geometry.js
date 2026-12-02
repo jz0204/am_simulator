@@ -28,8 +28,25 @@ export function loft(sections, sides = 12, exponent = 1) {
     }
   }
   const top = (sections.length - 1) * sides;
+  // Keep cap normals separate. A shared triangle fan puts a visible dark wedge
+  // on the side of sleeves, trouser legs and other short closed sections.
+  const lowerCap = pos.length / 3,
+    upperCap = lowerCap + sides;
+  for (const ring of [0, top]) {
+    for (let i = ring; i < ring + sides; i++) {
+      pos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+      uv.push(uv[i * 2], uv[i * 2 + 1]);
+    }
+  }
   for (let i = 1; i < sides - 1; i++)
-    indices.push(0, i + 1, i, top, top + i, top + i + 1);
+    indices.push(
+      lowerCap,
+      lowerCap + i + 1,
+      lowerCap + i,
+      upperCap,
+      upperCap + i,
+      upperCap + i + 1,
+    );
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));

@@ -31,22 +31,35 @@ const outfits = [
     bag: "#79604c",
   },
 ];
-const partNames = ["torso", "upperArm", "forearm", "thigh", "shin"];
+const partNames = ["torso", "upperArm", "forearm", "thigh", "shin", "foot"];
 export function studentParts(variant = 0, shirtColor) {
   const { denim, skin, hair, bag } = outfits[variant],
     shirt = shirtColor || outfits[variant].shirt;
   const cuff = new T.Color(shirt).multiplyScalar(0.82),
     stitch = "#b6a17d";
-  function body(b, c, part, oval) {
+  function body(b, c, part, fullOval) {
+    // Small locks, ears and eyes occupy only a handful of pixels at street distance.
+    function oval(x, y, z, w, h, d, color, tilt = 0) {
+      if (Math.max(w, h, d) >= 0.1)
+        return fullOval(x, y, z, w, h, d, color, tilt);
+      part(
+        new T.SphereGeometry(0.5, 8, 4).scale(w, h, d),
+        color,
+        x,
+        y,
+        z,
+        tilt,
+      );
+    }
     const section = (rings, color, x = 0, y = 0, z = 0, sides = 16, p = 1) =>
       part(loft(rings, sides, p), color, x, y, z);
     const seam = (a, e, r, color) => part(rod(a, e, r, r, 5), color, 0, 0, 0);
     section(
       [
-        [0.81, 0.155, 0.1],
+        [0.829, 0.14, 0.095],
         [0.87, 0.19, 0.138],
         [0.95, 0.18, 0.127],
-        [1.015, 0.16, 0.12],
+        [1.015, 0.151, 0.116],
       ],
       denim,
     );
@@ -56,10 +69,10 @@ export function studentParts(variant = 0, shirtColor) {
         [0.925, 0.181, 0.13],
         [0.944, 0.193, 0.145],
         [1.05, 0.172, 0.133],
-        [1.22, 0.184, 0.143, 0.007],
-        [1.34, 0.212, 0.151, 0.011],
-        [1.392, 0.216, 0.119],
-        [1.43, 0.151, 0.094],
+        [1.22, 0.17, 0.139, 0.007],
+        [1.34, 0.194, 0.133, 0.008],
+        [1.392, 0.197, 0.115],
+        [1.423, 0.149, 0.09],
         [1.455, 0.087, 0.076],
       ],
       shirt,
@@ -74,9 +87,9 @@ export function studentParts(variant = 0, shirtColor) {
     );
     section(
       [
-        [1.432, 0.086, 0.073],
-        [1.458, 0.086, 0.073],
-        [1.538, 0.066, 0.073, 0.003],
+        [1.432, 0.065, 0.065],
+        [1.458, 0.062, 0.067],
+        [1.548, 0.052, 0.062, 0.003],
       ],
       skin,
     );
@@ -87,82 +100,151 @@ export function studentParts(variant = 0, shirtColor) {
       ],
       cuff,
     );
+    // A broad cheek plane and narrower jaw leave room for a readable face at walking distance.
+    const cheeks = variant === 1 ? 0.092 : 0.099;
     section(
       [
-        [1.49, 0.046, 0.044, 0.024],
-        [1.515, 0.077, 0.079, 0.017],
-        [1.555, 0.101, 0.097, 0.013],
-        [1.61, 0.111, 0.109, 0.008],
-        [1.666, 0.115, 0.112],
-        [1.729, 0.109, 0.108, -0.002],
-        [1.773, 0.081, 0.077],
-        [1.786, 0.043, 0.045],
+        [1.508, 0.036, 0.038, 0.035],
+        [1.524, 0.058, 0.064, 0.026],
+        [1.548, 0.074, 0.079, 0.014],
+        [1.58, cheeks, 0.092, 0.005],
+        [1.613, cheeks + 0.003, 0.098],
+        [1.657, 0.098, 0.105, -0.003],
+        [1.692, 0.094, 0.104, -0.008],
+        [1.724, 0.074, 0.086, -0.009],
+        [1.741, 0.044, 0.055, -0.008],
       ],
       skin,
       0,
       0,
       0,
-      16,
+      18,
+      0.92,
     );
-    // A separate hairline leaves the forehead visible from the front.
-    section(
-      [
-        [1.692, 0.11, 0.1, -0.014],
-        [1.726, 0.117, 0.12, -0.008],
-        [1.767, 0.104, 0.104, -0.012],
-        [1.799, 0.057, 0.064, -0.018],
-      ],
-      hair,
-    );
-    oval(0, 1.657, -0.075, 0.203, 0.178, 0.11, hair);
+    const lips = new T.Color(skin).lerp(new T.Color("#874f42"), 0.4);
+    const lid = new T.Color(skin).multiplyScalar(0.77);
     for (const side of [-1, 1]) {
-      oval(side * 0.112, 1.608, 0, 0.039, 0.06, 0.037, skin);
-      oval(side * 0.048, 1.64, 0.108, 0.027, 0.011, 0.008, "#45332c");
+      oval(side * cheeks, 1.603, -0.002, 0.027, 0.047, 0.032, skin);
+      // Warm off-white leaves the eyes legible without making the pupils look like buttons.
+      const eyeX = side * 0.039;
+      oval(eyeX, 1.622, 0.091, 0.029, 0.01, 0.01, "#d5c4ad");
+      oval(eyeX, 1.622, 0.097, 0.01, 0.01, 0.006, "#44382f");
       seam(
-        [side * 0.027, 1.66, 0.108],
-        [side * 0.072, 1.661, 0.093],
-        0.0045,
+        [side * 0.024, 1.626, 0.097],
+        [side * 0.053, 1.625, 0.09],
+        0.0024,
+        lid,
+      );
+      seam(
+        [side * 0.024, 1.641, 0.1],
+        [side * 0.047, 1.645, 0.096],
+        0.0039,
         hair,
       );
+      seam(
+        [side * 0.047, 1.645, 0.096],
+        [side * 0.062, 1.641, 0.087],
+        0.0031,
+        hair,
+      );
+      seam([0, 1.559, 0.101], [side * 0.019, 1.558, 0.097], 0.0025, lips);
     }
-    oval(0, 1.611, 0.112, 0.046, 0.061, 0.052, skin);
-    seam([-0.024, 1.558, 0.107], [0.024, 1.558, 0.106], 0.0028, "#956858");
+    section(
+      [
+        [1.579, 0.009, 0.009, 0.099],
+        [1.584, 0.019, 0.015, 0.104],
+        [1.594, 0.014, 0.02, 0.106],
+        [1.618, 0.01, 0.012, 0.099],
+        [1.639, 0.007, 0.006, 0.098],
+      ],
+      skin,
+      0,
+      0,
+      0,
+      10,
+    );
+    // A cut hairline follows the nape, ears and temples on the same continuous shell.
+    const scalp = loft(
+      [
+        [0, 0.105, 0.113],
+        [0.32, 0.111, 0.118],
+        [0.63, 0.108, 0.118],
+        [0.84, 0.094, 0.102],
+        [1, 0.047, 0.061],
+      ],
+      18,
+    );
+    const pos = scalp.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        z = pos.getZ(i),
+        h = pos.getY(i);
+      const angle = ((i % 18) * Math.PI) / 9,
+        front = Math.cos(angle);
+      const line =
+        1.584 +
+        0.091 * Math.max(0, front) -
+        0.015 * Math.max(0, -front) +
+        0.023 * Math.abs(Math.sin(angle)) -
+        0.009 * Math.sin(3 * angle);
+      const beneathCap = variant === 0 ? 1 - h * 0.16 : 1;
+      pos.setXYZ(
+        i,
+        x * beneathCap,
+        line + ((variant === 0 ? 1.727 : 1.754) - line) * h,
+        z * beneathCap - 0.007,
+      );
+    }
+    scalp.computeVertexNormals();
+    part(scalp, hair, 0, 0, 0);
     if (variant === 0) {
       section(
         [
-          [1.702, 0.123, 0.123],
-          [1.718, 0.128, 0.129],
-          [1.761, 0.118, 0.117],
-          [1.797, 0.084, 0.092],
-          [1.817, 0.02, 0.021],
+          [1.67, 0.108, 0.117],
+          [1.686, 0.11, 0.119],
+          [1.725, 0.098, 0.106],
+          [1.748, 0.074, 0.085],
+          [1.765, 0.021, 0.025],
         ],
         "#65283c",
       );
-      oval(0, 1.711, 0.115, 0.234, 0.025, 0.177, "#552333");
+      oval(0, 1.684, 0.105, 0.19, 0.014, 0.148, "#552333", -0.045);
       for (const side of [-1, 1])
         seam(
-          [side * 0.081, 1.73, 0.087],
-          [side * 0.041, 1.799, 0.047],
-          0.0023,
-          "#aa7880",
+          [side * 0.069, 1.696, 0.088],
+          [side * 0.039, 1.748, 0.054],
+          0.0018,
+          "#a6737f",
         );
-      b(0, 1.746, 0.117, 0.012, 0.032, 0.006, "#e4dbcc");
-      b(0, 1.759, 0.119, 0.029, 0.008, 0.007, "#e4dbcc");
+      b(0, 1.708, 0.113, 0.009, 0.027, 0.004, "#ece2ce");
+      b(0, 1.717, 0.114, 0.022, 0.006, 0.005, "#ece2ce");
     } else if (variant === 1) {
-      oval(0, 1.689, -0.115, 0.128, 0.128, 0.144, hair);
-      oval(0, 1.58, -0.145, 0.113, 0.19, 0.101, hair, -0.16);
+      oval(0, 1.65, -0.116, 0.092, 0.088, 0.105, hair);
+      section(
+        [
+          [1.45, 0.019, 0.024, -0.154],
+          [1.483, 0.031, 0.035, -0.148],
+          [1.545, 0.042, 0.048, -0.147],
+          [1.595, 0.034, 0.038, -0.14],
+          [1.643, 0.026, 0.031, -0.136],
+        ],
+        hair,
+      );
+      oval(0, 1.625, -0.14, 0.064, 0.017, 0.063, cuff);
     } else {
-      for (let j = 0; j < 5; j++) {
-        const x = (j - 2) * 0.04;
+      const curlTone = new T.Color(hair).multiplyScalar(1.12);
+      // Flattened, overlapping locks give curls a hairline even in silhouette.
+      for (let j = 0; j < 11; j++) {
+        const a = j * 2.4;
+        const r = Math.sqrt(j / 11);
         oval(
-          x,
-          1.728,
-          0.078 - Math.abs(x) * 0.3,
-          0.07,
-          0.066,
+          Math.sin(a) * 0.085 * r,
+          1.743 - 0.047 * r * r,
+          Math.cos(a) * 0.099 * r - 0.006,
           0.078,
-          hair,
-          (j - 2) * 0.14,
+          0.048,
+          0.077,
+          j % 3 === 0 ? curlTone : hair,
         );
       }
     }
@@ -171,17 +253,17 @@ export function studentParts(variant = 0, shirtColor) {
       [
         [0.975, 0.122, 0.046],
         [1.008, 0.154, 0.059],
-        [1.104, 0.16, 0.066],
-        [1.304, 0.161, 0.064],
-        [1.365, 0.139, 0.055],
-        [1.4, 0.091, 0.035],
+        [1.104, 0.146, 0.077],
+        [1.275, 0.139, 0.075],
+        [1.344, 0.116, 0.058],
+        [1.383, 0.067, 0.031],
       ],
       bag,
       0,
       0,
-      -0.151,
+      -0.143,
       16,
-      0.63,
+      0.81,
     );
     section(
       [
@@ -199,19 +281,44 @@ export function studentParts(variant = 0, shirtColor) {
     );
     seam([-0.113, 1.156, -0.243], [0.109, 1.156, -0.243], 0.004, "#b3aaa0");
     b(0.087, 1.14, -0.25, 0.011, 0.034, 0.009, stitch, -0.16);
-    b(0, 1.267, -0.218, 0.061, 0.043, 0.01, "#ae906a");
+    b(0, 1.266, -0.22, 0.045, 0.027, 0.008, "#aa8963");
     for (const side of [-1, 1]) {
-      const strap = [
-        [side * 0.126, 1.32, -0.155],
-        [side * 0.135, 1.419, -0.064],
-        [side * 0.142, 1.416, 0.045],
-        [side * 0.137, 1.327, 0.122],
-        [side * 0.142, 1.168, 0.104],
-        [side * 0.153, 1.025, -0.063],
-      ];
-      for (let j = 1; j < strap.length; j++)
-        seam(strap[j - 1], strap[j], 0.017, "#3a4140");
-      b(side * 0.137, 1.228, 0.112, 0.041, 0.022, 0.014, "#87877b");
+      const waypoints = [
+        [side * 0.103, 1.322, -0.157],
+        [side * 0.11, 1.403, -0.08],
+        [side * 0.116, 1.445, -0.018],
+        [side * 0.117, 1.418, 0.076],
+        [side * 0.114, 1.345, 0.129],
+        [side * 0.123, 1.238, 0.124],
+        [side * 0.133, 1.179, 0.111],
+        [side * 0.166, 1.113, 0.063],
+        [side * 0.178, 1.067, -0.017],
+        [side * 0.143, 1.046, -0.119],
+      ].map((point) => new T.Vector3(...point));
+      const curve = new T.CatmullRomCurve3(waypoints);
+      const segments = 18,
+        sides = 5;
+      const strap = new T.TubeGeometry(curve, segments, 0.012, sides, false);
+      const vertices = strap.attributes.position;
+      const v = new T.Vector3();
+      for (let i = 0; i < vertices.count; i++) {
+        const axis = curve.getPointAt(Math.floor(i / (sides + 1)) / segments);
+        v.fromBufferAttribute(vertices, i).sub(axis);
+        vertices.setXYZ(
+          i,
+          axis.x + v.x * 1.5,
+          axis.y + v.y,
+          axis.z + v.z * 0.85,
+        );
+      }
+      strap.computeVertexNormals();
+      part(strap, "#424744", 0, 0, 0);
+      b(side * 0.124, 1.225, 0.132, 0.034, 0.015, 0.009, "#89877b");
+    }
+    if (variant === 0) {
+      const ink = "#d1c4af";
+      b(-0.066, 1.305, 0.135, 0.041, 0.007, 0.005, ink, 0, -0.26);
+      b(-0.066, 1.293, 0.135, 0.007, 0.026, 0.005, ink, 0, -0.26);
     }
     if (variant === 2 || variant === 3) {
       b(-0.086, 1.295, 0.15, 0.072, 0.069, 0.005, cuff);
@@ -239,11 +346,12 @@ export function studentParts(variant = 0, shirtColor) {
     p(
       loft(
         [
-          [-0.173, 0.07, 0.072],
-          [-0.16, 0.075, 0.079],
-          [-0.055, 0.085, 0.086],
-          [0.005, 0.077, 0.08],
-          [0.043, 0.05, 0.054],
+          [-0.173, 0.063, 0.066],
+          [-0.16, 0.064, 0.068],
+          [-0.055, 0.074, 0.078],
+          [0.005, 0.067, 0.072],
+          [0.03, 0.053, 0.056],
+          [0.046, 0.025, 0.032],
         ],
         12,
       ),
@@ -255,8 +363,8 @@ export function studentParts(variant = 0, shirtColor) {
     p(
       loft(
         [
-          [-0.173, 0.071, 0.073],
-          [-0.161, 0.076, 0.08],
+          [-0.173, 0.064, 0.067],
+          [-0.161, 0.065, 0.069],
         ],
         12,
       ),
@@ -304,7 +412,8 @@ export function studentParts(variant = 0, shirtColor) {
     p(
       loft(
         [
-          [-0.445, 0.063, 0.071, 0.013],
+          [-0.473, 0.043, 0.047, 0.009],
+          [-0.448, 0.065, 0.07, 0.01],
           [-0.385, 0.07, 0.078, 0.007],
           [-0.23, 0.082, 0.093],
           [-0.09, 0.097, 0.114],
@@ -323,11 +432,12 @@ export function studentParts(variant = 0, shirtColor) {
     p(
       loft(
         [
-          [-0.385, 0.056, 0.061],
-          [-0.342, 0.061, 0.067],
+          [-0.354, 0.046, 0.053],
+          [-0.334, 0.051, 0.059],
           [-0.217, 0.069, 0.076, -0.013],
           [-0.104, 0.076, 0.08, -0.015],
-          [0.022, 0.066, 0.073, 0.006],
+          [0.008, 0.065, 0.07, 0.006],
+          [0.037, 0.045, 0.051, 0.004],
         ],
         12,
         0.9,
@@ -337,50 +447,134 @@ export function studentParts(variant = 0, shirtColor) {
       0,
       0,
     );
-    p(
-      loft(
-        [
-          [-0.4, 0.063, 0.109, 0.038],
-          [-0.382, 0.068, 0.13, 0.044],
-          [-0.354, 0.068, 0.13, 0.044],
-          [-0.33, 0.061, 0.1, 0.028],
-          [-0.305, 0.053, 0.065, -0.006],
-        ],
-        12,
-        0.76,
-      ),
-      "#e3ded0",
-      0,
-      0,
-      0,
-    );
-    p(
-      loft(
-        [
-          [-0.421, 0.063, 0.132, 0.045],
-          [-0.395, 0.071, 0.136, 0.045],
-          [-0.388, 0.069, 0.135, 0.045],
-        ],
-        12,
-        0.72,
-      ),
-      "#a9a398",
-      0,
-      0,
-      0,
-    );
-    for (let j = 0; j < 3; j++)
-      b(
-        0,
-        -0.325 - j * 0.006,
-        0.05 + j * 0.022,
-        0.069,
-        0.007,
-        0.007,
-        "#f5f0e4",
-      );
   });
-  return { torso, upperArm, forearm, thigh, shin };
+  const foot = model((b, c, p) => {
+    p(
+      loft(
+        [
+          [-0.343, 0.046, 0.054, -0.008],
+          [-0.315, 0.043, 0.049, -0.009],
+          [-0.295, 0.044, 0.048, -0.01],
+        ],
+        10,
+      ),
+      "#c7c5bc",
+      0,
+      0,
+      0,
+    );
+    const upper = ["#b4aba0", "#aaa9a0", "#a5acac", "#b6ada1"][variant];
+    p(
+      loft(
+        [
+          [-0.399, 0.054, 0.116, 0.044],
+          [-0.386, 0.06, 0.128, 0.045],
+          [-0.367, 0.061, 0.123, 0.042],
+          [-0.346, 0.058, 0.109, 0.032],
+          [-0.319, 0.051, 0.073, 0.005],
+          [-0.3, 0.047, 0.056, -0.009],
+        ],
+        12,
+        0.8,
+      ),
+      upper,
+      0,
+      0,
+      0,
+    );
+    p(
+      loft(
+        [
+          [-0.421, 0.055, 0.132, 0.045],
+          [-0.402, 0.062, 0.137, 0.045],
+          [-0.389, 0.061, 0.135, 0.045],
+        ],
+        12,
+        0.77,
+      ),
+      "#ddd8c9",
+      0,
+      0,
+      0,
+    );
+    for (let j = 0; j < 3; j++) {
+      const y = -0.313 - j * 0.009,
+        z = 0.039 + j * 0.021;
+      b(0, y, z, 0.052, 0.005, 0.008, "#ede7dc", 0.29, 0, j % 2 ? 0.12 : -0.12);
+    }
+  });
+  foot.translate(0, 0.356, 0);
+  return { torso, upperArm, forearm, thigh, shin, foot };
+}
+// Bake the silhouette and outfit together so a distant shirt tint never reaches exposed skin.
+export function distantStudent(variant, riding) {
+  const { shirt, denim, skin, hair, bag } = outfits[variant];
+  return model((box, cylinder, part) => {
+    const section = (rings, color) => part(loft(rings, 7), color, 0, 0, 0);
+    const limb = (start, end, r1, r2, color) => {
+      const a = new T.Vector3(...start),
+        b = new T.Vector3(...end),
+        d = b.clone().sub(a);
+      const geo = new T.CylinderGeometry(r2, r1, d.length() + 0.025, 7);
+      geo.applyQuaternion(
+        new T.Quaternion().setFromUnitVectors(
+          new T.Vector3(0, 1, 0),
+          d.normalize(),
+        ),
+      );
+      a.lerp(b, 0.5);
+      part(geo, color, a.x, a.y, a.z);
+    };
+    section(
+      [
+        [0.84, 0.16, 0.11],
+        [0.96, 0.168, 0.12],
+        [1.28, 0.18, 0.127],
+        [1.37, 0.188, 0.112],
+        [1.415, 0.08, 0.073],
+      ],
+      shirt,
+    );
+    section(
+      [
+        [1.4, 0.053, 0.057],
+        [1.51, 0.054, 0.062],
+        [1.535, 0.077, 0.081],
+        [1.605, 0.093, 0.098],
+        [1.7, 0.084, 0.088],
+      ],
+      skin,
+    );
+    section(
+      [
+        [1.624, 0.096, 0.102, -0.004],
+        [1.686, 0.1, 0.104, -0.006],
+        [1.72, 0.061, 0.067],
+      ],
+      variant === 0 ? "#65283c" : hair,
+    );
+    if (variant === 0) box(0, 1.655, 0.098, 0.159, 0.016, 0.114, "#65283c");
+    if (variant === 1) box(0, 1.565, -0.122, 0.071, 0.14, 0.074, hair, -0.18);
+    box(0, 1.137, -0.139, 0.235, 0.351, 0.129, bag, 0.05);
+    for (const side of [-1, 1]) {
+      const z = riding ? side * 0.13 : side * 0.054,
+        x = side * (riding ? 0.052 : 0.093);
+      const knee = [x, 0.405, z * 0.66],
+        ankle = [x, 0.065, z];
+      limb([side * 0.089, 0.89, 0], knee, 0.093, 0.066, denim);
+      limb(knee, ankle, 0.067, 0.045, denim);
+      box(x, 0.041, z + 0.035, 0.111, 0.082, 0.226, "#c5c2b8");
+      const shoulder = [side * 0.186, 1.351, 0],
+        elbow = [side * 0.219, 1.096, riding ? -0.021 : side * 0.032];
+      const hand = riding
+        ? [side * 0.183, 0.99, 0.245]
+        : [side * 0.236, 0.837, side * 0.051 + 0.026];
+      const cuff = shoulder.map((v, i) => v + (elbow[i] - v) * 0.63);
+      limb(shoulder, cuff, 0.067, 0.064, shirt);
+      limb(cuff, elbow, 0.048, 0.042, skin);
+      limb(elbow, hand, 0.044, 0.029, skin);
+    }
+  });
 }
 export function studentRig() {
   const root = new T.Group(),
@@ -393,6 +587,7 @@ export function studentRig() {
     forearm: [],
     thigh: [],
     shin: [],
+    foot: [],
   };
   function joint(key, parent, x, y) {
     const bone = new T.Group();
@@ -402,10 +597,11 @@ export function studentRig() {
     return bone;
   }
   for (const s of [-1, 1]) {
-    const arm = joint("upperArm", torso, s * 0.211, 1.384);
+    const arm = joint("upperArm", torso, s * 0.192, 1.384);
     joint("forearm", arm, 0, -0.268);
     const hip = joint("thigh", torso, s * 0.098, 0.905);
-    joint("shin", hip, 0, -0.443);
+    const knee = joint("shin", hip, 0, -0.443);
+    joint("foot", knee, 0, -0.356);
   }
   return { root, bones };
 }
@@ -446,7 +642,52 @@ function grip(arm, elbow, side) {
   lower.applyQuaternion(unrotate.copy(arm.quaternion).invert());
   elbow.quaternion.setFromUnitVectors(palm, lower);
 }
-// The rig faces +Z. Poses are shared by the player and the instanced crowd.
+// Sagittal joint angles retargeted from Quaternius' CC0 Walk_Loop, sampled at
+// equal intervals through one stride. Channels are hip, knee, upper arm,
+// elbow and shoe pitch relative to a flat sole.
+// https://quaternius.com/packs/universalanimationlibrary.html
+const walkCycle = [
+  [-0.458, 0.243, 0.386, -0.567, -0.46],
+  [-0.506, 0.606, 0.408, -0.56, -0.13],
+  [-0.319, 0.535, 0.375, -0.575, 0],
+  [-0.049, 0.283, 0.27, -0.604, 0.04],
+  [0.002, 0.415, 0.112, -0.627, 0.26],
+  [0.014, 0.617, -0.047, -0.637, 0.5],
+  [0.177, 0.556, -0.154, -0.639, 0.63],
+  [0.252, 0.52, -0.134, -0.646, 0.69],
+  [-0.079, 1.114, 0.042, -0.656, 0.86],
+  [-0.548, 1.523, 0.222, -0.65, 0.95],
+  [-0.814, 1.368, 0.313, -0.621, 0.7],
+  [-0.704, 0.814, 0.357, -0.589, -0.13],
+];
+const ankleTarget = new T.Vector3();
+function deckStance(hip, knee, foot, side, pitch) {
+  // Solve to two staggered shoe positions on the deck. The ankle is 65 mm above the sole.
+  ankleTarget
+    .set(side * 0.047, 0.278, side * 0.148 - 0.04)
+    .applyMatrix4(localTorso);
+  const forward = ankleTarget.z - hip.position.z,
+    down = hip.position.y - ankleTarget.y;
+  const thighLength = 0.443,
+    calfLength = 0.356;
+  const bend = Math.acos(
+    T.MathUtils.clamp(
+      (down * down + forward * forward - thighLength ** 2 - calfLength ** 2) /
+        (2 * thighLength * calfLength),
+      -1,
+      1,
+    ),
+  );
+  knee.rotation.x = bend;
+  hip.rotation.x =
+    -Math.atan2(forward, down) -
+    Math.atan2(
+      calfLength * Math.sin(bend),
+      thighLength + calfLength * Math.cos(bend),
+    );
+  foot.rotation.x = -pitch - hip.rotation.x - knee.rotation.x;
+}
+// All street-level players and students share this rig and distance-driven phase.
 export function studentPose(
   rig,
   phase,
@@ -456,49 +697,79 @@ export function studentPose(
   bump = 0,
   tuck = 0,
 ) {
-  // Match the sole of the walking shoe to the ground and the rider to the deck.
-
   const { bones } = rig,
     t = bones.torso[0];
+  const stride =
+    T.MathUtils.euclideanModulo(phase / (2 * Math.PI), 1) * walkCycle.length;
+  const weight = Math.sin(phase) * amount;
   t.position.set(
-    0,
-    riding ? 0.183 : -0.035 + 0.014 * Math.abs(Math.sin(phase)) * amount,
-    riding ? -0.034 : 0,
+    riding ? 0 : weight * 0.018,
+    riding ? 0.14 : -0.035,
+    riding ? -0.05 : 0,
   );
   t.rotation.set(
-    riding ? 0.065 : amount * 0.029 + tuck * 0.29,
-    0,
-    riding ? lean * 0.055 + bump * 0.105 : tuck * 0.09,
+    riding ? 0.049 : tuck * 0.29,
+    riding ? 0 : weight * 0.045,
+    riding ? lean * 0.055 + bump * 0.085 : tuck * 0.09,
   );
   if (riding) {
     t.updateMatrix();
     localTorso.copy(t.matrix).invert();
   }
+  let sole = Infinity;
   for (let i = 0; i < 2; i++) {
     const side = i * 2 - 1,
-      swing = side * Math.sin(phase) * amount;
-    const hip = bones.thigh[i],
+      hip = bones.thigh[i],
       knee = bones.shin[i],
-      arm = bones.upperArm[i],
+      foot = bones.foot[i];
+    const arm = bones.upperArm[i],
       elbow = bones.forearm[i];
-    hip.position.x = side * (riding ? 0.069 : 0.098);
-    hip.rotation.x = riding ? -0.17 + side * 0.28 : -swing * 0.61;
-    knee.rotation.x = riding ? 0.23 : Math.max(0, -swing) * 0.73 + 0.036;
+    hip.position.x = side * (riding ? 0.051 : 0.094);
     if (tuck > 0) {
-      hip.rotation.x -= tuck * (0.68 + 0.18 * side);
-      knee.rotation.x += tuck * (1.08 - 0.15 * side);
+      hip.rotation.x = -tuck * (0.72 + 0.34 * side);
+      knee.rotation.x = 0.07 + tuck * (1.1 - 0.22 * side);
+      foot.rotation.x = -0.23 * tuck;
       arm.rotation.set(
         (-1.08 + side * 0.28) * tuck,
         side * tuck * 0.25,
         side * (0.07 + 0.91 * tuck),
       );
       elbow.rotation.set(-0.16 - 0.82 * tuck, 0, 0);
-    } else if (riding) grip(arm, elbow, side);
-    else {
-      arm.rotation.set(swing * 0.47, 0, side * 0.072);
-      elbow.rotation.set(-0.16 - 0.37 * amount, 0, 0);
+    } else if (riding) {
+      deckStance(hip, knee, foot, side, t.rotation.x);
+      grip(arm, elbow, side);
+    } else {
+      const frame = (stride + i * walkCycle.length * 0.5) % walkCycle.length;
+      const row = Math.floor(frame),
+        f = frame - row;
+      const a = walkCycle[row],
+        b = walkCycle[(row + 1) % walkCycle.length];
+      const angle = (channel, rest) =>
+        T.MathUtils.lerp(
+          rest,
+          T.MathUtils.lerp(a[channel], b[channel], f),
+          amount,
+        );
+      hip.rotation.x = angle(0, -0.04 + 0.034 * side);
+      knee.rotation.x = angle(1, 0.08 - 0.049 * side);
+      const shoePitch = angle(4, 0),
+        shinPitch = hip.rotation.x + knee.rotation.x;
+      foot.rotation.x = shoePitch - shinPitch;
+      arm.rotation.set(angle(2, 0.06 - 0.04 * side), 0, side * 0.088);
+      elbow.rotation.set(angle(3, -0.21 - 0.04 * side), 0, 0);
+      // The stance foot bears the player's weight as the other foot passes it.
+      const ankleY =
+        hip.position.y -
+        0.443 * Math.cos(hip.rotation.x) -
+        0.356 * Math.cos(shinPitch);
+      const soleY =
+        ankleY -
+        0.065 * Math.cos(shoePitch) -
+        Math.max(0.177 * Math.sin(shoePitch), -0.087 * Math.sin(shoePitch));
+      sole = Math.min(sole, soleY);
     }
   }
+  if (Number.isFinite(sole)) t.position.y = -sole;
   rig.root.updateMatrixWorld(true);
 }
 export function addStudentMeshes(rig, parts, material) {

@@ -1980,7 +1980,8 @@ body:has(#welcome[open]) .statusbar {
 }
 .comic-crash {
   background: #ffd65d;
-  padding: 13px 17px;
+  padding: 17px 34px;
+  text-align: center;
   clip-path: polygon(
     0 24%,
     20% 27%,
@@ -2002,9 +2003,17 @@ body:has(#welcome[open]) .statusbar {
     10% 52%
   );
 }
+#comic-layer small {
+  display: block;
+  margin-top: 3px;
+  font:
+    700 12px/1.2 "DM Sans",
+    sans-serif;
+  letter-spacing: 0;
+}
 @media (prefers-reduced-motion: no-preference) {
   #comic-layer b {
-    animation: impact-pop 0.8s ease-out both;
+    animation: impact-pop var(--comic-time, 1200ms) ease-out both;
   }
   @keyframes impact-pop {
     0% {

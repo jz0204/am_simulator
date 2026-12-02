@@ -38,3 +38,24 @@ test("standing shoes meet the terrain at the navigation origin", () => {
   const bounds = new Box3().setFromObject(rig.root, true);
   assert.ok(Math.abs(bounds.min.y) < 0.003);
 });
+
+test("walking transfers support between shoes and a mounted rider plants both feet on the deck", () => {
+  const rig = studentRig();
+  addStudentMeshes(rig, studentParts(2), new MeshBasicMaterial());
+  const bounds = new Box3(),
+    lift = [0, 0];
+  for (let i = 0; i < 24; i++) {
+    studentPose(rig, (i * Math.PI) / 12, 1, false);
+    const floor = rig.bones.foot.map((foot, side) => {
+      const y = bounds.setFromObject(foot, true).min.y;
+      lift[side] = Math.max(lift[side], y);
+      return y;
+    });
+    assert.ok(Math.abs(Math.min(...floor)) < 0.002);
+  }
+  assert.ok(lift.every((height) => height > 0.06));
+  studentPose(rig, 0, 0, true);
+  for (const foot of rig.bones.foot) {
+    assert.ok(Math.abs(bounds.setFromObject(foot, true).min.y - 0.213) < 0.002);
+  }
+});

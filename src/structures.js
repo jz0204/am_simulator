@@ -1,5 +1,6 @@
 import * as T from "three";
-import { facade } from "./materials.js";
+import { facadePlanes } from "./facade-planes.js";
+import { facade, facadeStyle } from "./materials.js";
 import { tiles, wallFoot } from "./world.js";
 
 // Keep only faces the street camera can reach, indexed by their plan bounds.
@@ -46,6 +47,78 @@ export function cameraObstructions() {
   return { add, arm };
 }
 
+// Survey walls can turn back under an overhang or terminate halfway up a
+// building. Only paired, coplanar rectangular faces are safe to dress.
+function findElevationPanel(
+  panels,
+  elevations,
+  a,
+  b,
+  c,
+  normal,
+  datum,
+  plane,
+  originX,
+  originZ,
+) {
+  for (const [p, q, r] of [
+    [a, b, c],
+    [b, c, a],
+    [c, a, b],
+  ]) {
+    if (p.y !== q.y) continue;
+    const length = Math.hypot(q.x - p.x, q.z - p.z);
+    if (length < 5 || Math.abs(r.y - p.y) < 3) return;
+    if (
+      Math.min(
+        Math.hypot(r.x - p.x, r.z - p.z),
+        Math.hypot(r.x - q.x, r.z - q.z),
+      ) > 0.04
+    )
+      return;
+    const ordered = p.x < q.x || (p.x === q.x && p.z < q.z);
+    const left = ordered ? p : q,
+      right = ordered ? q : p;
+    const bottom = Math.min(p.y, r.y),
+      top = Math.max(p.y, r.y);
+    const key = [left.x, left.z, right.x, right.z, bottom, top]
+      .map((v) => Math.round(v * 20))
+      .join(",");
+    const side = Math.sign(
+      (right.z - left.z) * normal.x - (right.x - left.x) * normal.z,
+    );
+    const lower = p.y === bottom,
+      leftCorner = Math.hypot(r.x - left.x, r.z - left.z) < 0.04;
+    const previous = panels.get(key);
+    if (
+      previous &&
+      previous.lower !== lower &&
+      previous.leftCorner !== leftCorner &&
+      previous.side === side
+    ) {
+      const rate =
+        ((right.x - left.x) * plane.tx + (right.z - left.z) * plane.tz) /
+        length;
+      elevations.push({
+        a: [left.x, left.z],
+        b: [right.x, right.z],
+        side,
+        bottom,
+        top,
+        datum,
+        baseU:
+          ((left.x - originX) * plane.tx +
+            (left.z - originZ) * plane.tz -
+            plane.origin) /
+          rate,
+        bayScale: Math.abs(rate) * plane.scale,
+      });
+      panels.delete(key);
+    } else panels.set(key, { lower, leftCorner, side });
+    break;
+  }
+}
+
 // The source scene separates architectural faces but has no façade photography.
 // Apply masonry to its elevations and the corresponding aerial tile to roof faces.
 export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
@@ -74,28 +147,41 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
     if (!groups.has(k)) groups.set(k, { id, style, pos: [], uv: [] });
     return groups.get(k);
   }
-  function triangle(id, style, normal, y0) {
+  function triangle(id, style, y0, plane, originX = 0, originZ = 0) {
     const g = batch(id, style),
-      tile = tiles[id],
-      horiz = Math.hypot(normal.x, normal.z) || 1;
+      tile = tiles[id];
     for (const p of [a, b, c]) {
       g.pos.push(p.x, p.y, p.z);
       if (style === "roof")
         g.uv.push((p.x - tile.x + 400) / 800, 1 - (p.z - tile.z + 400) / 800);
-      else
+      else if (plane)
         g.uv.push(
-          (normal.z * p.x - normal.x * p.z) / (horiz * 11),
+          (((p.x - originX) * plane.tx +
+            (p.z - originZ) * plane.tz -
+            plane.origin) *
+            plane.scale) /
+            11,
           (p.y - y0) / 3.8,
         );
+      else g.uv.push(0, 0);
     }
   }
   for (const [index, x, z, start, count] of data.structureIndex.objects) {
     const building = data.buildings[index],
       id = tileFor(x, z);
     if (id < 0) continue;
-    const floor = ground(x, z);
+    const floor = ground(x, z),
+      style = facadeStyle(building);
     building.entranceWalls = [];
     building.groundWalls = [];
+    building.elevations = [];
+    const panels = new Map(),
+      planes = facadePlanes(
+        points,
+        start,
+        count,
+        style === "glass" || style === "library" ? 11 / 6 : 2.75,
+      );
     let base = Infinity;
     for (let i = start; i < start + count; i++)
       base = Math.min(base, points[3 * i + 1] * 0.05);
@@ -112,6 +198,25 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       read(c, i + 2);
       const norm = u.subVectors(b, a).cross(v.subVectors(c, a)).normalize(),
         dy = Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y);
+      const plane = planes[(i - start) / 3];
+      if (
+        style !== "precast" &&
+        plane?.glazed &&
+        Math.abs(norm.y) < 0.015 &&
+        dy >= 3
+      )
+        findElevationPanel(
+          panels,
+          building.elevations,
+          a,
+          b,
+          c,
+          norm,
+          floor,
+          plane,
+          x,
+          z,
+        );
       const roof = norm.y > 0.6 && (a.y + b.y + c.y) / 3 > floor + 1.5;
       const localGrade = ground((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3);
       if (
@@ -192,13 +297,11 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       }
       triangle(
         id,
-        roof
-          ? "roof"
-          : dy < 0.78 || Math.abs(norm.y) > 0.65
-            ? "trim"
-            : building.s,
-        norm,
+        roof ? "roof" : plane?.glazed ? style : "trim",
         floor,
+        plane,
+        x,
+        z,
       );
     }
   }
@@ -212,7 +315,7 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
         const [x, z] = flat[tri[i]];
         p.set(x, high, z);
       });
-      triangle(id, "roof", u.set(0, 1, 0), 0);
+      triangle(id, "roof", 0);
     }
     for (const r of rings)
       for (let i = 0; i < r.length; i++) {
@@ -221,10 +324,10 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
         a.set(x, low, z);
         b.set(xx, low, zz);
         c.set(xx, high, zz);
-        triangle(id, "trim", u.set(0, 0, 1), low);
+        triangle(id, "trim", low);
         b.copy(c);
         c.set(x, high, z);
-        triangle(id, "trim", u, low);
+        triangle(id, "trim", low);
       }
   }
   for (const g of groups.values()) {

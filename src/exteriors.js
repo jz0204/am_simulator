@@ -1,7 +1,8 @@
 import { uploadInstances } from "./instances.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { signage } from "./materials.js";
+import { facadeStyle, signage } from "./materials.js";
+import { wallFoot } from "./world.js";
 
 // Index wall faces and linear site features by location, then instance only
 // the fittings within walking distance. All distances are in metres.
@@ -9,6 +10,7 @@ export function campusExteriors(scene, data, ground) {
   const size = 80,
     cells = new Map(),
     doorCandidates = new Map(),
+    measuredDoors = new Map(),
     signs = new Map();
   const key = (x, z) => Math.floor(x / size) + "," + Math.floor(z / size);
   function index(item, x, z, xx = x, zz = z) {
@@ -56,6 +58,17 @@ export function campusExteriors(scene, data, ground) {
     )
       continue;
     if (b.surveyModel) {
+      for (const panel of b.elevations || []) {
+        line("elevation", panel.a, panel.b, {
+          side: panel.side,
+          bottom: panel.bottom,
+          top: panel.top,
+          datum: panel.datum,
+          baseU: panel.baseU,
+          bayScale: panel.bayScale,
+          b,
+        });
+      }
       for (const [a, end, side] of b.entranceWalls || []) {
         line("wall", a, end, { side, b, doors: [], entranceOnly: true });
       }
@@ -79,6 +92,7 @@ export function campusExteriors(scene, data, ground) {
         side,
         top: Math.min(a[2], next[2]),
         baseU: offset,
+        datum: wallFoot(ground, a[0], a[1], next[0], next[1]),
         b,
         doors: [],
       });
@@ -114,8 +128,15 @@ export function campusExteriors(scene, data, ground) {
       station = T.MathUtils.clamp(along, 1.2, e.length - 1.2);
     }
     if (match) {
-      if (match.doors.every((s) => Math.abs(s - station) > 2.2))
+      if (match.doors.every((s) => Math.abs(s - station) > 2.2)) {
         match.doors.push(station);
+        if (match.entranceOnly) {
+          if (!measuredDoors.has(match.b)) measuredDoors.set(match.b, []);
+          measuredDoors
+            .get(match.b)
+            .push([match.x + station * match.dx, match.z + station * match.dz]);
+        }
+      }
       doorCandidates.delete(match.b);
     }
   }
@@ -139,6 +160,7 @@ export function campusExteriors(scene, data, ground) {
   const material = new T.MeshLambertMaterial(),
     geometry = new T.BoxGeometry(),
     boxes = new T.InstancedMesh(geometry, material, 18000),
+    details = new T.InstancedMesh(geometry, material, 3200),
     portals = new T.InstancedMesh(
       new RoundedBoxGeometry(1, 1, 1, 1, 0.027),
       material,
@@ -146,8 +168,8 @@ export function campusExteriors(scene, data, ground) {
     ),
     obj = new T.Object3D(),
     color = new T.Color();
-  portals.castShadow = true;
-  for (const mesh of [boxes, portals]) {
+  portals.castShadow = details.castShadow = true;
+  for (const mesh of [boxes, portals, details]) {
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.count = 0;
@@ -164,6 +186,127 @@ export function campusExteriors(scene, data, ground) {
     mesh.setColorAt(mesh.count++, color.set(tint));
   }
   let fx, fz, range;
+  // Group windows into legible storeys and bays. Concrete sunshades, glass
+  // fins and masonry pilasters stand proud of the wall and self-shadow.
+  function elevation(e, lo, hi) {
+    if (!["brick", "stone", "glass", "small"].includes(e.b.s) || hi - lo < 0.4)
+      return;
+    const library = facadeStyle(e.b) === "library",
+      glass = e.b.s === "glass",
+      limestone = e.b.s === "stone",
+      buff = library ? "#c6b4a0" : limestone ? "#cbbfa6" : "#b69e83",
+      nx = e.dz * e.side,
+      nz = -e.dx * e.side,
+      bottom = e.bottom ?? e.datum,
+      top = e.top;
+    function trim(s, y, width, height, depth, tint) {
+      // Sink the back into the actual survey plane to keep the join closed.
+      box(
+        e.x + e.dx * s + nx * (depth / 2 - 0.015),
+        y,
+        e.z + e.dz * s + nz * (depth / 2 - 0.015),
+        width,
+        height,
+        depth,
+        e.yaw,
+        tint,
+        0,
+        details,
+      );
+    }
+    const width = hi - lo,
+      mid = (lo + hi) * 0.5;
+    const bandBottom = library
+      ? Math.max(
+          bottom + 0.42,
+          ...[lo, mid, hi].map(
+            (s) => ground(e.x + e.dx * s, e.z + e.dz * s) + 3.05,
+          ),
+        )
+      : bottom + 0.42;
+    const firstFloor = Math.max(1, Math.ceil((bandBottom - e.datum) / 3.8));
+    for (let floor = firstFloor; e.datum + floor * 3.8 + 0.25 < top; floor++) {
+      const y = e.datum + floor * 3.8;
+      if (library) {
+        trim(mid, y - 0.04, width, 0.64, 0.7, buff);
+        trim(mid, y + 0.235, width, 0.095, 0.78, "#d1c3b0");
+      } else if (glass) {
+        trim(mid, y - 0.08, width, 0.29, 0.2, "#66726f");
+      } else if (limestone || floor === 1 || floor % 2 === 0) {
+        trim(
+          mid,
+          y - 0.08,
+          width,
+          limestone ? 0.26 : 0.18,
+          limestone ? 0.29 : 0.23,
+          buff,
+        );
+      }
+    }
+    if (e.type === "elevation" && !glass && !library) {
+      // Splayed lintels and drip sills sit on the existing glazing grid. Dress
+      // the two pedestrian-scale storeys and leave all mapped portals open.
+      const spacing = 2.75 / e.bayScale,
+        start =
+          (Math.ceil((lo + e.baseU) / spacing - 0.5) + 0.5) * spacing - e.baseU;
+      for (let s = start; s <= hi; s += spacing) {
+        if (s < spacing * 0.36 || s > e.length - spacing * 0.36) continue;
+        const x = e.x + e.dx * s,
+          z = e.z + e.dz * s,
+          grade = ground(x, z);
+        const first = Math.ceil(
+          (Math.max(grade, bottom) - e.datum - 1.05) / 3.8,
+        );
+        for (let floor = first; floor <= first + 1; floor++) {
+          const sill = e.datum + floor * 3.8 + 1.055;
+          if (
+            sill < bottom + 0.08 ||
+            sill + 2.36 > top - 0.1 ||
+            sill > grade + 7.5
+          )
+            continue;
+          if (
+            sill < grade + 3 &&
+            measuredDoors
+              .get(e.b)
+              ?.some(([u, v]) => Math.hypot(u - x, v - z) < 2.0)
+          )
+            continue;
+          trim(s, sill, spacing * 0.71, 0.13, 0.25, buff);
+          trim(
+            s,
+            sill + 2.26,
+            spacing * 0.72,
+            limestone ? 0.2 : 0.15,
+            0.16,
+            buff,
+          );
+        }
+      }
+    }
+    if (e.length < 8 || library) return;
+    const grid = (glass ? 5.5 : limestone ? 8.25 : 11) / (e.bayScale ?? 1);
+    const start = Math.ceil((lo + e.baseU) / grid) * grid - e.baseU;
+    for (let s = start; s <= hi; s += grid) {
+      if (s < 0.65 || s > e.length - 0.65) continue;
+      // Podiums can be open at street level. Fins begin on the floor above
+      // the local sidewalk, clear of doors, passages and class arrival rings.
+      const low = Math.max(
+        bottom + 0.16,
+        ground(e.x + e.dx * s, e.z + e.dz * s) + 3.45,
+      );
+      const high = top - 0.22;
+      if (high - low < 1.0) continue;
+      trim(
+        s,
+        (low + high) / 2,
+        glass ? 0.12 : 0.38,
+        high - low,
+        glass ? 0.39 : 0.23,
+        glass ? "#909b95" : limestone ? "#b9ac93" : "#a5765e",
+      );
+    }
+  }
   function facade(e, lo, hi) {
     const { b, dx, dz, side, yaw } = e,
       nx = dz * side,
@@ -172,18 +315,10 @@ export function campusExteriors(scene, data, ground) {
     function part(s, level, front, w, h, d, tint) {
       const x = e.x + s * dx,
         z = e.z + s * dz;
-      box(
-        x + front * nx,
-        ground(x, z) + level,
-        z + front * nz,
-        w,
-        h,
-        d,
-        yaw,
-        tint,
-      );
+      box(x + front * nx, e.datum + level, z + front * nz, w, h, d, yaw, tint);
     }
     if (!e.entranceOnly) {
+      elevation(e, lo, hi);
       const floor = ground(
         e.x + dx * (lo + hi) * 0.5,
         e.z + dz * (lo + hi) * 0.5,
@@ -191,7 +326,18 @@ export function campusExteriors(scene, data, ground) {
       if (e.top - floor < 2.4) return;
       const length = hi - lo;
       if (length > 0.15) {
-        part((lo + hi) / 2, 0.165, 0.06, length, 0.33, 0.12, "#a79a85");
+        // A level foundation is buried below the lowest grade on this face.
+        const toe = e.datum - 0.04,
+          cap = floor + 0.24;
+        part(
+          (lo + hi) / 2,
+          (toe + cap) / 2 - e.datum,
+          0.035,
+          length,
+          cap - toe,
+          0.1,
+          "#a79a85",
+        );
         box(
           e.x + (dx * (lo + hi)) / 2,
           e.top - 0.1,
@@ -210,12 +356,12 @@ export function campusExteriors(scene, data, ground) {
         const width = b.s === "glass" ? spacing * 0.92 : spacing * 0.63;
         for (
           let level = 0;
-          floor + level + 3.1 < e.top + 0.22 && level < 38;
+          e.datum + level + 3.1 < e.top + 0.22 && level < 38;
           level += 3.8
         ) {
           if (!level && e.doors.some((d) => Math.abs(d - s) < 1.45)) continue;
-          const sill = level + 0.96,
-            top = level + 3.23;
+          const sill = level + (b.s === "glass" ? 0.8 : 1.055),
+            top = level + 3.315;
           part(s, sill, 0.095, width + 0.18, 0.12, 0.24, "#b2a590");
           if (b.s === "garage") continue;
           part(s, top, 0.075, width + 0.18, 0.1, 0.2, "#c7b8a0");
@@ -370,7 +516,7 @@ export function campusExteriors(scene, data, ground) {
     fx = eye.x;
     fz = eye.z;
     range = targetRange;
-    boxes.count = portals.count = 0;
+    boxes.count = portals.count = details.count = 0;
     signs.forEach((s) => (s.visible = false));
     const nearby = new Set();
     for (
@@ -401,10 +547,11 @@ export function campusExteriors(scene, data, ground) {
       const extent = Math.sqrt(range * range - gap * gap),
         lo = Math.max(0, along - extent),
         hi = Math.min(e.length, along + extent);
-      if (e.type === "wall") facade(e, lo, hi);
+      if (e.type === "elevation") elevation(e, lo, hi);
+      else if (e.type === "wall") facade(e, lo, hi);
       else linear(e, lo, hi);
     }
-    for (const mesh of [boxes, portals]) {
+    for (const mesh of [boxes, portals, details]) {
       mesh.visible = mesh.count > 0;
       uploadInstances(mesh);
     }

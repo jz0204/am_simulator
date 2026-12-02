@@ -2,7 +2,12 @@ import { uploadInstances } from "./instances.js";
 import { fallPose } from "./impact.js";
 import * as T from "three";
 import { model, loft, rod } from "./model-geometry.js";
-import { studentParts, studentPose, studentRig } from "./students.js";
+import {
+  distantStudent,
+  studentParts,
+  studentPose,
+  studentRig,
+} from "./students.js";
 import { carGeometry, carMaterial, distantCarGeometry } from "./cars.js";
 import { painted, signage } from "./materials.js";
 
@@ -179,14 +184,8 @@ export function makeTrafficModels(scene) {
       trim: pool(g.trim, 92, carPaint),
     };
   });
-  const distantWalk = pool(
-    model((b, c) => {
-      c(0, 1.14, 0, 0.2, 0.17, 0.58, "#dedbd5", 0, 0, 6);
-      c(0, 1.62, 0, 0.12, 0.105, 0.27, "#d4ab87", 0, 0, 6);
-      for (const side of [-1, 1])
-        b(side * 0.1, 0.44, 0, 0.13, 0.82, 0.15, "#55565c");
-    }),
-    275,
+  const distantPeople = Array.from({ length: 4 }, (_, variant) =>
+    [false, true].map((riding) => pool(distantStudent(variant, riding), 275)),
   );
   const distantScooter = pool(scooterGeometry(false), 193);
   const distantCar = pool(distantCarGeometry(), 92);
@@ -414,16 +413,6 @@ export function makeTrafficModels(scene) {
     "#e5dfca",
     "#625f5b",
   ].map((c) => new T.Color(c));
-  const clothes = [
-    "#a96065",
-    "#9eaecc",
-    "#d4c0a3",
-    "#829777",
-    "#b7afa3",
-    "#7f98a0",
-    "#a57e9c",
-    "#ddd4c5",
-  ].map((c) => new T.Color(c));
   return {
     begin() {
       for (const m of layers) m.count = 0;
@@ -442,35 +431,37 @@ export function makeTrafficModels(scene) {
       const fall = fallPose(a, a.yaw, a.recovery);
       const lift = fall?.height || a.airHeight || 0;
       riding = riding && !fall && !a.airHeight;
-      const layers = students[a.shade % students.length];
+      const variant = a.shade % students.length,
+        layers = students[variant];
+      const size = 0.94 + (a.shade % 9) * 0.014;
       if (
         far ||
         layers.torso.count >= layers.torso.instanceMatrix.count ||
         (riding && scooters.count >= scooters.instanceMatrix.count)
       ) {
+        const distantWalk = distantPeople[variant][Number(riding)];
         if (
           distantWalk.count >= distantWalk.instanceMatrix.count ||
           (riding &&
             distantScooter.count >= distantScooter.instanceMatrix.count)
         )
           return;
-        const color = clothes[a.shade % clothes.length];
         place(
           distantWalk,
           a.x,
-          h + lift + (riding ? 0.18 : 0),
+          h + lift + (riding ? 0.213 * size : 0),
           a.z,
           a.yaw,
-          color,
+          identity,
           fall?.pitch || 0,
-          1,
+          size,
           fall?.roll || 0,
         );
-        if (riding) place(distantScooter, a.x, h + lift, a.z, a.yaw);
+        if (riding)
+          place(distantScooter, a.x, h + lift, a.z, a.yaw, identity, 0, size);
         return;
       }
       shadow(a.x, h, a.z, a.yaw, 0.81, riding ? 1.55 : 0.72);
-      const size = 0.94 + (a.shade % 9) * 0.014;
       if (riding) place(scooters, a.x, h + lift, a.z, a.yaw, identity, 0, size);
       rig.root.position.set(a.x, h + lift + 0.18 * (fall?.tuck || 0), a.z);
       rig.root.rotation.set(fall?.pitch || 0, a.yaw, fall?.roll || 0, "YXZ");

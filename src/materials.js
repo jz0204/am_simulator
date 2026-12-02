@@ -74,7 +74,55 @@ export function groundGrain() {
 export function foliageTexture() {
   return (leaves ??= textureFor("foliage", true));
 }
+export function facadeStyle(building) {
+  if (building.n === "Blocker Building") return "precast";
+  return building.n === "Sterling C. Evans Library Annex"
+    ? "library"
+    : building.s;
+}
+let precast;
+function precastPanels() {
+  // Each repeat spans eleven metres and one floor of cast concrete.
+  const map = painted(
+    512,
+    256,
+    (ctx, w, h) => {
+      const rng = random(318);
+      for (let bay = 0; bay < 4; bay++) {
+        const x = (bay * w) / 4,
+          width = w / 4;
+        const shade = Math.round(rng() * 6);
+        ctx.fillStyle = `rgb(${198 + shade},${188 + shade},${166 + shade})`;
+        ctx.fillRect(x, 0, width, h);
+        const reveal = ctx.createLinearGradient(x, 0, x + 4, 0);
+        reveal.addColorStop(0, "rgba(59,55,48,.40)");
+        reveal.addColorStop(0.43, "rgba(59,55,48,.16)");
+        reveal.addColorStop(1, "rgba(255,251,235,.18)");
+        ctx.fillStyle = reveal;
+        ctx.fillRect(x, 0, 4, h);
+      }
+      for (let i = 0; i < 17000; i++) {
+        ctx.fillStyle = i % 2 ? "rgba(78,71,56,.09)" : "rgba(255,249,226,.15)";
+        ctx.fillRect(rng() * w, rng() * h, 0.55 + rng() * 1.1, 0.75 + rng());
+      }
+      ctx.fillStyle = "rgba(80,69,54,.34)";
+      ctx.fillRect(0, 0, w, 1.5);
+    },
+    true,
+  );
+  const material = new T.MeshLambertMaterial({ map, side: T.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+       float base = 1. - smoothstep(.0, .48, vMapUv.y);
+       diffuseColor.rgb *= mix(vec3(1.), vec3(.77, .80, .81), base);`,
+    );
+  };
+  return material;
+}
 export function facade(style) {
+  if (style === "precast") return (precast ??= precastPanels());
   if (!surfaces.has(style)) {
     const bark = style === "oak";
     const material = new T.MeshPhongMaterial({
@@ -85,7 +133,7 @@ export function facade(style) {
       bumpScale: bark ? 0.075 : 0.045,
     });
     const bays =
-      style === "glass"
+      style === "glass" || style === "library"
         ? 6
         : ["brick", "stone", "small"].includes(style)
           ? 4
@@ -153,24 +201,41 @@ export function facade(style) {
             vec3 outdoors=mix(vec3(.083,.119,.111),sky*.70,smoothstep(treeline-.085,treeline+.105,reflected.y));
             vec3 face=inverseTransformDirection(normal,viewMatrix);
             vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
-            float parallax=dot(eye,vec3(face.z,0.,-face.x))*.12;
-            float wallEdge=${style === "glass" ? ".03" : ".185"};
+            float facing=clamp(dot(eye,face),.16,1.);
+            float tangentView=dot(eye,vec3(face.z,0.,-face.x));
+            float wallEdge=${bays === 6 ? ".03" : ".185"};
             float innerEdge=min(pane.x-wallEdge,1.-wallEdge-pane.x);
             float reveal=smoothstep(0.,.105,innerEdge)*smoothstep(0.,.10,.87-pane.y);
-            float divider=1.-smoothstep(.025,.105,abs(pane.x+parallax-(.25+.5*fract(seed*8.1))));
-            outgoingLight*=mix(1.,(.76+.24*reveal)*(1.-.23*divider),glazing);
+            // Project the sightline behind the pane onto a recessed room.
+            // At an oblique angle the viewer sees the jamb, ceiling or side
+            // wall instead of the same painted rectangle in every window.
+            float sill=${style === "library" ? ".383" : style === "glass" ? ".215" : ".285"};
+            vec2 opening=clamp((pane-vec2(wallEdge,sill))/vec2(1.-2.*wallEdge,.872-sill),0.,1.);
+            vec2 ray=-vec2(tangentView,eye.y*.82)/facing;
+            vec2 reach=(mix(vec2(0.),vec2(1.),step(0.,ray))-opening)
+                / (mix(vec2(-1.),vec2(1.),step(0.,ray))*max(abs(ray),vec2(.0001)));
+            float depth=min(min(reach.x,reach.y),1.);
+            vec2 interior=clamp(opening+depth*ray,0.,1.);
+            vec3 wall=mix(vec3(.073,.077,.065),vec3(.15,.125,.097),seed);
+            float endWall=smoothstep(.94,1.,depth);
+            vec3 roomLight=mix(wall*mix(.63,.95,interior.y),wall*(.64+.46*interior.y),endWall);
+            roomLight=mix(roomLight,vec3(.195,.189,.161),smoothstep(.96,1.,interior.y)*(1.-endWall)*.72);
+            float roomDivider=1.-smoothstep(.012,.035,abs(interior.x-(.28+.48*fract(seed*8.1))));
+            roomLight*=1.-.40*roomDivider*endWall;
+            outgoingLight=mix(outgoingLight,roomLight,glazing*.64*(1.-.86*nightRooms));
+            outgoingLight*=mix(1.,.67+.33*reveal,glazing);
             float slats=cos(pane.y*169.)*(1.-smoothstep(.009,.038,filterWidth));
             vec3 fabric=mix(vec3(.22,.205,.173),vec3(.37,.345,.291),seed)*(.92+.08*slats);
             outgoingLight=mix(outgoingLight,fabric,glazing*blind*(.72-.33*nightRooms));
             float fresnel=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
-            outgoingLight=mix(outgoingLight,outdoors,glazing*(.32+.39*fresnel)*(1.-nightRooms*.91));
+            outgoingLight=mix(outgoingLight,outdoors,glazing*(.24+.43*fresnel)*(1.-nightRooms*.91));
           }
           #include <opaque_fragment>
         `,
             );
       }
     };
-    material.customProgramCacheKey = () => "campus-facade-" + bays;
+    material.customProgramCacheKey = () => "campus-facade-" + style;
     roomMask(entry);
     surfaces.set(style, entry);
     applyRelief(entry);

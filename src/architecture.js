@@ -1,3 +1,6 @@
+import { albrittonTower } from "./landmarks/albritton.js";
+import { blockerBuilding } from "./blocker.js";
+import { zachrySunshades } from "./zachry.js";
 import { gateLocal } from "./kyle-gate.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -750,141 +753,6 @@ function academic(scene, ground) {
     },
   };
 }
-function bellTower(scene, ground) {
-  const m = new Model(),
-    cream = "#d8c8aa";
-  m.box(0, 0.65, 0, 13, 1.3, 13, cream);
-  m.brickwork(0, 15.1, 0, 8.2, 28.8, 8.2);
-  for (const x of [-3.8, 3.8])
-    for (const z of [-3.8, 3.8]) m.box(x, 17.5, z, 1.0, 34, 1.0, cream);
-  for (const h of [2.1, 24.3, 29.3, 35.9, 38.1])
-    m.box(0, h, 0, 9.1, 0.86, 9.1, cream);
-  const clock = painted(256, 256, (c, w) => {
-    c.fillStyle = "#dcd8c3";
-    c.beginPath();
-    c.arc(128, 128, 123, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = "#4b453c";
-    c.lineWidth = 9;
-    c.stroke();
-    c.strokeStyle = "#8d8773";
-    c.lineWidth = 1.8;
-    for (const r of [90, 112]) {
-      c.beginPath();
-      c.arc(128, 128, r, 0, Math.PI * 2);
-      c.stroke();
-    }
-    for (let i = 0; i < 60; i++) {
-      c.save();
-      c.translate(128, 128);
-      c.rotate((i * Math.PI) / 30);
-      c.fillStyle = "#565548";
-      c.fillRect(-0.85, -109, 1.7, 5);
-      c.restore();
-    }
-    for (let i = 0; i < 12; i++) {
-      c.save();
-      c.translate(128, 128);
-      c.rotate((i * Math.PI) / 6);
-      c.fillStyle = "#534b42";
-      c.fillRect(-3, -110, 6, 14);
-      c.restore();
-    }
-    c.beginPath();
-    c.moveTo(75, 87);
-    c.lineTo(128, 128);
-    c.lineTo(180, 64);
-    c.lineWidth = 7;
-    c.strokeStyle = "#443f36";
-    c.lineCap = "round";
-    c.stroke();
-    c.beginPath();
-    c.arc(128, 128, 6, 0, 2 * Math.PI);
-    c.fillStyle = "#b39864";
-    c.fill();
-  });
-  const cm = new T.MeshLambertMaterial({
-    map: clock,
-    transparent: true,
-    alphaTest: 0.5,
-  });
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2;
-    m.add(
-      new T.PlaneGeometry(3.65, 3.65),
-      [4.13 * Math.sin(a), 26.75, 4.13 * Math.cos(a)],
-      null,
-      [0, a, 0],
-      cm,
-    );
-    m.add(
-      new T.TorusGeometry(1.78, 0.093, 8, 48),
-      [4.19 * Math.sin(a), 26.75, 4.19 * Math.cos(a)],
-      "#716450",
-      [0, a, 0],
-    );
-    m.box(
-      4.11 * Math.sin(a),
-      14.6,
-      4.11 * Math.cos(a),
-      2.75,
-      17.7,
-      0.14,
-      "#80553f",
-      a,
-    );
-    for (const j of [-1, 0, 1]) {
-      const x = 4.22 * Math.sin(a) + j * 0.79 * Math.cos(a),
-        z = 4.22 * Math.cos(a) - j * 0.79 * Math.sin(a);
-      m.box(x, 15.01, z, 0.35, 16.65, 0.15, "#94684e", a);
-    }
-  }
-  for (const x of [-3.25, 3.25])
-    for (const z of [-3.25, 3.25]) m.brickwork(x, 33.6, z, 1.35, 8.5, 1.35);
-  for (const z of [-1.28, 1.28]) {
-    m.box(0, 35.25, z, 6.3, 0.25, 0.23, "#55594f");
-    for (const x of [-1.62, 1.62]) {
-      const k = z < 0 ? 0.82 : 1;
-      const flute = [
-        [0.98, 0],
-        [1.04, 0.1],
-        [0.99, 0.2],
-        [0.83, 0.28],
-        [0.63, 0.59],
-        [0.49, 1.07],
-        [0.415, 1.27],
-        [0.27, 1.39],
-        [0.06, 1.42],
-      ];
-      const bell = new T.LatheGeometry(
-        flute.map(([r, y]) => new T.Vector2(r * k, y * k)),
-        24,
-      );
-      const y = 35.04 - 1.45 * k;
-      m.add(bell, [x, y, z], "#82704e");
-      m.cyl(x, y + 0.06, z, 0.1, 0.1, 0.84 * k, "#575142");
-      m.add(
-        new T.SphereGeometry(0.18 * k, 12, 8),
-        [x, y - 0.31 * k, z],
-        "#6c604a",
-      );
-      m.cyl(x, 35.03, z, 0.1, 0.13, 0.43, "#4f5147");
-    }
-  }
-  for (const side of [-1, 1]) {
-    m.strut([-3.08, 30, side * 3.15], [-1.7, 35.2, side * 3.15], 0.068, metal);
-    m.strut([3.08, 30, side * 3.15], [1.7, 35.2, side * 3.15], 0.068, metal);
-    for (let j = -3; j <= 3; j++) {
-      m.box(j, 35.31, side * 4.04, 0.34, 0.35, 0.46, cream);
-      m.box(side * 4.04, 35.31, j, 0.46, 0.35, 0.34, cream);
-    }
-  }
-  const roof = new T.ConeGeometry(6.5, 5.8, 4);
-  roof.rotateY(Math.PI / 4);
-  m.add(roof, [0, 41.1, 0], "#839382");
-  m.cyl(0, 44.7, 0, 0.06, 0.17, 1.5, cream);
-  m.finish(scene, -243.45, ground(-243.45, 68.7), 68.7, 0.69);
-}
 function reed(scene, ground) {
   const m = new Model();
   const shape = [
@@ -991,8 +859,14 @@ function spiritRing(scene, ground) {
 export function addLandmarks(scene, ground, stadiumParent, field) {
   const stadium = kyleField(stadiumParent, ground, field);
   const portico = academic(scene, ground);
-  bellTower(scene, ground);
+  albrittonTower(scene, ground, new Model());
   reed(scene, ground);
   spiritRing(scene, ground);
+  const blocker = new Model();
+  blockerBuilding(blocker);
+  blocker.finish(scene, 0, 0, 0);
+  const zachry = new Model();
+  zachrySunshades(zachry);
+  zachry.finish(scene, 0, 0, 0);
   return { ...stadium, portico };
 }
