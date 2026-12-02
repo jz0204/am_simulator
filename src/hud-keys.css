@@ -1,0 +1,81 @@
+/* Pair shortcuts with their on-screen actions while the canvas owns the mouse. */
+.mouse-locked [data-hud-key]:not(.scene-pin):not(:disabled)::before,
+.mouse-locked .scene-pin > span {
+  content: attr(data-hud-key);
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 1.55em;
+  height: 1.65em;
+  padding: 0 0.28em;
+  border: 1px solid currentColor;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: 650 11px/1 var(--mono);
+  letter-spacing: 0;
+  color: inherit;
+  flex: none;
+  order: 3;
+}
+.mouse-locked :is(#class-quick, .walk-button) {
+  gap: 8px;
+}
+.mouse-locked #class-quick > span:last-child,
+.mouse-locked #mode-switch > svg:last-child,
+.mouse-locked :is(#zoom-in, #zoom-out):disabled {
+  display: none;
+}
+.mouse-locked :is(.place-pager button, .camera-tools button, #fullscreen) {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+}
+.mouse-locked .place-pager button {
+  width: 43px;
+}
+.mouse-locked .camera-tools .tool-stack button,
+.mouse-locked .camera-tools .compass {
+  width: 53px;
+}
+.mouse-locked #fullscreen {
+  width: 45px;
+}
+.mouse-locked #open-map::before {
+  position: absolute;
+  z-index: 1;
+  left: 6px;
+  top: 6px;
+  color: #fff2d6;
+  background: #302b28;
+}
+.mouse-locked #north > span {
+  display: none;
+}
+.mouse-locked .brand::before {
+  color: var(--wine);
+}
+.mouse-locked #credits::before,
+.mouse-locked #class-hud button::before {
+  margin-right: 0.45em;
+}
+.mouse-locked .scene-pin > span {
+  font-size: 10px;
+  order: 0;
+}
+@media (min-width: 621px) and (max-width: 1150px) {
+  .mouse-locked .masthead {
+    gap: 12px;
+    padding-inline: 16px;
+  }
+  .mouse-locked .primary-nav {
+    gap: 12px;
+    margin-left: auto;
+  }
+  .mouse-locked .mast-actions {
+    gap: 9px;
+  }
+  .mouse-locked .mast-actions .help-button span {
+    display: none;
+  }
+}

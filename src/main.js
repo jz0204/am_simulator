@@ -2,6 +2,7 @@ import { welcomeScreen } from "./welcome.js";
 import { crashEffects } from "./crash-effects.js";
 import { setupClassChange } from "./class-change.js";
 import "./style.css";
+import "./hud-keys.css";
 import { setupPlay } from "./play-panel.js";
 import { asset } from "./assets.js";
 import { places, numberFor } from "./places.js";
@@ -25,6 +26,7 @@ const pinBox = $("pins"),
   modeButton = $("mode-switch"),
   joystick = $("joystick");
 const gate = document.createElement("button");
+gate.id = "stadium-gate";
 gate.className = "walk-button gate-button";
 gate.hidden = true;
 modeButton.after(gate);
@@ -56,6 +58,57 @@ const pins = places.map((p, i) => {
   pinBox.append(b);
   return b;
 });
+// Each key activates its actual HUD control, including its current on-foot,
+// riding or class-run action. The same binding supplies the visible keycap.
+const hudBindings = [
+  ["mode-switch", "V"],
+  ["scooter-mode", "E"],
+  ["stadium-gate", "B"],
+  ["class-quick", "C"],
+  ["class-again", "C"],
+  ["result-next", "C"],
+  ["result-done", "X"],
+  ["class-end", "X"],
+  ["open-map", "M", "map-dialog"],
+  ["nav-guide", "G", "guide-dialog"],
+  ["simulation-open", "T", "simulation-dialog"],
+  ["room-open", "P", "room-dialog"],
+  ["help", "H", "controls-dialog"],
+  ["credits", "I", "credits-dialog"],
+  ["fullscreen", "F"],
+  ["time-button", "L"],
+  ["north", "N"],
+  ["recenter", "R"],
+  ["previous", "["],
+  ["next", "]"],
+  ["zoom-in", "+"],
+  ["zoom-out", "-"],
+];
+const keyActions = new Map(),
+  panelKeys = new Map();
+function bindHud(control, key, panel) {
+  control.dataset.hudKey = key;
+  control.setAttribute("aria-keyshortcuts", key);
+  const k = key.toLowerCase();
+  if (!keyActions.has(k)) keyActions.set(k, []);
+  keyActions.get(k).push(control);
+  if (panel) panelKeys.set(panel, k);
+}
+for (const [id, key, panel] of hudBindings) bindHud($(id), key, panel);
+bindHud(document.querySelector(".brand"), "Home");
+pins.slice(0, 10).forEach((pin, i) => bindHud(pin, String((i + 1) % 10)));
+function locked() {
+  return !!sim && document.pointerLockElement === sim.canvas;
+}
+document.addEventListener("pointerlockchange", () => {
+  document.body.classList.toggle("mouse-locked", locked());
+  pins.forEach((pin, i) => {
+    pin.firstElementChild.textContent =
+      locked() && pin.dataset.hudKey ? pin.dataset.hudKey : numberFor(i);
+  });
+  if (sim) updateMode();
+});
+let resumePanel = false;
 const hintOrbit = $("status-hints").innerHTML;
 function toast(text) {
   $("toast").textContent = text;
@@ -221,6 +274,7 @@ function openDialog(id) {
     $("place-search").value = "";
     guide();
   }
+  resumePanel ||= locked();
   d.showModal();
   sim?.setPanel?.(true);
   if (id === "map-dialog") drawAtlas();
@@ -244,7 +298,11 @@ for (const d of dialogs) {
     }
   });
   d.addEventListener("close", () => {
-    if (!dialogs.some((el) => el.open)) sim?.setPanel?.(false);
+    if (!dialogs.some((el) => el.open)) {
+      sim?.setPanel?.(false);
+      if (resumePanel) sim?.canvas.focus({ preventScroll: true });
+      resumePanel = false;
+    }
     $("nav-explore").classList.add("active");
     $("nav-guide").classList.remove("active");
   });
@@ -252,6 +310,9 @@ for (const d of dialogs) {
 function updateMode() {
   const walking = sim.walking,
     riding = Boolean(sim.riding);
+  const mouseHint = locked()
+    ? "<kbd>Esc</kbd> Release mouse"
+    : "<kbd>Enter</kbd> Mouse look";
   $("scooter-mode").hidden = sim.flat;
   $("scooter-mode").setAttribute("aria-pressed", String(riding));
   $("scooter-mode").querySelector("span").textContent = riding
@@ -278,16 +339,20 @@ function updateMode() {
   $("status-hints").innerHTML = sim.flat
     ? "<span>Drag to pan</span><span>Scroll to zoom</span>"
     : riding
-      ? "<span>W / S throttle</span><span>A / D steer</span><span>Space brake</span>"
+      ? "<span>W / S throttle</span><span>A / D steer</span><span>Space brake</span>" +
+        (sim.touch ? "" : "<span>" + mouseHint + "</span>")
       : walking
         ? "<span>" +
           icon("mouse") +
-          (sim.touch ? "Swipe to look" : "Mouse look · Esc releases") +
+          (sim.touch ? "Swipe to look" : mouseHint) +
           "</span><span>W A S D to move</span><span><kbd>Shift</kbd> Sprint</span>"
         : hintOrbit;
   joystick.hidden = !walking || !matchMedia("(pointer:coarse)").matches;
   $("zoom-in").disabled = $("zoom-out").disabled = walking;
-  gate.hidden = !walking;
+  gate.hidden =
+    !walking ||
+    !sim.player ||
+    Math.hypot(sim.player.x - 175.4, sim.player.z - 416.9) > 218;
 }
 function switchMode() {
   if (!sim || sim.flat) return;
@@ -527,7 +592,7 @@ lightingNames.forEach((name, i) => {
       el.setAttribute("aria-checked", String(i === j)),
     );
     dismissTime();
-    $("time-button").focus();
+    (locked() ? sim.canvas : $("time-button")).focus({ preventScroll: true });
   };
   $("time-menu").append(b);
 });
@@ -549,9 +614,11 @@ $("time-menu").onkeydown = (e) => {
       (i + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length
     ].focus();
   }
-  if (e.key === "Escape") {
+  if (e.key === "Escape" || e.key.toLowerCase() === "l") {
+    e.preventDefault();
+    e.stopPropagation();
     dismissTime();
-    $("time-button").focus();
+    (locked() ? sim.canvas : $("time-button")).focus({ preventScroll: true });
   }
 };
 const moves = [
@@ -566,17 +633,27 @@ const moves = [
   "shift",
 ];
 window.addEventListener("keydown", (e) => {
-  if (
-    welcome.open ||
-    e.ctrlKey ||
-    e.altKey ||
-    e.metaKey ||
-    dialogs.some((d) => d.open) ||
-    !$("time-menu").hidden ||
-    e.target.matches("input,textarea")
-  )
+  if (welcome.open || e.ctrlKey || e.altKey || e.metaKey || e.isComposing)
     return;
   const k = e.key.toLowerCase();
+  const dialog = dialogs.find((d) => d.open);
+  const editing = e.target.matches(
+    "input:not([type=checkbox]):not([type=radio]),textarea,select,[contenteditable=true]",
+  );
+  if (dialog) {
+    // Press the panel's key a second time to return directly to mouse look.
+    // Search inputs and native pickers always keep their normal typing.
+    if (!e.repeat && !editing && panelKeys.get(dialog.id) === k) {
+      e.preventDefault();
+      const recapture = resumePanel;
+      dialog.close();
+      sim?.setPanel?.(false);
+      sim?.canvas.focus({ preventScroll: true });
+      if (recapture) sim?.captureMouse?.();
+    }
+    return;
+  }
+  if (editing || !$("time-menu").hidden) return;
   if (!sim) return;
   if (k === "escape" && document.pointerLockElement === sim.canvas) {
     sim.releaseMouse();
@@ -589,18 +666,38 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.repeat) return;
-  if (k === "v") switchMode();
-  else if (k === "e") ride();
-  else if (k === "c" && !sim.flat && !$("class-quick").hidden)
-    $("class-quick").click();
-  else if (k === "t" && !sim.flat) openDialog("simulation-dialog");
-  else if (k === "p" && !sim.flat) openDialog("room-dialog");
-  else if (k === "m") openDialog("map-dialog");
-  else if (k === "g") openDialog("guide-dialog");
-  else if (k === "?") openDialog("controls-dialog");
-  else if (k === "f") fullscreen();
-  else if (k === "=" || k === "+") sim.zoom(0.8);
-  else if (k === "-") sim.zoom(1.25);
+  if (
+    k === "enter" &&
+    sim.walking &&
+    !locked() &&
+    (e.target === sim.canvas || e.target === document.body)
+  ) {
+    e.preventDefault();
+    sim.captureMouse?.();
+    return;
+  }
+  const key = k === "?" ? "h" : k === "=" ? "+" : k;
+  const control = keyActions
+    .get(key)
+    ?.find(
+      (button) =>
+        !button.disabled &&
+        !button.closest("[hidden]") &&
+        !(
+          sim.flat &&
+          [
+            "class-quick",
+            "simulation-open",
+            "room-open",
+            "scooter-mode",
+            "mode-switch",
+          ].includes(button.id)
+        ),
+    );
+  if (control) {
+    e.preventDefault();
+    control.click();
+  }
 });
 window.addEventListener("keyup", (e) => sim?.keys.delete(e.key.toLowerCase()));
 let touchId = null;
