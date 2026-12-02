@@ -120,3 +120,7 @@ https://opengameart.org/content/rpg-sound-pack
 Northgate restaurant footprints, addresses and drive-through lanes: OpenStreetMap contributors (ODbL), with the project's existing aerial imagery and terrain. Shopfronts, roadside signs, dumpster location and humorous lettering are artistic reconstructions.
 https://www.openstreetmap.org/way/260850583
 https://www.openstreetmap.org/way/260850603
+
+University Drive and University Drive East building footprints, mapped names and heights: © OpenStreetMap contributors (ODbL), City of College Station Interactive Map building layer, and the campus survey sources above. Storefronts, windows and other facade details are reconstructed. Heights are estimated when measurements are unavailable.
+https://www.openstreetmap.org/copyright
+https://gis.cstx.gov/csgis/rest/services/IT_GIS/CollegeStationInteractiveMap/MapServer/12

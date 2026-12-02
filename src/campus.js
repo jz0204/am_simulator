@@ -18,6 +18,8 @@ import {
 } from "./materials.js";
 import { addLandmarks } from "./architecture.js";
 import { updateLandmarkDetail } from "./landmarks/model.js";
+import drive from "./university-drive.json" with { type: "json" };
+import { addUniversityDrive } from "./landmarks/university-drive.js";
 import { addNorthgate, northgateBlocked, northgateCars } from "./landmarks/northgate.js";
 import { addCushing } from "./landmarks/cushing.js";
 import { addRudder } from "./landmarks/rudder.js";
@@ -75,6 +77,10 @@ export async function fetchMap() {
   ]);
   for (const building of data.buildings)
     if (detailedExteriors.has(building.n)) building.customExterior = true;
+  const indoorCars = new Set(drive.interiorCars);
+  const indoorTrees = new Set(drive.interiorTrees);
+  data.cars = data.cars.filter((_, i) => !indoorCars.has(i));
+  data.trees = data.trees.filter((_, i) => !indoorTrees.has(i));
   data.cars.push(...northgateCars);
   data.detail = detail;
   data.fixtures = detail.fixtures;
@@ -104,6 +110,26 @@ export async function fetchMap() {
   data.structureIndex = structureIndex;
   for (const [i] of structureIndex.objects)
     data.buildings[i].surveyModel = true;
+  for (const { index, rings, top, frontage } of drive.buildings) {
+    let building;
+    if (rings) {
+      building = {
+        n: frontage.label,
+        s: "brick",
+        r: rings.map((ring) => ring.map(([x, z]) => [x, z, top])),
+      };
+      data.buildings.push(building);
+    } else {
+      building = data.buildings[index];
+      if (building.surveyModel || building.customExterior) continue;
+      if (top !== undefined) {
+        for (const ring of building.r)
+          for (const vertex of ring) vertex[2] = top;
+      }
+    }
+    building.customExterior = true;
+    building.frontage = frontage;
+  }
   data.land.push(...area.land);
   const nodes = area.nodes.map(([x, z, control]) => [
     x * 0.1,
@@ -220,6 +246,8 @@ function terrain(scene, ground, tiles, horizon, indices) {
   };
 }
 function roofs(scene, verts, indices, materials, buildings, drop) {
+  // Walk both sets of retired roof faces in triangle order.
+  drop = [...drop, ...drive.replacedRoofs].sort((a, b) => a[0] - b[0]);
   let span = 0;
   const batches = Array.from({ length: 16 }, () => ({ p: [], uv: [] }));
   for (let k = 0; k < indices.length; k += 3) {
@@ -242,7 +270,7 @@ function roofs(scene, verts, indices, materials, buildings, drop) {
     }
   }
   for (const b of buildings)
-    for (const [ring, top] of (b.surveyModel ? [] : b.t) || []) {
+    for (const [ring, top] of (b.surveyModel || b.frontage ? [] : b.t) || []) {
       const [[x, z]] = ring,
         col = T.MathUtils.clamp(Math.floor((x + HALF) / TILE), 0, 3),
         row = T.MathUtils.clamp(Math.floor((z + HALF) / TILE), 0, 3),
@@ -863,6 +891,7 @@ export async function createCampus(
     invalidate,
     lighting,
     renderer.getContext().getContextAttributes().antialias,
+    new Set(drive.interiorRegionalTrees),
   );
   let revision = 0;
   function updateTextureQuality(quality) {
@@ -898,6 +927,7 @@ export async function createCampus(
   const landmarks = new T.Group();
   scene.add(landmarks);
   addNorthgate(landmarks, data, ground);
+  addUniversityDrive(landmarks, data.buildings.filter((b) => b.frontage), ground);
   const cushing = addCushing(landmarks, data, ground);
   addRudder(landmarks, data, ground);
   const williams = addWilliams(landmarks, data, ground);

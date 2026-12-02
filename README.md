@@ -42,9 +42,11 @@ During exploration, **Traffic** or **Y** opens your local traffic presets. **J**
 
 The explorable map measures 6.4 × 8.8 km (56.32 km²). It contains all six land parcels in the OpenStreetMap Texas A&M university boundary, including West Campus and the Bush Library grounds. At street level, 352 Texas StratMap orthophotos cover the full area. The 217 tiles touching the campus parcels and their immediate surroundings resolve 19.5 cm per pixel. The other 135 resolve 39 cm. Sidewalks, parking lots, ponds, fields and streets have material boundaries from Texas A&M GIS. The overview uses a campus-wide landscape palette derived from those same boundaries. At street level, asphalt aggregate, concrete gutters, control joints and brick-edged plaza walks replace the aerial road surface. Lane markings follow street direction, use mapped lane counts where available, and break for junctions and crossings.
 
-The model contains 4,529 mapped building footprints, including 331 additional structures from university GIS. For 190 buildings, exterior geometry comes from the university’s archived SketchUp campus scene. Other buildings use lidar-derived roof shapes or simpler extrusions. Windows, doors, exterior finishes and evening lighting are reconstructed. Window reflections, water highlights and tree shade respond to the selected sky. High and Ultra also reflect nearby architecture and trees in mapped ponds. Shoreline plantings follow the banks. The regional terrain uses a 32 m USGS elevation grid and survey-derived tree crowns. The source surveys span multiple years.
+The base campus survey contains 4,529 mapped building footprints, including 331 additional structures from university GIS. For 190 buildings, exterior geometry comes from the university’s archived SketchUp campus scene. Other buildings use lidar-derived roof shapes or simpler extrusions. Windows, doors, exterior finishes and evening lighting are reconstructed. Window reflections, water highlights and tree shade respond to the selected sky. High and Ultra also reflect nearby architecture and trees in mapped ponds. Shoreline plantings follow the banks. The regional terrain uses a 32 m USGS elevation grid and survey-derived tree crowns. The source surveys span multiple years.
 
 At street level the player and nearby students use articulated limbs, fitted clothing and modeled backpacks. Scooter riders reach the grips as they steer. Vehicles, benches and lamps have separate modeled components. Buildings use reconstructed window bays, with relief shading on High and Ultra. CC0 surface scans and credits are listed in `public/data/sources.txt`. To regenerate the included material maps, run `python scripts/prepare-materials.py` with Pillow and NumPy installed.
+
+Along the mapped sections of University Drive and University Drive East, 211 building footprints within 130 m of the road have reconstructed exteriors, including 75 footprints added to the base map. The storefronts, apartments, campus buildings and parking garages use OpenStreetMap and City of College Station geometry. Heights use mapped measurements where available. Facade details and missing heights are estimated.
 
 The landmark guide includes the Taco Bell Dumpster behind 731 University Drive. Cross University Drive from Zachry to explore the Taco Bell and McDonald’s frontages, or start at the dumpster via the guide. The scene models outdoor spaces. Buildings, water and the map perimeter constrain movement. Mapped bridges and covered passages provide crossings.
 
@@ -61,6 +63,7 @@ To regenerate reference assets, run `python scripts/fetch-campus-reference.py CA
 ```sh
 python scripts/prepare-campus-detail.py CACHE/surfaces OSM_WAYS_DIRECTORY LIDAR_DIRECTORY
 python scripts/prepare-structures.py CACHE/structures
+python scripts/prepare-university-drive.py OSM_WAYS_DIRECTORY
 python scripts/prepare-photography.py
 python scripts/prepare-landscape.py CACHE/surfaces
 ```

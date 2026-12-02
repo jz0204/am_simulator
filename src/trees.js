@@ -13,6 +13,7 @@ export function plantTrees(
   invalidate,
   lighting,
   multisampled,
+  interiorRegionalTrees,
 ) {
   const cells = new Map(),
     close = closeCanopies(scene, ground, multisampled);
@@ -162,6 +163,7 @@ export function plantTrees(
           .then((raw) => {
             const records = new Int16Array(raw);
             for (let i = 0; i < records.length; i += 4) {
+              if (interiorRegionalTrees.has(i / 4)) continue;
               const x = records[i],
                 z = records[i + 1],
                 col = Math.floor(x / 800),
