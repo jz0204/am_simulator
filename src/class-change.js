@@ -141,7 +141,7 @@ export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
   if (d > radius) return;
   if (point[2] === 1) {
     if (!riding) return;
-  } else if (riding) return;
+  } else if (riding && t.next === t.points.length - 1) return;
   t.next++;
   t.stopped = 0;
   t.cleared = false;
@@ -177,6 +177,15 @@ export function setupClassChange(sim, updateMode) {
     sim.travelTo(p[0], p[1], false, { x: q[0], z: q[1] });
     updateMode();
     sim.activity.localBody.grace = 4;
+    while (
+      t.next < t.points.length - 1 &&
+      t.points[t.next][2] === 0 &&
+      Math.hypot(
+        t.points[t.next][0] - sim.player.x,
+        t.points[t.next][1] - sim.player.z,
+      ) <= 2.5
+    )
+      t.next++;
     sim.trip = t;
     recorded = 0;
     history.push(index);
@@ -268,7 +277,11 @@ export function setupClassChange(sim, updateMode) {
               ? "Follow the street"
               : "Mount your scooter"
             : sim.riding
-              ? "Dismount before the walk"
+              ? t.next === t.points.length - 1 && Math.hypot(dx, dz) < 10
+                ? "Dismount to enter class"
+                : p[2] === 0
+                  ? "Head to the street · walk on sidewalks"
+                  : "Head to the entrance · walk on sidewalks"
               : "Walk to " + (p[2] === 2 ? lesson.room : "the street")) +
         " · " +
         Math.round(Math.hypot(dx, dz)) +

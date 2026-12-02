@@ -190,3 +190,16 @@ test("one-click runs change the departure station and avoid recent routes", () =
     history.push(i);
   }
 });
+
+test("mounting early advances the departure waypoint and arrival still requires walking", () => {
+  const t = classTrip(0);
+  const departure = t.next;
+  tickTrip(t, 0.05, ...t.points[departure].slice(0, 2), true, 2, false);
+  assert.equal(t.next, departure + 1);
+  t.next = t.points.length - 1;
+  const end = t.points.at(-1).slice(0, 2);
+  tickTrip(t, 0.05, ...end, true, 1, false);
+  assert.equal(t.status, "active");
+  tickTrip(t, 0.05, ...end, false, 0, false);
+  assert.equal(t.status, "won");
+});

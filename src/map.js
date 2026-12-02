@@ -91,8 +91,9 @@ export class CampusMap {
     if (state?.trip?.status === "active") {
       const t = state.trip;
       ctx.beginPath();
-      ctx.moveTo(px(state.x), pz(state.z));
-      for (let i = t.next; i < t.points.length; i++)
+      const [startX, startZ] = t.points[0];
+      ctx.moveTo(px(startX), pz(startZ));
+      for (let i = 1; i < t.points.length; i++)
         ctx.lineTo(px(t.points[i][0]), pz(t.points[i][1]));
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#382d22";
@@ -100,6 +101,13 @@ export class CampusMap {
       ctx.stroke();
       ctx.strokeStyle = "#ffca63";
       ctx.lineWidth = 3 * ratio;
+      ctx.stroke();
+      ctx.fillStyle = "#90394b";
+      ctx.strokeStyle = "#fff2bc";
+      ctx.lineWidth = 2 * ratio;
+      ctx.beginPath();
+      ctx.arc(px(startX), pz(startZ), 5 * ratio, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
       const [endX, endZ] = t.points.at(-1);
       ctx.beginPath();
