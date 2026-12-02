@@ -108,3 +108,30 @@ test("distant landmark batches retain the shell and restore ornaments on approac
   assert.equal(geometry.drawRange.count, Infinity);
   assert.equal(positions.count, 72);
 });
+
+test("both approaches to the presidential library fountain stay open", async () => {
+  const { bushPlazaBlocked } = await import("../src/landmarks/bush-plaza.js");
+  const [x, z] = [-1088.2, 1923.4];
+  assert.ok(bushPlazaBlocked(x, z));
+  assert.ok(bushPlazaBlocked(x, z + 11));
+  for (const side of [-1, 1]) {
+    for (let distance = 5; distance <= 18; distance += 0.25)
+      assert.equal(bushPlazaBlocked(x + side * distance, z), false);
+  }
+});
+
+test("the wall monument has grounded collision before its model loads", async () => {
+  const { wallMonumentPosition: [x, z], wallMonumentSite, wallMonumentBlocked } =
+    await import("../src/landmarks/wall-monument.js");
+  const site = wallMonumentSite((u, v) => 2 + (u - x) * 0.02 + (v - z) * 0.01);
+  assert.ok(site.height(x, z) >= 2.12);
+  // The public footpath passes beyond the low apron.
+  assert.equal(site.height(x + 8, z), -Infinity);
+  assert.equal(wallMonumentBlocked(x + 8, z), false);
+  let solid = 0, open = 0;
+  for (let i = -4; i <= 4; i += 0.2)
+    for (let j = -2; j <= 2; j += 0.2)
+      if (wallMonumentBlocked(x + i, z + j)) solid++;
+      else open++;
+  assert.ok(solid > 0 && open > 0);
+});

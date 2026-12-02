@@ -52,6 +52,10 @@ Along the mapped sections of University Drive and University Drive East, 211 bui
 
 The landmark guide includes the Taco Bell Dumpster behind 731 University Drive. Cross University Drive from Zachry to explore the Taco Bell and McDonald’s frontages, or start at the dumpster via the guide. The scene models outdoor spaces. Buildings, water and the map perimeter constrain movement. Mapped bridges and covered passages provide crossings.
 
+Farther along University Drive, the timber porch of the Dixie Chicken and the brick wall of the Dry Bean frame Bottle Cap Alley. Both ends of the alley are open. The storefront and bottle-cap textures are drawn for the simulator. [Dixie Chicken exterior photograph](https://www.dixiechicken.com/wp-content/uploads/2025/12/Dixie-Chicken-2026.jpg) · [Bottle Cap Alley photographs](https://www.atlasobscura.com/places/bottle-cap-alley)
+
+On West Campus, the George H. W. Bush Presidential Library and Museum has a modeled limestone entrance, glazed rotunda frontage, and flag-lined fountain plaza. A short walk north leads to a stylized interpretation of Veryl Goodnight’s five-horse sculpture, *The Day the Wall Came Down*. All four destinations have their own guide entry, map pin and street-level starting point. [Library exterior photograph](https://commons.wikimedia.org/wiki/File:George_Bush_Presidential_Library.jpg) · [Sculptor’s reference photographs](https://verylgoodnight.com/the-day-the-wall-came-down/)
+
 Cars, scooter riders and pedestrians follow a network of 6,824 mapped road and path sections. Cars follow one-way rules and respond to signals and queues. The simulator runs 38 buses on 18 regular AggieSpirit routes, including the seven on-campus routes in the source dataset. Route identities and stops draw on a Texas A&M GIS project and OpenStreetMap transit records. Buses follow the mapped streets, slow for stops and dwell at platforms. Vehicle positions, traffic density and departure intervals are simulated. Commuter buses continue their circuits beyond the explorable area.
 
 ## Data and rendering

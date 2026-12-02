@@ -256,6 +256,15 @@ export class CampusMap {
         cz = (z0 + z1) / 2;
         span = Math.max(760, x1 - x0 + 360, ((z1 - z0 + 360) * width) / height);
       }
+    } else if (scope === "landmarks") {
+      const xs = places.map(p => p.x), zs = places.map(p => p.z);
+      const left = Math.min(...xs), right = Math.max(...xs);
+      const top = Math.min(...zs), bottom = Math.max(...zs);
+      cx = (left + right) / 2;
+      cz = (top + bottom) / 2;
+      // Reserve screen space for numbered pins around closely spaced sites.
+      span = Math.max((right - left) * width / Math.max(1, width - 84),
+        (bottom - top) * width / Math.max(1, height - 84));
     }
     this.view = { cx, cz, span };
     this.draw(canvas, cx, cz, span, state, true);
@@ -338,16 +347,20 @@ export class CampusMap {
       b.onclick = () => onPick(i);
       const x = width / 2 + ((p.x - cx) * width) / span,
         y = height / 2 + ((p.z - cz) * width) / span;
-      let labelX = x,
-        labelY = y;
-      for (const mark of placed) {
-        const dx = labelX - mark.x,
-          dy = labelY - mark.y,
-          distance = Math.hypot(dx, dy);
-        if (distance < 34) {
-          const angle = Math.atan2(dy, dx);
-          labelX = mark.x + Math.cos(angle) * 34;
-          labelY = mark.y + Math.sin(angle) * 34;
+      if (x < 0 || x > width || y < 0 || y > height) return;
+      let labelX = x, labelY = y;
+      // Keep both ends of an alley, or two sights on one plaza, selectable.
+      search: for (let ring = 0; ring <= placed.length; ring++) {
+        const samples = Math.max(1, ring * 8);
+        for (let k = 0; k < samples; k++) {
+          const angle = k * Math.PI * 2 / samples;
+          const px = Math.max(15, Math.min(width - 15, x + 32 * ring * Math.cos(angle)));
+          const py = Math.max(15, Math.min(height - 15, y + 32 * ring * Math.sin(angle)));
+          if (placed.every(mark => Math.hypot(px - mark.x, py - mark.y) >= 31)) {
+            labelX = px;
+            labelY = py;
+            break search;
+          }
         }
       }
       if (Math.hypot(labelX - x, labelY - y) > 1) {

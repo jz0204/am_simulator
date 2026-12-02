@@ -24,6 +24,10 @@ import { addNorthgate, northgateBlocked, northgateCars } from "./landmarks/north
 import { addCushing } from "./landmarks/cushing.js";
 import { addRudder } from "./landmarks/rudder.js";
 import { addWilliams } from "./landmarks/williams.js";
+import { addBushLibrary } from "./landmarks/bush-library.js";
+import { addBushPlaza, bushPlazaBlocked } from "./landmarks/bush-plaza.js";
+import { addWallMonument, wallMonumentBlocked, wallMonumentSite } from "./landmarks/wall-monument.js";
+import { prepareDixieChicken, addDixieChicken } from "./landmarks/dixie-chicken.js";
 import { addPlazaDetails } from "./plaza.js";
 import { surveyedStructures } from "./structures.js";
 import { campusExteriors } from "./exteriors.js";
@@ -98,6 +102,8 @@ export async function fetchMap() {
     ringContains(b.r[0], -243.7, 66.6),
   );
   if (tower) tower.customExterior = true;
+  const library = data.extraBuildings.find(b => b.n === "George Bush Presidential Library & Museum");
+  if (library) library.customExterior = true;
   // The enclosed walkway between Evans Library and its annex spans the plaza.
   const bridge = data.buildings.find(
     (b) => !b.n && ringContains(b.r[0], 325.9, -338.8),
@@ -130,6 +136,7 @@ export async function fetchMap() {
     building.customExterior = true;
     building.frontage = frontage;
   }
+  prepareDixieChicken(data.buildings);
   data.land.push(...area.land);
   const nodes = area.nodes.map(([x, z, control]) => [
     x * 0.1,
@@ -928,6 +935,13 @@ export async function createCampus(
   scene.add(landmarks);
   addNorthgate(landmarks, data, ground);
   addUniversityDrive(landmarks, data.buildings.filter((b) => b.frontage), ground);
+  addDixieChicken(landmarks, ground);
+  const museum = new T.Group();
+  scene.add(museum);
+  const monumentSite = wallMonumentSite(ground);
+  // Keep the survey shell and collision data available campus-wide. Build
+  // the detailed west entrance and sculpture only on the first approach.
+  const nearMuseum = p => (p.x + 1052) ** 2 + (p.z - 1921) ** 2 < 900 ** 2;
   const cushing = addCushing(landmarks, data, ground);
   addRudder(landmarks, data, ground);
   const williams = addWilliams(landmarks, data, ground);
@@ -957,11 +971,22 @@ export async function createCampus(
           portico.height(x, z),
           cushing.height(x, z),
           williams.height(x, z),
+          monumentSite.height(x, z),
         );
   const blocked = (x, z) =>
     !onField(x, z) &&
-    (northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) || buildingBlocked(x, z));
+    (northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) ||
+      bushPlazaBlocked(x, z) || wallMonumentBlocked(x, z) || buildingBlocked(x, z));
   const updateView = (p, focus, walking, quality) => {
+    museum.visible = nearMuseum(p) || nearMuseum(focus);
+    if (museum.visible) {
+      if (!museum.children.length) {
+        addBushLibrary(museum, data, ground);
+        addBushPlaza(museum, data.fixtures, ground);
+        addWallMonument(museum, monumentSite);
+      }
+      updateLandmarkDetail(museum, p, quality);
+    }
     updateLandmarkDetail(landmarks, p, quality);
     lighting.update(p, focus, quality);
     photography.update(p, focus, quality, ground);
