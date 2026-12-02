@@ -476,7 +476,7 @@ function rooftopUnit(cell, rings, indices, front) {
 function addBuilding(cell, b, ground, atlas) {
   const rings = b.r.map(simplify).filter((r) => r.length >= 3);
   if (!rings.length) return;
-  const { kind, label, street } = b.frontage;
+  const { kind, label, street, passageWings } = b.frontage;
   const outer = rings[0],
     seed = Math.abs(Math.round(outer[0][0] * 11 + outer[0][1] * 29));
   const accent = shopColor(label, atlas.slots.get(label) ?? seed),
@@ -535,8 +535,32 @@ function addBuilding(cell, b, ground, atlas) {
       upperVolume(cell, ring, minTop, height, kind, style, base, roofTone);
     }
   }
-  if (kind === "home") return house(cell, rings, walls, front, ground, seed);
-  if (kind === "garage") return parkingDeck(cell, rings, walls, ground, roofTone);
+  if (kind === "home" && !passageWings) return house(cell, rings, walls, front, ground, seed);
+  if (kind === "garage" && !passageWings) return parkingDeck(cell, rings, walls, ground, roofTone);
+  if (passageWings) {
+    // The survey roof spans the lane. Build the ground storey only where
+    // masonry remains on either side of the covered road.
+    roof(cell, rings.map((r) => r.map(([x, z]) => [x, z, floor - 0.13])), "#817c70");
+    for (const wing of passageWings) {
+      wing.forEach((ring, i) => {
+        for (const w of facesFor(ring, i > 0)) {
+          const foot = wallFoot(ground, w.a[0], w.a[1], w.b[0], w.b[1]);
+          if (w.length < 0.02 || floor <= foot) continue;
+          panel(cell, w, 0, foot, w.length, floor - foot, 0, shaded, base);
+          const sill = ground(w.x, w.z) + 0.65;
+          if (w.length > 4 && floor > sill + 1.2) {
+            const count = Math.ceil(w.length / 7);
+            const pitch = w.length / count;
+            for (let j = 0; j < count; j++)
+              glazing(
+                cell, w, (j + 0.5) * pitch - w.length / 2, sill,
+                pitch * 0.69, Math.min(2.1, floor - sill - 0.35), 3,
+              );
+          }
+        }
+      });
+    }
+  }
   const roofFaces = roof(cell, rings, roofTone);
   if (!b.t?.length && seed % 4 !== 0) rooftopUnit(cell, rings, roofFaces, front);
   for (const w of walls) {
@@ -546,7 +570,8 @@ function addBuilding(cell, b, ground, atlas) {
     const sill = Math.min(floor, edge - 0.28);
     if (edge <= foot + 0.1) continue;
     // Continuous masonry reaches the lowest sample of the actual terrain.
-    panel(cell, w, 0, foot, length, Math.max(0.06, sill - foot), 0, shaded, base);
+    if (!passageWings)
+      panel(cell, w, 0, foot, length, Math.max(0.06, sill - foot), 0, shaded, base);
     const upper = [
       vertex(w, -length / 2, sill),
       vertex(w, length / 2, sill),
@@ -574,7 +599,7 @@ function addBuilding(cell, b, ground, atlas) {
     const isFront = front === w,
       head = Math.min(edge - 0.78, Math.max(sill - 0.48, localGrade + 2.3));
     const glassBottom = Math.max(foot + 0.3, localGrade + (kind === "shop" ? 0.39 : 0.75));
-    if (length > 3.2 && head > glassBottom + 0.65) {
+    if (!passageWings && length > 3.2 && head > glassBottom + 0.65) {
       const count = Math.max(1, Math.floor(length / (kind === "shop" ? 5.5 : 7.2))),
         pitch = length / count;
       for (let j = 0; j < count; j++) {

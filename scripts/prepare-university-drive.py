@@ -268,14 +268,41 @@ def roof_height(p, t, a):
     return None
 
 
+# Match the covered-road widths used by the runtime collision grid. Some
+# roadside footprints enclose drive-throughs or covered parking entrances.
+passage_nodes = area["nodes"]
+passages = []
+for kind, flags, limit, *ids in area["ways"]:
+    if flags & 16 and len(ids) > 1:
+        line = LineString(
+            [(passage_nodes[i][0] / 10, passage_nodes[i][1] / 10) for i in ids]
+        )
+        if line.intersects(corridor):
+            passages.append(line.buffer([1.6, 2.6, 4, 5.5, 7][kind]))
+covered_roads = unary_union(passages)
+
+
+def outline(r, precision=1):
+    return [[round(x, precision), round(z, precision)] for x, z in list(r.coords)[:-1]]
+
+
 def frontage(p, n, t, c):
     target = nearest_points(p.centroid, road)[1]
     kind, label = kind_and_label(p, n, t, c)
-    return {
+    result = {
         "kind": kind,
         "label": label,
         "street": [round(target.x, 1), round(target.y, 1)],
     }
+    if covered_roads.intersection(p).area > 1:
+        solid = p.difference(covered_roads).simplify(0.1, preserve_topology=True)
+        pieces = [solid] if solid.geom_type == "Polygon" else solid.geoms
+        result["passageWings"] = [
+            [outline(w.exterior, 2), *[outline(r, 2) for r in w.interiors]]
+            for w in pieces
+            if w.geom_type == "Polygon" and w.area > 0.3
+        ]
+    return result
 
 
 records = []
@@ -340,14 +367,11 @@ for shapes, tags, tagtype in [(osm, osm_tags, "osm"), (city, city_tags, "city")]
         p = p.simplify(0.32, preserve_topology=True)
         h = roof_height(p, t, a) or (3.5 if p.area < 120 else 5)
 
-        def ring(r):
-            return [[round(x, 1), round(z, 1)] for x, z in list(r.coords)[:-1]]
-
         records.append(
             {
                 "rings": [
-                    ring(p.exterior),
-                    *[ring(r) for r in p.interiors if Polygon(r).area > 2],
+                    outline(p.exterior),
+                    *[outline(r) for r in p.interiors if Polygon(r).area > 2],
                 ],
                 "top": round(grade(p.representative_point()) + h, 2),
                 "frontage": frontage(p, t.get("name", ""), t, a),
