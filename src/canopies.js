@@ -1,3 +1,4 @@
+import { crownShade, treeFade, treeTint } from "./tree-shading.js";
 import { uploadInstances } from "./instances.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -6,7 +7,9 @@ import { random, foliageTexture, facade } from "./materials.js";
 export function closeCanopies(scene, ground, multisampled) {
   const bins = new Map(),
     obj = new T.Object3D(),
-    wood = facade("oak"),
+    wood = facade("oak").clone(),
+    radius = { value: 55 },
+    tint = new T.Color(),
     green = new T.MeshLambertMaterial({
       map: foliageTexture(),
       vertexColors: true,
@@ -17,26 +20,28 @@ export function closeCanopies(scene, ground, multisampled) {
     });
   // Both sides of a bent spray use the lighting normal of the broad crown.
   green.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <normal_fragment_begin>",
-        T.ShaderChunk.normal_fragment_begin.replace(
-          "normal *= faceDirection;",
-          "",
-        ),
-      )
-      .replace(
-        "#include <opaque_fragment>",
-        `
-      #if NUM_DIR_LIGHTS > 0
-        float backLight=max(dot(-directionalLights[0].direction,normalize(vViewPosition)),0.);
-        float rim=1.-abs(dot(normal,normalize(vViewPosition)));
-        outgoingLight+=diffuseColor.rgb*directionalLights[0].color*vec3(.43,.48,.16)*(.10+.62*backLight)*rim;
-      #endif
-      #include <opaque_fragment>
-    `,
-      );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      T.ShaderChunk.normal_fragment_begin.replace(
+        "normal *= faceDirection;",
+        "",
+      ),
+    );
+    crownShade(shader, "1.");
+    treeFade(
+      shader,
+      radius,
+      "instanceMatrix[3].xyz+vec3(0.,instanceMatrix[1].y*.5-.1,0.)",
+      true,
+    );
   };
+  wood.onBeforeCompile = (shader) =>
+    treeFade(
+      shader,
+      radius,
+      "instanceMatrix[3].xyz+vec3(0.,instanceMatrix[1].y*.5-.1,0.)",
+      true,
+    );
   const groups = [];
   for (let variant = 0; variant < 3; variant++) {
     const rng = random(129 + variant * 97),
@@ -146,7 +151,10 @@ export function closeCanopies(scene, ground, multisampled) {
           const colors = new Float32Array(pos.count * 3);
           for (let i = 0; i < pos.count; i++) {
             const light =
-              0.51 + 0.42 * pos.getY(i) + 0.09 * pos.getX(i) + rng() * 0.07;
+              0.57 +
+              0.35 * pos.getY(i) +
+              0.17 * Math.min(1, Math.hypot(pos.getX(i), pos.getZ(i)) * 2.4) +
+              rng() * 0.05;
             const sun = T.MathUtils.smoothstep(pos.getY(i), 0.42, 0.87);
             colors.set(
               [light * (0.85 + 0.18 * sun), light, light * (0.97 - 0.13 * sun)],
@@ -172,8 +180,7 @@ export function closeCanopies(scene, ground, multisampled) {
       }),
     );
   }
-  const center = { value: new T.Vector2(1e5, 1e5) },
-    radius = { value: 0 };
+  const center = new T.Vector3(Infinity, Infinity, Infinity);
   let lastQuality,
     changed = true;
   function add(t) {
@@ -183,19 +190,13 @@ export function closeCanopies(scene, ground, multisampled) {
     changed = true;
   }
   function update(p, quality) {
-    if (
-      !changed &&
-      lastQuality === quality &&
-      Math.hypot(center.value.x - p.x, center.value.y - p.z) < 5 &&
-      radius.value > 0 === p.y - ground(p.x, p.z) < 42
-    )
+    if (!changed && lastQuality === quality && center.distanceToSquared(p) < 16)
       return;
     lastQuality = quality;
     changed = false;
-    const range =
-      p.y - ground(p.x, p.z) < 42 ? (quality === "mobile" ? 35 : 55) : 0;
-    radius.value = range;
-    center.value.set(p.x, p.z);
+    radius.value = quality === "mobile" ? 44 : 66;
+    const range = radius.value + 5;
+    center.copy(p);
     groups.flat().forEach((m) => (m.count = 0));
     for (
       let c = Math.floor((p.x - range) / 100);
@@ -208,19 +209,24 @@ export function closeCanopies(scene, ground, multisampled) {
         r++
       )
         for (const [x, z, h, w, v] of bins.get(c + "," + r) || []) {
-          if (Math.hypot(p.x - x, p.z - z) >= range) continue;
-          obj.position.set(x, ground(x, z), z);
+          const y = ground(x, z);
+          if (Math.hypot(p.x - x, p.z - z, p.y - y - h * 0.5 + 0.1) >= range)
+            continue;
+          obj.position.set(x, y, z);
           obj.rotation.y = v * 1.23 + x * 0.37;
           obj.scale.set(w, h, w);
           obj.updateMatrix();
           for (const m of groups[v % 3])
-            if (m.count < m.instanceMatrix.count)
+            if (m.count < m.instanceMatrix.count) {
+              if (m.material === green)
+                m.setColorAt(m.count, treeTint(x, z, tint));
               m.setMatrixAt(m.count++, obj.matrix);
+            }
         }
     for (const m of groups.flat()) {
       m.visible = m.count > 0;
       uploadInstances(m);
     }
   }
-  return { add, update, center, radius };
+  return { add, update, radius };
 }

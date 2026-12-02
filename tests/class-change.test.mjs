@@ -84,14 +84,28 @@ test("a long facade covers a terrain hollow between its endpoints", () => {
   assert.ok(wallFoot((x, z) => Math.abs(x - 32) / 5, 0, 0, 64, 0) < 0);
 });
 
-test("class selection avoids nearby buildings and rotates destinations", () => {
+test("class runs favor reachable routes of substantial length and rotate buildings", () => {
+  const candidates = [60, 530, 750, 1300, 600, 60].map((distance, index) => ({
+    index,
+    guide: { distance },
+  }));
   const history = [];
-  for (let i = 0; i < 5; i++) {
-    const n = nextClass(126.4, -804, history, () => 0.4);
-    assert.notEqual(classes[n].room, "ZACH 590");
-    assert.ok(!history.includes(n));
-    history.push(n);
+  for (let step = 0; step < 3; step++) {
+    const { index, guide } = nextClass(candidates, history, () => 0.3);
+    assert.ok(guide.distance >= 450 && guide.distance <= 1000);
+    assert.ok(!history.includes(index));
+    history.push(index);
   }
+  candidates[2].guide.bearingOnly = true;
+  assert.notEqual(nextClass(candidates, [1, 4]).index, 2);
+  assert.equal(nextClass([candidates[0], candidates[3]], []).index, 3);
+});
+
+test("class deadlines account for street speed, footpaths and stops", () => {
+  const limit = (walk, stops) => classTrip(0, [0, 0], 600, walk, stops).limit;
+  assert.ok(limit(0, 0) < limit(250, 0));
+  assert.ok(limit(250, 0) < limit(250, 3));
+  assert.ok(limit(250, 3) < 600 / 5.2 + 45);
 });
 
 test("rear impacts spare the rider and a later fall requires retrieving the same scooter", () => {

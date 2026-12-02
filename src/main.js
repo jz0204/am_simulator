@@ -282,7 +282,8 @@ function updateMode() {
       : walking
         ? "<span>" +
           icon("mouse") +
-          "Drag to turn</span><span>W A S D to move</span><span><kbd>Shift</kbd> Sprint</span>"
+          (sim.touch ? "Swipe to look" : "Mouse look · Esc releases") +
+          "</span><span>W A S D to move</span><span><kbd>Shift</kbd> Sprint</span>"
         : hintOrbit;
   joystick.hidden = !walking || !matchMedia("(pointer:coarse)").matches;
   $("zoom-in").disabled = $("zoom-out").disabled = walking;
@@ -291,6 +292,7 @@ function updateMode() {
 function switchMode() {
   if (!sim || sim.flat) return;
   sim.switchMode();
+  sim.captureMouse();
   updateMode();
   sim.canvas.focus({ preventScroll: true });
 }
@@ -451,6 +453,7 @@ $("mode-switch").onclick = switchMode;
 function ride() {
   if (!sim || sim.flat) return;
   sim.mountScooter();
+  sim.captureMouse();
   updateMode();
   sim.canvas.focus({ preventScroll: true });
 }
@@ -575,6 +578,10 @@ window.addEventListener("keydown", (e) => {
     return;
   const k = e.key.toLowerCase();
   if (!sim) return;
+  if (k === "escape" && document.pointerLockElement === sim.canvas) {
+    sim.releaseMouse();
+    return;
+  }
   if (moves.includes(k) || (k === " " && sim.riding)) {
     e.preventDefault();
     sim.keys.add(k);
@@ -584,6 +591,8 @@ window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (k === "v") switchMode();
   else if (k === "e") ride();
+  else if (k === "c" && !sim.flat && !$("class-quick").hidden)
+    $("class-quick").click();
   else if (k === "t" && !sim.flat) openDialog("simulation-dialog");
   else if (k === "p" && !sim.flat) openDialog("room-dialog");
   else if (k === "m") openDialog("map-dialog");
@@ -699,6 +708,7 @@ async function init() {
       }
       document.body.classList.add("exploring");
       sim.canvas.focus({ preventScroll: true });
+      if (!sim.onArrival) sim.captureMouse?.();
       sim.onArrival?.();
     },
   );

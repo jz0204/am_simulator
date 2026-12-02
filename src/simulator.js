@@ -240,27 +240,63 @@ export class Simulator {
     this.camera.updateProjectionMatrix();
     this.invalidate();
   }
+  captureMouse() {
+    if (
+      !this.walking ||
+      this.panel ||
+      this.touch ||
+      this.trip?.status === "won" ||
+      document.pointerLockElement ||
+      !this.canvas.requestPointerLock
+    )
+      return;
+    try {
+      this.canvas.requestPointerLock()?.catch(() => {});
+    } catch {
+      /* Drag-look remains available when the browser disallows capture. */
+    }
+  }
+  releaseMouse() {
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+  }
   bindLook() {
     let last = null;
+    const look = (dx, dy) => {
+      this.yaw -= dx * 0.004;
+      this.pitch = T.MathUtils.clamp(this.pitch + dy * 0.0034, -0.16, 0.98);
+      this.invalidate();
+    };
+    document.addEventListener("pointerlockchange", () => {
+      last = null;
+      this.looking = false;
+      this.canvas.classList.remove("dragging");
+      if (document.pointerLockElement !== this.canvas) this.clearInput();
+      this.invalidate();
+    });
+    document.addEventListener("mousemove", (e) => {
+      if (
+        document.pointerLockElement === this.canvas &&
+        this.walking &&
+        !this.panel
+      )
+        look(e.movementX, e.movementY);
+    });
     this.canvas.addEventListener("pointerdown", (e) => {
       this.canvas.focus({ preventScroll: true });
       if (!this.walking || last || e.button !== 0) return;
+      if (document.pointerLockElement === this.canvas) return;
       this.looking = true;
       last = { id: e.pointerId, x: e.clientX, y: e.clientY };
       this.canvas.setPointerCapture(e.pointerId);
       this.canvas.classList.add("dragging");
+      if (e.pointerType === "mouse") this.captureMouse();
     });
     this.canvas.addEventListener("pointermove", (e) => {
       if (!this.walking || !last || e.pointerId !== last.id) return;
-      this.yaw -= (e.clientX - last.x) * 0.004;
-      this.pitch = T.MathUtils.clamp(
-        this.pitch + (e.clientY - last.y) * 0.0034,
-        -0.16,
-        0.98,
-      );
+      if (document.pointerLockElement === this.canvas) return;
+      look(e.clientX - last.x, e.clientY - last.y);
       last.x = e.clientX;
       last.y = e.clientY;
-      this.invalidate();
     });
     const end = (e) => {
       if (last?.id === e.pointerId) {
@@ -470,6 +506,7 @@ export class Simulator {
     );
   }
   switchMode() {
+    if (this.walking) this.releaseMouse();
     if (this.trip) failTrip(this.trip, "Left street view");
     this.transition = null;
     this.clearInput();
@@ -671,6 +708,7 @@ export class Simulator {
     this.invalidate();
   }
   setPanel(open) {
+    if (open) this.releaseMouse();
     this.panel = open;
     this.clearInput();
     this.simLast = 0;

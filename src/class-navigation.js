@@ -22,7 +22,7 @@ function clearSegment(x, z, u, v, blocked) {
 
 const edgeClearance = new WeakMap();
 
-export function directions(graph, end, blocked) {
+function buildRouteFinder(graph, end, blocked) {
   const nodes = graph.nodes,
     cost = new Float64Array(nodes.length).fill(Infinity),
     next = new Int32Array(nodes.length).fill(-1),
@@ -106,6 +106,20 @@ export function directions(graph, end, blocked) {
     };
   }
 
+  return routeFrom;
+}
+
+// Share distance trees between candidate evaluation and later runs. Guidance
+// progress belongs to a single run, even when two rooms share an entrance.
+const routeFinders = new WeakMap();
+export function directions(graph, end, blocked) {
+  if (routeFinders.get(graph)?.blocked !== blocked)
+    routeFinders.set(graph, { blocked, byEntrance: new Map() });
+  const { byEntrance } = routeFinders.get(graph),
+    key = end.join(",");
+  if (!byEntrance.has(key))
+    byEntrance.set(key, buildRouteFinder(graph, end, blocked));
+  const routeFrom = byEntrance.get(key);
   let route,
     target = 0,
     previous,

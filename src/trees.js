@@ -1,8 +1,9 @@
+import { crownShade, treeFade, treeTint } from "./tree-shading.js";
 import { closeCanopies } from "./canopies.js";
 import * as T from "three";
 
 // Each distant canopy uses one camera-facing quad. Looking down uses the
-// overhead photograph-style sprite from the second half of the same atlas.
+// overhead view. Each row holds eight azimuths of one actual close canopy.
 export function plantTrees(
   scene,
   trees,
@@ -17,13 +18,14 @@ export function plantTrees(
     close = closeCanopies(scene, ground, multisampled);
   const material = new T.MeshLambertMaterial({
     map: texture,
+    vertexColors: true,
     alphaTest: 0.36,
     alphaToCoverage: multisampled,
     emissive: 0x111609,
   });
   material.onBeforeCompile = (s) => {
     s.fragmentShader =
-      "varying vec2 crownUV; varying vec3 crownRight,crownEye;\n" +
+      "varying vec2 crownUV; varying vec3 crownRight,crownEye; varying vec4 crownFrame;\n" +
       s.fragmentShader.replace(
         "#include <normal_fragment_begin>",
         `
@@ -33,10 +35,29 @@ export function plantTrees(
       normal=normalize(mat3(viewMatrix)*bulge);
     `,
       );
-    s.uniforms.closeCenter = close.center;
-    s.uniforms.closeRadius = close.radius;
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <map_fragment>",
+      `
+      float overhead=smoothstep(.64,.91,crownEye.y);
+      vec2 cellSize=vec2(.125,.25), uvInTile=clamp(vMapUv,.003,.997);
+      float column=floor(crownFrame.x);
+      vec2 sideBase=vec2(column,3.-crownFrame.y);
+      vec4 first=texture2D(map,(sideBase+uvInTile)*cellSize);
+      vec4 second=texture2D(map,(vec2(mod(column+1.,8.),sideBase.y)+uvInTile)*cellSize);
+      float angleMix=smoothstep(.18,.82,fract(crownFrame.x));
+      vec4 premul=mix(vec4(first.rgb*first.a,first.a),vec4(second.rgb*second.a,second.a),angleMix);
+      if(overhead>0.) {
+        vec2 topUV=mat2(crownFrame.z,crownFrame.w,-crownFrame.w,crownFrame.z)*(uvInTile-.5)+.5;
+        vec4 topView=texture2D(map,(vec2(crownFrame.y,0.)+clamp(topUV,.003,.997))*cellSize);
+        premul=mix(premul,vec4(topView.rgb*topView.a,topView.a),overhead);
+      }
+      vec4 sideView=vec4(premul.rgb/max(.001,premul.a),premul.a);
+      diffuseColor*=sideView;`,
+    );
+    crownShade(s, "smoothstep(-.01,.035,diffuseColor.g-diffuseColor.r)");
+    treeFade(s, close.radius, "position", false);
     s.vertexShader =
-      "varying vec2 crownUV;varying vec3 crownRight,crownEye;attribute vec3 extent;uniform vec2 closeCenter; uniform float closeRadius;\n" +
+      "varying vec2 crownUV;varying vec3 crownRight,crownEye; varying vec4 crownFrame;attribute vec3 extent;attribute vec2 pose;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
         [
@@ -44,12 +65,12 @@ export function plantTrees(
           "vec3 eye=normalize(cameraPosition-position);",
           "vec2 axis=length(eye.xz)<.0001 ? vec2(0.,1.) : normalize(eye.xz);",
           "vec3 right=vec3(axis.y,0.,-axis.x);",
-          "vec3 upward=cross(eye,right);",
-          "crownUV=(fract(uv*4.)-.5)*2.;crownEye=eye;crownRight=right;",
+          "vec3 upward=normalize(mix(vec3(0.,1.,0.),cross(eye,right),smoothstep(.45,.94,eye.y)));",
+          "float localAngle=atan(axis.x,axis.y)-pose.y;",
+          "crownFrame=vec4(mod(localAngle*1.273239545,8.),pose.x,cos(localAngle),sin(localAngle));",
+          "crownUV=uv*2.-1.;crownEye=eye;crownRight=right;",
           "float overhead=smoothstep(.64,.91,eye.y);",
           "transformed += right*extent.x + upward*mix(extent.y,extent.z,overhead);",
-          "if(overhead>.65) vMapUv.y -= .5;",
-          "if(distance(closeCenter,position.xz)<closeRadius)transformed.y-=800.;",
         ].join("\n"),
       );
   };
@@ -57,13 +78,15 @@ export function plantTrees(
     const p = [],
       uv = [],
       extent = [],
+      pose = [],
       normal = [],
+      colors = [],
+      tint = new T.Color(),
       index = [];
     items.forEach(([x, z, h, w, variant]) => {
       const off = p.length / 3,
-        centerY = ground(x, z) + h * 0.5 - 0.1,
-        tx = variant % 4,
-        ty = Math.floor(variant / 4);
+        centerY = ground(x, z) + h * 0.5 - 0.1;
+      treeTint(x, z, tint);
       for (const [u, v] of [
         [0, 0],
         [1, 0],
@@ -72,11 +95,10 @@ export function plantTrees(
       ]) {
         p.push(x, centerY, z);
         normal.push(0, 1, 0);
+        colors.push(tint.r, tint.g, tint.b);
         extent.push((u - 0.5) * w * 1.14, (v - 0.5) * h, (v - 0.5) * w * 1.14);
-        uv.push(
-          (tx + 0.002 + u * 0.996) / 4,
-          1 - (ty + 1 - 0.002 - v * 0.996) / 4,
-        );
+        pose.push(variant % 3, variant * 1.23 + x * 0.37);
+        uv.push(u, v);
       }
       index.push(off, off + 1, off + 2, off, off + 2, off + 3);
     });
@@ -85,7 +107,9 @@ export function plantTrees(
       ["position", p, 3],
       ["uv", uv, 2],
       ["extent", extent, 3],
+      ["pose", pose, 2],
       ["normal", normal, 3],
+      ["color", colors, 3],
     ]) {
       geometry.setAttribute(name, new T.Float32BufferAttribute(array, size));
     }
@@ -112,7 +136,7 @@ export function plantTrees(
   }
   for (const items of cells.values()) addCell(items);
   lighting.addTree([67.1, -246, 15, 32, 0]);
-  const oakSprite = addCell([[67.1, -246, 15, 32, 0]]);
+
   const region = new Map();
   let pending = false,
     lastX = Infinity,
@@ -199,5 +223,5 @@ export function plantTrees(
       }
     }
   }
-  return { oakSprite, updateTrees };
+  return { treeMaterial: material, updateTrees };
 }

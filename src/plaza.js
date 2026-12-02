@@ -1,3 +1,4 @@
+import { crownShade } from "./tree-shading.js";
 import * as T from "three";
 import { pavingFunctions } from "./pavement.js";
 import { facade, foliageTexture, painted, random } from "./materials.js";
@@ -182,6 +183,7 @@ function centuryOak(scene, ground) {
     alphaTest: 0.45,
   });
   mat.onBeforeCompile = (shader) => {
+    crownShade(shader, "1.");
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_begin>",
       "#include <normal_fragment_begin>\nnormal *= faceDirection;",
@@ -448,22 +450,14 @@ function streetSurfaces(scene, data, ground) {
     }
   };
 }
-export function addPlazaDetails(scene, data, ground, oakSprite) {
-  let tree,
-    paths,
+export function addPlazaDetails(scene, data, ground) {
+  centuryOak(scene, ground);
+  let paths,
     lastX = Infinity,
     lastZ = Infinity,
     lastWalking,
     lastQuality;
   return (eye, focus, walking, quality, photographic) => {
-    const close =
-      Math.min(
-        Math.hypot(eye.x - 67, eye.y - 15, eye.z + 246),
-        Math.hypot(focus.x - 67, focus.z + 246),
-      ) < 145;
-    if (close && !tree) tree = centuryOak(scene, ground);
-    oakSprite.visible = !close;
-    if (tree) tree.visible = close;
     const atStreetLevel =
       !photographic && (walking || eye.y - ground(eye.x, eye.z) < 32);
     if (!paths && atStreetLevel) paths = streetSurfaces(scene, data, ground);

@@ -36,19 +36,45 @@ export const classes = [
     entrance: [-16.9, -628.7],
   },
 ];
-export function nextClass(x, z, history, random = Math.random) {
-  const available = classes
-    .map((_, i) => i)
-    .filter(
+export function nextClass(candidates, history, random = Math.random) {
+  const routed = candidates.filter((c) => !c.guide.bearingOnly);
+  const pool = routed.length ? routed : candidates;
+  const longest = Math.max(...pool.map((c) => c.guide.distance));
+  const minimum = longest >= 450 ? 450 : longest * 0.85;
+  const far = pool.filter((c) => c.guide.distance >= minimum);
+  const shortest = Math.min(...far.map((c) => c.guide.distance));
+  const suitable = far.filter(
+    (c) => c.guide.distance <= Math.max(1000, shortest * 1.15),
+  );
+  // Rotate buildings first, then room assignments within a building.
+  function lastBuilding(c) {
+    const entrance = classes[c.index].entrance;
+    return history.findLastIndex(
       (i) =>
-        Math.hypot(classes[i].entrance[0] - x, classes[i].entrance[1] - z) > 55,
+        classes[i].entrance[0] === entrance[0] &&
+        classes[i].entrance[1] === entrance[1],
     );
-  const oldest = Math.min(...available.map((i) => history.lastIndexOf(i)));
-  const choices = available.filter((i) => history.lastIndexOf(i) === oldest);
+  }
+  const oldest = Math.min(...suitable.map(lastBuilding));
+  const fresh = suitable.filter((c) => lastBuilding(c) === oldest);
+  const lastRoom = Math.min(...fresh.map((c) => history.lastIndexOf(c.index)));
+  const choices = fresh.filter(
+    (c) => history.lastIndexOf(c.index) === lastRoom,
+  );
   return choices[Math.floor(random() * choices.length)];
 }
-export function classTrip(index, destination, distance) {
-  const limit = Math.ceil(distance / 5.2 + 45);
+
+export function classTrip(
+  index,
+  destination,
+  distance,
+  walkDistance = 0,
+  stops = 0,
+) {
+  // Pace for a brisk run on footpaths and a moving scooter in the street.
+  const limit = Math.ceil(
+    13 + (distance - walkDistance) / 11.2 + walkDistance / 7 + stops * 1.6,
+  );
   return {
     index,
     destination,
@@ -152,24 +178,64 @@ export function setupClassChange(sim, updateMode) {
     nextIndex,
     last = 0;
 
+  function pickClass(x, z) {
+    const entrances = new Map();
+    const candidates = classes.map((lesson, index) => {
+      const key = lesson.entrance.join(",");
+      if (!entrances.has(key)) {
+        const entrance = sim.safePosition(...lesson.entrance);
+        const route = directions(sim.network, entrance, sim.campus.blocked);
+        const navigate = (x, z) => {
+          if (!sim.campus.onField(x, z)) return route(x, z);
+          const outside = route(...plazaExit);
+          return {
+            ...outside,
+            points: [fieldExit, plazaExit, ...outside.points],
+            distance:
+              Math.hypot(x - fieldExit[0], z - fieldExit[1]) + outside.distance,
+            gate: true,
+          };
+        };
+        entrances.set(key, { entrance, navigate, guide: navigate(x, z) });
+      }
+      return { index, ...entrances.get(key) };
+    });
+    return nextClass(candidates, history);
+  }
   function start() {
     if (!sim.walking) sim.switchMode();
     const { x, z } = sim.player;
-    index = nextIndex ?? nextClass(x, z, history);
-    const entrance = sim.safePosition(...classes[index].entrance);
-    const route = directions(sim.network, entrance, sim.campus.blocked);
-    const navigate = (x, z) => {
-      if (!sim.campus.onField(x, z)) return route(x, z);
-      const outside = route(...plazaExit);
-      return {
-        points: [fieldExit, plazaExit, ...outside.points],
-        distance:
-          Math.hypot(x - fieldExit[0], z - fieldExit[1]) + outside.distance,
-        gate: true,
-      };
-    };
-    const guide = navigate(x, z);
-    const t = classTrip(index, entrance, guide.distance);
+    const choice = nextIndex ?? pickClass(x, z);
+    index = choice.index;
+    const { entrance, navigate } = choice,
+      guide = navigate(x, z);
+    let walk = 0,
+      stops = 0,
+      prev = [x, z];
+    for (const point of guide.points) {
+      if (!(guide.gate && point === plazaExit)) {
+        const dx = point[0] - prev[0],
+          dz = point[1] - prev[1],
+          length = Math.hypot(dx, dz);
+        const steps = Math.max(1, Math.ceil(length / 12));
+        for (let i = 0; i < steps; i++) {
+          const f = (i + 0.5) / steps,
+            u = prev[0] + dx * f,
+            v = prev[1] + dz * f;
+          if (!sim.network.nearby(u, v, 7).some(({ e }) => e.kind > 0))
+            walk += length / steps;
+        }
+        if (point[2] === 1) stops++;
+      }
+      prev = point;
+    }
+    const t = classTrip(
+      index,
+      entrance,
+      guide.distance,
+      Math.min(walk, guide.distance),
+      stops,
+    );
     Object.assign(t, { navigate, guide, lastX: x, lastZ: z });
     if (sim.room?.role !== "guest") {
       oldSettings ??= { ...sim.activity.settings };
@@ -192,9 +258,13 @@ export function setupClassChange(sim, updateMode) {
     }
     nextIndex = undefined;
     last = performance.now();
-    if (el("simulation-dialog").open) el("simulation-dialog").close();
+    if (el("simulation-dialog").open) {
+      el("simulation-dialog").close();
+      sim.setPanel(false);
+    }
     panel.hidden = false;
     sim.canvas.focus({ preventScroll: true });
+    sim.captureMouse();
     sim.invalidate();
   }
   function restore() {
@@ -315,9 +385,9 @@ export function setupClassChange(sim, updateMode) {
         el("result-next").focus({ preventScroll: true });
       }
       panel.hidden = true;
-      nextIndex ??= nextClass(sim.player.x, sim.player.z, history);
+      nextIndex ??= pickClass(sim.player.x, sim.player.z);
       el("result-route").textContent = lesson.course + " · " + lesson.room;
-      const upcoming = classes[nextIndex];
+      const upcoming = classes[nextIndex.index];
       el("upcoming-room").textContent = upcoming.course + " · " + upcoming.room;
       el("result-people").textContent = t.knocked.size;
       el("result-falls").textContent = t.falls;
@@ -329,7 +399,9 @@ export function setupClassChange(sim, updateMode) {
     el("class-again").hidden = active;
     el("class-notice").textContent =
       active && t.noticeTime > 0 ? t.citation : "";
-    if (!active) {
+    if (!active && !t.finished) {
+      t.finished = true;
+      sim.releaseMouse();
       sim.clearDroppedScooter();
       sim.setArrival(null);
       restore();

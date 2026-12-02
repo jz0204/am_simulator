@@ -829,7 +829,7 @@ export async function createCampus(
     ground,
     tiles.roofs,
   );
-  const { oakSprite, updateTrees } = plantTrees(
+  const { treeMaterial, updateTrees } = plantTrees(
     scene,
     data.trees,
     ground,
@@ -846,7 +846,7 @@ export async function createCampus(
     small = compact;
     const version = ++revision;
     for (const [material, name] of [
-      [oakSprite.material, "tree-atlas"],
+      [treeMaterial, "tree-atlas"],
       [horizonMaterial, "surroundings"],
     ]) {
       loadTexture(
@@ -880,7 +880,7 @@ export async function createCampus(
     world,
     field,
   );
-  const updatePlaza = addPlazaDetails(scene, data, ground, oakSprite);
+  const updatePlaza = addPlazaDetails(scene, data, ground);
   function onField(x, z) {
     const dx = x - 175.4,
       dz = z - 416.9,

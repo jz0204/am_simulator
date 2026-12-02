@@ -115,7 +115,7 @@
         <canvas
           id="world"
           tabindex="0"
-          aria-label="Interactive 3D campus. Drag to turn, use WASD to move, or open Controls for more options."
+          aria-label="Interactive 3D campus. Click to capture the mouse, press Escape to release it, use WASD to move, or open Controls for more options."
         ></canvas>
       </div>
       <div class="shade" aria-hidden="true"></div>
@@ -162,6 +162,8 @@
       <button
         id="class-quick"
         aria-label="Ride to class in Scooter Madness"
+        aria-keyshortcuts="C"
+        title="Run to class (C)"
         hidden
       >
         <i data-icon="class-run"></i
@@ -420,7 +422,11 @@
           </div>
           <div>
             <dt>Look around</dt>
-            <dd>Drag / arrow keys</dd>
+            <dd>Move mouse / swipe / arrow keys</dd>
+          </div>
+          <div>
+            <dt>Release / capture mouse</dt>
+            <dd>Esc / click the scene</dd>
           </div>
           <div>
             <dt>Sprint</dt>
@@ -448,6 +454,10 @@
         </dl>
         <h3>Shortcuts</h3>
         <dl>
+          <div>
+            <dt>Start a class run</dt>
+            <dd>C</dd>
+          </div>
           <div>
             <dt>Switch camera mode</dt>
             <dd>V</dd>
