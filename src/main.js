@@ -1,3 +1,4 @@
+import { campusAudio } from "./campus-audio.js";
 import { welcomeScreen } from "./welcome.js";
 import { crashEffects } from "./crash-effects.js";
 import { setupClassChange } from "./class-change.js";
@@ -21,7 +22,7 @@ const welcome = $("welcome");
 welcome.addEventListener("cancel", (e) => e.preventDefault());
 
 const dialogs = [...document.querySelectorAll("dialog:not(#welcome)")];
-let comics;
+let comics, audio;
 const pinBox = $("pins"),
   modeButton = $("mode-switch"),
   joystick = $("joystick");
@@ -63,6 +64,7 @@ const pins = places.map((p, i) => {
 const hudBindings = [
   ["mode-switch", "V"],
   ["scooter-mode", "E"],
+  ["scooter-bell", "J"],
   ["stadium-gate", "B"],
   ["class-quick", "C"],
   ["class-again", "C"],
@@ -321,6 +323,7 @@ function updateMode() {
     : sim.trip?.scooter
       ? "Pick up scooter"
       : "Ride a scooter";
+  $("scooter-bell").hidden = !riding;
   $("scooter-brake").hidden =
     !riding || !matchMedia("(pointer:coarse)").matches;
   document.body.classList.toggle("walking", walking);
@@ -420,6 +423,7 @@ function renderPins(s) {
   });
 }
 function onState(s) {
+  audio?.update();
   comics?.update();
   state = s;
   s.trip = sim?.trip;
@@ -790,7 +794,9 @@ async function init() {
     for (const id of ["simulation-open", "room-open", "controls-simulation"])
       $(id).hidden = true;
   if (!sim.flat) {
-    comics = crashEffects(sim, $("comic-layer"), $("crash-sound"));
+    audio = campusAudio(sim, $("crash-sound"), $("campus-music"));
+    $("scooter-bell").onclick = audio.bell;
+    comics = crashEffects(sim, $("comic-layer"), audio);
     await sim.campus.prepareView(
       sim.camera.position,
       sim.controls.target,
@@ -809,14 +815,14 @@ async function init() {
     () => {
       if (!sim.flat) {
         sim.setPortal(false);
-        comics.enableAudio();
+        audio.activate();
         sim.visit(places[index], false);
         sim.switchMode();
         updateMode();
       }
       document.body.classList.add("exploring");
       sim.canvas.focus({ preventScroll: true });
-      if (!sim.onArrival) sim.captureMouse?.();
+      sim.captureMouse?.();
       sim.onArrival?.();
     },
   );

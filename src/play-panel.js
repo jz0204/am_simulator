@@ -1,4 +1,4 @@
-import { CampusRoom, validCode } from "./rooms.js";
+import { CampusRoom } from "./rooms.js";
 const $ = (id) => document.getElementById(id);
 function saved(key, value) {
   try {
@@ -56,93 +56,49 @@ export function setupPlay(sim, openDialog, updateMode) {
     sim.invalidate();
   };
   sim.onRoomSettings = renderSettings;
-  const invited = new URL(location.href).searchParams
-    .get("room")
-    ?.toUpperCase();
-  $("player-name").value = saved("name") || "";
+  const nameField = $("player-name");
+  nameField.value =
+    saved("name") ||
+    "Aggie " +
+      String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
   const room = (sim.room = new CampusRoom(sim, (r) => {
-    const active = r.role === "guest" || r.role === "host",
-      busy = r.role !== "solo";
-    if (lastRole === "guest" && !busy) {
+    const active = r.role === "host" || r.role === "guest";
+    if (lastRole === "guest" && r.role !== "guest") {
       const { enabled, ...traffic } = local;
       sim.activity.configure(traffic);
       sim.setActivity(enabled);
     }
-    if (lastRole === "joining" && r.role === "guest") {
-      $("room-dialog").close();
-      updateMode();
-    }
     lastRole = r.role;
-    $("room-entry").hidden = busy;
-    $("room-active").hidden = !active;
-    $("room-leave").hidden = !busy;
-    $("room-leave").textContent =
-      r.role === "host" ? "Close room" : active ? "Leave room" : "Cancel";
-    $("room-status").textContent = r.status;
+    $("room-status").textContent = active
+      ? "Exploring the public campus"
+      : r.status;
     $("room-open").classList.toggle("is-live", active);
     $("room-nav-label").textContent = active
-      ? "Room · " + (r.members.size + 1)
-      : "Play together";
-    if (active) {
-      const url = new URL(location.href);
-      url.searchParams.set("room", r.code);
-      url.hash = "";
-      const localFile = url.protocol === "file:";
-      $("room-invite").value = localFile ? r.code : url.href;
-      $("copy-room").textContent = localFile ? "Copy code" : "Copy link";
-      $("active-code").textContent = r.code;
-      const people = [
-        r.name + " (you)",
-        ...[...r.members.values()].map((p) => p.name),
-      ];
-      $("room-roster").replaceChildren(
-        ...people.map((n) => {
-          const li = document.createElement("li");
-          li.textContent = n;
-          return li;
-        }),
-      );
-    }
+      ? "Campus · " + (r.members.size + 1)
+      : "Campus online";
+    $("room-roster").replaceChildren(
+      ...(active
+        ? [r.name + " (you)", ...[...r.members.values()].map((p) => p.name)]
+        : []
+      ).map((name) => {
+        const item = document.createElement("li");
+        item.textContent = name;
+        return item;
+      }),
+    );
     renderSettings();
   }));
-  const open = (host, code) => {
-    const name = $("player-name").value.trim().slice(0, 24);
-    saved("name", name);
-    try {
-      room.open(host, name, code);
-    } catch {
-      room.leave("Multiplayer requires a browser with WebRTC support.");
-    }
+  nameField.onchange = () => {
+    nameField.value = nameField.value.trim().slice(0, 24) || "Aggie";
+    saved("name", nameField.value);
+    room.name = nameField.value;
+    room.emit();
   };
-  $("room-create").onclick = () => open(true);
-  $("room-join-form").onsubmit = (e) => {
-    e.preventDefault();
-    const code = $("room-code").value.trim().toUpperCase();
-    if (!validCode(code)) {
-      room.emit("Enter the eight-character room code from your host.");
-      return;
-    }
-    open(false, code);
-  };
-  $("room-leave").onclick = () => room.leave();
-  $("copy-room").onclick = async () => {
-    const field = $("room-invite");
-    try {
-      await navigator.clipboard.writeText(field.value);
-      room.emit(
-        location.protocol === "file:"
-          ? "Room code copied."
-          : "Invite link copied.",
-      );
-    } catch {
-      field.select();
-      room.emit("Select and copy the invite link.");
-    }
-  };
+  sim.onArrival = () => room.enter(nameField.value);
   window.addEventListener("pagehide", () => room.leave());
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && document.body.classList.contains("exploring"))
+      room.enter(nameField.value);
+  });
   renderSettings();
-  if (validCode(invited)) {
-    $("room-code").value = invited;
-    sim.onArrival = () => openDialog("room-dialog");
-  }
 }

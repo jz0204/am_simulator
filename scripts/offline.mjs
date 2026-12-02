@@ -5,6 +5,7 @@ const dist = new URL("../dist/", import.meta.url);
 const types = {
   ".png": "image/png",
   ".webp": "image/webp",
+  ".mp3": "audio/mpeg",
   ".bin": "application/octet-stream",
   ".json": "application/json",
   ".gz": "application/gzip",

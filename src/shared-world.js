@@ -1,3 +1,4 @@
+import { fallPose } from "./impact.js";
 import * as T from "three";
 import { createPlayer } from "./player.js";
 import { FOOT, SCOOTER } from "./mobility.js";
@@ -37,6 +38,16 @@ function skin(scene, id, name, look) {
   tag.position.y = 2.27;
   tag.scale.set(2.1, 0.35, 1);
   avatar.root.add(tag);
+  avatar.setName = (value) => {
+    c.clearRect(0, 0, 384, 64);
+    c.beginPath();
+    c.fillStyle = "#39262ce8";
+    c.roundRect(1, 3, 382, 58, 22);
+    c.fill();
+    c.fillStyle = "#fff6e3";
+    c.fillText(value, 192, 43, 358);
+    texture.needsUpdate = true;
+  };
   return avatar;
 }
 export class SharedWorld {
@@ -48,11 +59,21 @@ export class SharedWorld {
   pose() {
     const s = this.sim,
       p = s.player;
+    const lean = fallPose(
+      s.activity.localBody,
+      s.avatarYaw + Math.PI,
+      s.recovery,
+    );
     return [
       rounded(p.x, 100),
       rounded(p.z, 100),
       rounded(s.avatarYaw, 1000),
       Number(s.riding),
+      ...(lean
+        ? [lean.pitch, lean.roll, lean.height, lean.tuck].map((v) =>
+            rounded(v, 100),
+          )
+        : []),
     ];
   }
   snapshot(pose) {
@@ -60,7 +81,8 @@ export class SharedWorld {
       a = s.activity,
       actors = [];
     for (const n of a.actors)
-      if (!n.gone && Math.hypot(n.x - pose[0], n.z - pose[1]) < 530)
+      if (!n.gone && Math.hypot(n.x - pose[0], n.z - pose[1]) < 530) {
+        const fall = fallPose(n, n.yaw, n.recovery);
         actors.push([
           n.id,
           n.mode,
@@ -71,8 +93,12 @@ export class SharedWorld {
           n.shade,
           rounded(n.gait % 6.283),
           rounded(n.bump),
-          rounded(n.flight?.height || 0, 100),
+          rounded(fall?.height || 0, 100),
+          ...(fall
+            ? [fall.pitch, fall.roll, fall.tuck].map((v) => rounded(v, 100))
+            : []),
         ]);
+      }
     actors.sort(
       (a, b) =>
         Math.hypot(a[2] - pose[0], a[3] - pose[1]) -
@@ -115,11 +141,16 @@ export class SharedWorld {
       gait,
       bump,
       airHeight = 0,
+      pitch,
+      roll,
+      tuck,
     ] of w.actors) {
       const actor = this.traffic.get(id) || { id, x, z, yaw };
       Object.assign(actor, {
         mode,
         airHeight,
+        remoteFall:
+          pitch === undefined ? null : { pitch, roll, tuck, height: airHeight },
         proxy: true,
         tx: x,
         tz: z,
@@ -157,7 +188,7 @@ export class SharedWorld {
       id,
       name,
       look,
-      pose: [x, z, yaw, riding],
+      pose: [x, z, yaw, riding, pitch, roll, height, tuck],
     } of members.values()) {
       let p = this.people.get(id);
       if (!p) {
@@ -166,6 +197,10 @@ export class SharedWorld {
           z,
           yaw,
           proxy: true,
+          playerControlled: true,
+          playerId: id,
+          name,
+          visualYaw: yaw,
           position: new T.Vector3(),
           avatar: skin(s.scene, id, name, look),
         };
@@ -176,16 +211,28 @@ export class SharedWorld {
         t = Math.hypot(p.x - x, p.z - z) > 18 ? 1 : alpha;
       p.x += (x - p.x) * t;
       p.z += (z - p.z) * t;
-      p.yaw = blendAngle(p.yaw, yaw, t);
+      p.visualYaw = blendAngle(p.visualYaw, yaw, t);
+      p.yaw = p.visualYaw + Math.PI;
+      p.vx = (p.x - oldX) / Math.max(0.016, dt);
+      p.vz = (p.z - oldZ) / Math.max(0.016, dt);
+      if (s.room?.role === "host")
+        p.onImpulse ??= (...args) => s.room.pushPlayer(id, args);
+      else p.onImpulse = null;
+      if (p.name !== name) {
+        p.name = name;
+        p.avatar.setName(name);
+      }
+      p.airHeight = height || 0;
       p.mode = riding ? SCOOTER : FOOT;
       p.position.set(p.x, s.campus.walkHeight(p.x, p.z), p.z);
       p.avatar.root.visible = true;
       p.avatar.pose(
         p.position,
-        p.yaw,
+        p.visualYaw,
         Math.hypot(p.x - oldX, p.z - oldZ),
         riding,
         0,
+        pitch === undefined ? null : { pitch, roll, height, tuck },
       );
     }
     for (const a of this.traffic.values()) {

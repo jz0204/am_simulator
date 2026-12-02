@@ -58,7 +58,7 @@ export class CollisionGrid {
           if (b === ignore || b.gone) continue;
           const bottom =
             ignore?.flight?.height ?? previous?.flight?.height ?? 0;
-          const otherBottom = b.flight?.height || 0;
+          const otherBottom = b.flight?.height || b.airHeight || 0;
           if (
             bottom >= otherBottom + heights[b.mode] ||
             otherBottom >= bottom + heights[mode]

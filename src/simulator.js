@@ -3,7 +3,7 @@ import { touchesBuilding } from "./collisions.js";
 import { createArrival } from "./arrival.js";
 import { classroomView } from "./classroom.js";
 import { classes, failTrip } from "./class-change.js";
-import { resolveImpact, stepFall, fallPose } from "./impact.js";
+import { resolveImpact, launch, stepFall, fallPose } from "./impact.js";
 import { skies as lighting, campusSky } from "./daylight.js";
 import { bounds, inWorld } from "./world.js";
 import { CampusActivity, StreetNetwork, Transit, clamp } from "./mobility.js";
@@ -652,12 +652,37 @@ export class Simulator {
   receiveWorld(snapshot) {
     this.shared.receive(snapshot);
   }
-  arriveAtRoom([x, z, yaw]) {
-    const a = Math.random() * Math.PI * 2;
-    this.travelTo(x + Math.sin(a) * 2.8, z + Math.cos(a) * 2.8, false, {
-      x: x - Math.sin(yaw) * 25,
-      z: z - Math.cos(yaw) * 25,
-    });
+  receiveImpulse(force) {
+    if (this.walking && launch(this.activity.localBody, ...force))
+      this.knockedDown();
+  }
+  remoteContact(member, msg) {
+    if (
+      !Number.isFinite(msg.vx) ||
+      !Number.isFinite(msg.vz) ||
+      Math.hypot(msg.vx, msg.vz) > 30
+    )
+      return;
+    const actor = this.shared.people.get(member.id);
+    const target = msg.person
+      ? msg.person === this.room.id
+        ? this.activity.localBody
+        : this.shared.people.get(msg.person)
+      : this.activity.actors.find((p) => p.id === msg.actor);
+    if (
+      !actor ||
+      !target ||
+      Math.hypot(member.pose[0] - target.x, member.pose[1] - target.z) > 5.5 ||
+      target === actor
+    )
+      return;
+    const result = resolveImpact(actor, target, msg.vx, msg.vz);
+    if (result.second && target === this.activity.localBody) this.knockedDown();
+    if (result.second && target.edge)
+      this.room.connections
+        .get(member.id)
+        ?.send({ type: "knocked", id: target.id });
+    this.activity.onCollision?.(actor, target, result);
   }
   leaveRoom() {
     if (!this.shared) return;
@@ -789,6 +814,15 @@ export class Simulator {
           this.motionX,
           this.motionZ,
         );
+        if (this.room?.role === "guest" && hit.proxy && result.closing > 1) {
+          this.room.uplink?.send({
+            type: "contact",
+            actor: hit.id,
+            person: hit.playerId,
+            vx: this.motionX,
+            vz: this.motionZ,
+          });
+        }
         a.onCollision?.(a.localBody, hit, result);
         if (result.second && hit.edge && this.trip?.status === "active")
           this.trip.knocked.add(hit.id);

@@ -98,11 +98,11 @@
         <button
           id="room-open"
           class="help-button"
-          aria-label="Play together"
-          title="Play together (P)"
+          aria-label="Campus online"
+          title="Campus online (P)"
         >
           <i data-icon="people"></i
-          ><span id="room-nav-label">Play together</span>
+          ><span id="room-nav-label">Campus online</span>
         </button>
         <button class="help-button" id="help">
           <i data-icon="keyboard"></i><span>Controls</span>
@@ -265,6 +265,7 @@
           >
             <i data-icon="scooter"></i><span>Ride a scooter</span>
           </button>
+          <button class="walk-button" id="scooter-bell" title="Ring bell (J)" hidden>Bell</button>
           <div class="place-pager">
             <button
               id="previous"
@@ -458,6 +459,7 @@
           <div>
             <dt>Brake</dt>
             <dd>Space or brake button</dd>
+            <dt>Scooter bell</dt><dd>J or Bell button</dd>
           </div>
         </dl>
         <h3>Shortcuts</h3>
@@ -516,6 +518,10 @@
         </button>
       </div>
       <div class="controls-body sim-body">
+        <fieldset><legend>Sound</legend>
+          <label><input id="crash-sound" type="checkbox" checked> Traffic, voices and scooter bell</label>
+          <label><input id="campus-music" type="checkbox" checked> Acoustic soundtrack</label>
+        </fieldset>
         <fieldset>
           <legend>Scooter Madness</legend>
           <p>
@@ -525,10 +531,6 @@
             Violations cost points. Reach the glowing ring before the bell.
           </p>
           <button id="class-start" class="settings-link">Run to class</button>
-          <label
-            ><input id="crash-sound" type="checkbox" checked /> Collision
-            sounds</label
-          >
           <details>
             <summary>Timetable and riding rules</summary>
             <p>
@@ -626,7 +628,7 @@
           </div>
         </fieldset>
         <p id="host-controls" class="setting-note" hidden>
-          The room host controls traffic.
+          Traffic settings are shared across the public campus.
         </p>
         <div id="quality-row" class="switch-row">
           <label for="render-quality"
@@ -648,48 +650,16 @@
       aria-labelledby="room-title"
     >
       <div class="panel-head">
-        <h2 id="room-title">Play together</h2>
+        <h2 id="room-title">Campus online</h2>
         <button class="close" aria-label="Close multiplayer">
           <i data-icon="x"></i>
         </button>
       </div>
       <div class="controls-body room-body">
-        <div id="room-entry">
-          <label for="player-name">Your name</label
-          ><input
-            id="player-name"
-            autocomplete="off"
-            maxlength="24"
-            placeholder="Aggie"
-          />
-          <button class="room-primary" id="room-create">Create room</button>
-          <form id="room-join-form">
-            <label for="room-code">Join with a room code</label>
-            <div class="room-line">
-              <input
-                id="room-code"
-                minlength="8"
-                maxlength="8"
-                autocapitalize="characters"
-                autocomplete="off"
-                placeholder="Room code"
-                required
-              /><button>Join room</button>
-            </div>
-          </form>
-        </div>
-        <div id="room-active" hidden>
-          <label for="room-invite">Room invitation</label>
-          <div class="room-line">
-            <input id="room-invite" readonly /><button id="copy-room">
-              Copy link
-            </button>
-          </div>
-          <p>Room code <strong id="active-code"></strong></p>
-          <ul id="room-roster"></ul>
-        </div>
+        <label for="player-name">Display name</label>
+        <input id="player-name" maxlength="24" autocomplete="off" placeholder="Aggie">
         <p id="room-status" class="setting-note" role="status"></p>
-        <button id="room-leave" class="settings-link" hidden>Leave room</button>
+        <ul id="room-roster" aria-label="Players on campus"></ul>
       </div>
     </dialog>
     <dialog

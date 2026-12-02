@@ -1,5 +1,5 @@
 // Room links share the same send / data / close interface as WebRTC channels.
-class Events extends EventTarget {
+export class Events extends EventTarget {
   on(name, fn) {
     this.addEventListener(name, (e) => fn(e.detail));
   }

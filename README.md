@@ -18,7 +18,7 @@ npm run build
 npm start
 ```
 
-The production server serves the build and multiplayer rooms on port 3000. Set `PORT` to change it. For HTTPS hosting, forward WebSocket upgrades on `/campus-rooms` to this server. You can also serve the contents of `dist/` from a static host. The build works at a domain root or in a subdirectory. For a single downloadable file with embedded assets, run `npm run build:offline` and open `dist/aggieland.html` in a WebGL 2 browser.
+The production server serves the build and the shared public campus on port 3000. Set `PORT` to change it. For HTTPS hosting, forward WebSocket upgrades on `/campus-rooms` to this server. You can also serve the contents of `dist/` from a static host. The build works at a domain root or in a subdirectory. For a single downloadable file with embedded assets, run `npm run build:offline` and open `dist/aggieland.html` in a WebGL 2 browser.
 
 ## Explore
 
@@ -32,9 +32,11 @@ The production server serves the build and multiplayer rooms on port 3000. Set `
 
 ## Play together
 
-Choose **Play together** (P), enter a name and create a room. Friends can open the invite link or enter its eight-character code on the same site. Up to eight players can join. Friends appear as named third-person avatars, can ride scooters and share the host’s traffic, bus clock and collision outcomes. The host can change simulation settings. Each player controls their own graphics quality. Closing the host’s session ends the room.
+Selecting **Start exploring** connects players to the public campus at their chosen landmarks. Press **P** to see the roster or change your display name. One browser coordinates traffic, the bus clock and nearby collisions. When that player leaves, remaining browsers elect a successor. Players can keep exploring during reconnection.
 
-The included Node server relays room messages over a same-origin WebSocket, including on networks that restrict peer connections. A static deployment uses PeerJS Cloud for signaling and WebRTC for gameplay. These services are contacted when a player creates or joins a room. WebRTC availability depends on the participants’ network and browser settings. To connect a static host to your own running room server, set `VITE_ROOM_RELAY_URL` to its `wss://…/campus-rooms` URL at build time and set `ROOM_ORIGINS` on the server to the comma-separated list of allowed web origins. `npm test` runs the collision regressions.
+The Node server carries messages over a same-origin WebSocket. Static sites use PeerJS Cloud for discovery and WebRTC for gameplay. On Vercel, pairs that cannot establish a direct data channel exchange snapshots and acknowledged events through short-lived, same-origin HTTPS mailboxes. Set `VITE_CAMPUS_LINK=1` to enable the same fallback on a custom Vercel domain. A static site can also use the Node relay by setting `VITE_ROOM_RELAY_URL` to its `wss://…/campus-rooms` address and setting `ROOM_ORIGINS` on the server to the allowed web origins.
+
+**J** or the **Bell** button rings the scooter bell for nearby players. **Simulation → Sound** has separate controls for effects and music. Free roam and timed class runs each have their own acoustic score.
 
 ## Campus and transit
 

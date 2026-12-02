@@ -6,7 +6,7 @@ export function attachRooms(server) {
     perMessageDeflate: false,
   });
   const players = new Map(),
-    valid = /^aggieland-v2-(guest-)?[A-HJ-NP-Z2-9]{8}$/;
+    valid = /^aggieland-v3-(?:campus|guest-[A-HJ-NP-Z2-9]{8})$/;
   const extraOrigins = new Set(
     (process.env.ROOM_ORIGINS || "")
       .split(",")
@@ -74,10 +74,6 @@ export function attachRooms(server) {
           ws.links.size
         ) {
           send(ws, { type: "error", reason: "peer-unavailable" });
-          return;
-        }
-        if (other.links.size >= 7) {
-          send(ws, { type: "error", reason: "room-full" });
           return;
         }
         ws.links.add(other.id);

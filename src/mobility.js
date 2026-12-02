@@ -273,7 +273,7 @@ export class CampusActivity {
     this.settings = { density: 1, speed: 1, madness: false };
     this.centers = [];
     this.parked = new CollisionGrid();
-    this.localBody = { x: 0, z: 0, yaw: 0, mode: FOOT };
+    this.localBody = { playerControlled: true, x: 0, z: 0, yaw: 0, mode: FOOT };
     this.clock = 0;
     this.lastStock = -Infinity;
     this.lastX = Infinity;

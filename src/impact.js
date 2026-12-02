@@ -10,7 +10,8 @@ export function resolveImpact(a, b, vx, vz) {
   const closing = Math.max(0, (vx - bx) * nx + (vz - bz) * nz);
   const impulse = (1.22 * closing) / (1 / mass[a.mode] + 1 / mass[b.mode]);
   const tumble = (body, other, sign, ux, uz) => {
-    if (body.proxy || (body.mode !== 2 && body.mode !== 4)) return false;
+    if ((body.proxy && !body.onImpulse) || (body.mode !== 2 && body.mode !== 4))
+      return false;
     // A rider overtaking a pedestrian from behind can stay on the deck.
     // Use the pedestrian's facing and the actual approach, in either body order.
     if (
@@ -25,11 +26,23 @@ export function resolveImpact(a, b, vx, vz) {
       nx * Math.cos(body.yaw) - nz * Math.sin(body.yaw),
     );
     const strength = change * (1 + 0.24 * sideways);
-    return launch(
-      body,
-      ux * 0.32 + sign * change * nx,
-      uz * 0.32 + sign * change * nz,
+    // Momentum carries the rider forward even when a bumper abruptly stops
+    // the deck. A blow across the stance adds a small twisting moment.
+    const twist = (nx * Math.cos(body.yaw) - nz * Math.sin(body.yaw)) * sign;
+    const knock = body.onImpulse || ((...args) => launch(body, ...args));
+    return knock(
+      ux * 0.82 +
+        sign *
+          change *
+          nx *
+          (body.mode === 4 && other.mode !== 2 ? 0.46 : 0.88),
+      uz * 0.82 +
+        sign *
+          change *
+          nz *
+          (body.mode === 4 && other.mode !== 2 ? 0.46 : 0.88),
       strength,
+      twist,
     );
   };
   return {
@@ -40,25 +53,28 @@ export function resolveImpact(a, b, vx, vz) {
 }
 
 // Short arcade falls keep horizontal movement inside the collision world.
-export function launch(body, dx, dz, speed) {
+export function launch(body, dx, dz, speed, twist = 0) {
   if (
     !body ||
     !(body.mode === 2 || body.mode === 4) ||
     body.flight ||
     body.grace > 0 ||
-    speed < 3.3
+    speed < (body.playerControlled ? 5.9 : 2.65)
   )
     return false;
-  const n = Math.hypot(dx, dz) || 1,
-    power = Math.min(6.8, speed * 0.56);
+  const n = Math.hypot(dx, dz);
+  const scale = n ? Math.min(10, Math.max(n, 0.44 * speed)) / n : 0;
   body.flight = {
-    vx: (power * dx) / n,
-    vz: (power * dz) / n,
-    vy: Math.min(5, 2.4 + speed * 0.23),
+    vx: dx * scale,
+    vz: dz * scale,
+    vy: Math.min(4.8, 1.1 + 0.29 * speed),
     height: 0,
     age: 0,
+    slide: 0,
   };
-  body.fallAngle = Math.atan2(dx, dz);
+  body.fallAngle = n > 0.02 ? Math.atan2(dx, dz) : body.yaw;
+  body.fallSpin = Math.max(-0.45, Math.min(0.45, twist * speed * 0.045));
+  body.fallRate = Math.min(6.8, 2.6 + speed * 0.26);
   return true;
 }
 export function stepFall(body, dt, blocked) {
@@ -72,17 +88,37 @@ export function stepFall(body, dt, blocked) {
     if (!blocked(x, z)) {
       body.x = x;
       body.z = z;
+    } else if (!blocked(x, body.z)) {
+      body.x = x;
+      f.vz = 0;
+    } else if (!blocked(body.x, z)) {
+      body.z = z;
+      f.vx = 0;
     } else {
       f.vx = 0;
       f.vz = 0;
     }
     f.age += h;
-    f.height += f.vy * h - 6 * h * h;
-    f.vy -= 12 * h;
-    if (f.height <= 0 && f.vy < 0) {
-      body.flight = null;
-      body.grace = 1.25;
-      return;
+    if (f.grounded) {
+      const friction = Math.exp(-15 * h);
+      f.vx *= friction;
+      f.vz *= friction;
+      f.slide += h;
+      if (f.slide >= 0.19 || Math.hypot(f.vx, f.vz) < 0.18) {
+        body.flight = null;
+        body.grace = body.playerControlled ? 1.65 : 1.1;
+        return;
+      }
+    } else {
+      f.height += f.vy * h - 4.905 * h * h;
+      f.vy -= 9.81 * h;
+      if (f.height <= 0 && f.vy < 0) {
+        f.height = 0;
+        f.vy = 0;
+        f.grounded = true;
+        f.vx *= 0.46;
+        f.vz *= 0.46;
+      }
     }
   }
 }
@@ -94,14 +130,14 @@ export function fallPose(body, yaw, recovery = 0) {
     const t = Math.max(0, Math.min(1, n));
     return t * t * (3 - 2 * t);
   };
-  const angle = (body.fallAngle ?? yaw) - yaw;
-  const lift = f ? smooth(f.age / 0.17) : 1;
-  const standing = f ? 0 : smooth((0.95 - recovery - 0.15) / 0.8);
-  const tilt =
-    lift * (1 - standing) * (f ? 1.16 + 0.26 * smooth(f.age / 0.49) : 1.42);
+  const stand = f ? 0 : smooth((0.95 - recovery - 0.12) / 0.83);
+  const rotation = f ? Math.min(1.44, f.age * (body.fallRate ?? 4)) : 1.44;
+  const tilt = rotation * (1 - stand);
+  const angle =
+    (body.fallAngle ?? yaw) - yaw + ((body.fallSpin || 0) * rotation) / 1.44;
   const brace = f
-    ? lift * (0.7 + 0.3 * Math.sin(Math.min(1, f.age / 0.65) * Math.PI))
-    : (1 - standing) * (0.75 + 0.25 * Math.sin(standing * Math.PI));
+    ? smooth(f.age / 0.14) * (f.vy > 0 ? 0.58 : 0.95)
+    : (1 - stand) * 0.95;
   return {
     pitch: Math.cos(angle) * tilt,
     roll: -Math.sin(angle) * tilt,

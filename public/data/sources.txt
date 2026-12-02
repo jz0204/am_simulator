@@ -78,3 +78,16 @@ https://library.tamu.edu/medical-sciences/images/evans.jpg
 Albritton Bell Tower, Cushing Memorial Library and Archives
 https://www.flickr.com/photos/cushinglibrary/3228478939
 https://www.flickr.com/photos/cushinglibrary/3228479397
+
+Campus audio
+Academic Walk and Class Dash are original instrumental arrangements rendered with sampled nylon guitar, piano and upright bass from Tim Brechbill's TimGM6mb. Class Dash adds sampled percussion. The scooter bell is an original two-strike resonator sound.
+Car horn and fender impact use OpenSFX samples 35 and 17. Original recordings claxon.wav by han1 and crash.wav by sagetyrtle, edited by Janis Lukss. Creative Commons Attribution 3.0. Bus horn and engine use OpenSFX sample 26 by saphix and mcpable, edited by Wuzzy, CC0. Samples were trimmed, levelled and converted to MP3.
+https://github.com/OpenTTD/OpenSFX/blob/master/src/opensfx.psfo
+https://creativecommons.org/licenses/by/3.0/
+Scuff and clatter use cloth-heavy and metal-small2 by artisticdude, RPG Sound Pack, CC0. Trimmed, levelled and converted to MP3.
+https://opengameart.org/content/rpg-sound-pack
+https://creativecommons.org/publicdomain/zero/1.0/
+Pedestrian reactions use human-hit-1, human-hit-3, human-female-hit-1 and human-female-hit-2 from The Battle for Wesnoth, by Lari Nieminen (zookeeper). These recordings and their MP3 conversions are licensed under GPL v2 or later. Original recordings, authorship records and license follow.
+https://github.com/wesnoth/wesnoth/tree/master/data/core/sounds
+https://github.com/wesnoth/wesnoth/blob/master/copyrights.csv
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
