@@ -3,6 +3,7 @@ import test from "node:test";
 import { Matrix4, Scene, Vector3 } from "three";
 import { campusExteriors } from "../src/exteriors.js";
 import { facadeStyle } from "../src/materials.js";
+import { Model, updateLandmarkDetail } from "../src/landmarks/model.js";
 import { facadePlanes } from "../src/facade-planes.js";
 
 test("Evans Annex sunshades stay on measured elevations above a sloping entrance", () => {
@@ -86,4 +87,24 @@ test("an open facade frame keeps solid stone across its connected pillars", () =
   const active = faces.filter(Boolean);
   assert.ok(active.length > 0);
   assert.ok(active.every((plane) => !plane.glazed));
+});
+
+test("distant landmark batches retain the shell and restore ornaments on approach", () => {
+  const landmarks = new Scene();
+  const model = new Model({ simplifyAtDistance: true });
+  // Add the ornament first to exercise the batch reordering.
+  model.box(0, 4, 0, 0.4, 0.5, 0.3, "#ddd4c3");
+  model.box(0, 0, 0, 12, 5, 10, "#beb09a");
+  const group = model.finish(landmarks, 440, 8, -380);
+  const geometry = group.children[0].geometry;
+  const eye = new Vector3(440, 8, -230);
+  updateLandmarkDetail(landmarks, eye, "mobile");
+  assert.equal(group.children.length, 1);
+  assert.equal(geometry.drawRange.count, 36);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < geometry.drawRange.count; i++)
+    assert.ok(Math.abs(positions.getX(i)) === 6);
+  updateLandmarkDetail(landmarks, eye, "high");
+  assert.equal(geometry.drawRange.count, Infinity);
+  assert.equal(positions.count, 72);
 });

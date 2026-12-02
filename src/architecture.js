@@ -3,112 +3,13 @@ import { blockerBuilding } from "./blocker.js";
 import { zachrySunshades } from "./zachry.js";
 import { gateLocal } from "./kyle-gate.js";
 import * as T from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { facade, painted, signage } from "./materials.js";
+import { painted } from "./materials.js";
+import { Model, shaded } from "./landmarks/model.js";
 
-const shaded = new T.MeshLambertMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-});
-const white = new T.Color();
-const matrix = new T.Matrix4();
-const quat = new T.Quaternion();
-const v = new T.Vector3();
-const one = new T.Vector3(1, 1, 1);
 const trim = "#d2bf9e",
   brick = "#9e6f59",
   metal = "#65716f",
   dark = "#4e5553";
-
-class Model {
-  constructor() {
-    this.parts = new Map();
-  }
-  add(geometry, pos, color, rotation = [0, 0, 0], material = shaded) {
-    quat.setFromEuler(new T.Euler(...rotation));
-    geometry.applyMatrix4(matrix.compose(v.set(...pos), quat, one));
-    if (geometry.index) geometry = geometry.toNonIndexed();
-    if (material === shaded) {
-      const colors = new Float32Array(geometry.attributes.position.count * 3);
-      white.set(color);
-      for (let i = 0; i < colors.length; i += 3) white.toArray(colors, i);
-      geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
-    }
-    if (!this.parts.has(material)) this.parts.set(material, []);
-    this.parts.get(material).push(geometry);
-  }
-  box(x, y, z, w, h, d, color, rot = 0) {
-    this.add(new T.BoxGeometry(w, h, d), [x, y, z], color, [0, rot, 0]);
-  }
-  cutStone(x, y, z, w, h, d, color) {
-    this.add(
-      new RoundedBoxGeometry(w, h, d, 1, Math.min(0.055, h * 0.22)),
-      [x, y, z],
-      color,
-    );
-  }
-  brickwork(x, y, z, w, h, d, rotation = 0) {
-    const g = new T.BoxGeometry(w, h, d);
-    const { position, normal, uv } = g.attributes;
-    for (let i = 0; i < uv.count; i++) {
-      const sideX = Math.abs(normal.getX(i)) > 0.5,
-        top = Math.abs(normal.getY(i)) > 0.5;
-      uv.setXY(
-        i,
-        (sideX ? position.getZ(i) : position.getX(i)) / 2.9,
-        (top ? position.getZ(i) : position.getY(i)) / 2.9,
-      );
-    }
-    this.add(g, [x, y, z], null, [0, rotation, 0], facade("masonry"));
-  }
-  cyl(x, y, z, rt, rb, h, color, n = 12) {
-    this.add(new T.CylinderGeometry(rt, rb, h, n), [x, y, z], color);
-  }
-  strut(a, b, r, color, n = 6) {
-    const dir = new T.Vector3(...b).sub(new T.Vector3(...a));
-    const geometry = new T.CylinderGeometry(r, r, dir.length(), n);
-    geometry.applyQuaternion(
-      new T.Quaternion().setFromUnitVectors(
-        new T.Vector3(0, 1, 0),
-        dir.normalize(),
-      ),
-    );
-    this.add(
-      geometry,
-      a.map((x, i) => (x + b[i]) / 2),
-      color,
-    );
-  }
-  sign(x, y, z, w, h, text, rot = 0, bg = "#62313c", fg = "#fff4dd") {
-    const mat = new T.MeshLambertMaterial({
-      map: signage(
-        text,
-        bg,
-        fg,
-        1024,
-        Math.max(80, Math.round((1024 * h) / w)),
-      ),
-      side: T.DoubleSide,
-    });
-    this.add(new T.PlaneGeometry(w, h), [x, y, z], null, [0, rot, 0], mat);
-  }
-  finish(parent, x, y, z, angle = 0) {
-    const group = new T.Group();
-    for (const [mat, geos] of this.parts) {
-      const combined = mergeGeometries(geos);
-      const m = new T.Mesh(combined, mat);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      group.add(m);
-      geos.forEach((g) => g.dispose());
-    }
-    group.position.set(x, y, z);
-    group.rotation.y = angle;
-    parent.add(group);
-    return group;
-  }
-}
 
 // Rounded rectangular stadium sections share vertices across every seating tier.
 function bowlRing(w, l, r) {

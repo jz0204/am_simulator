@@ -17,6 +17,10 @@ import {
   fieldTexture,
 } from "./materials.js";
 import { addLandmarks } from "./architecture.js";
+import { updateLandmarkDetail } from "./landmarks/model.js";
+import { addCushing } from "./landmarks/cushing.js";
+import { addRudder } from "./landmarks/rudder.js";
+import { addWilliams } from "./landmarks/williams.js";
 import { addPlazaDetails } from "./plaza.js";
 import { surveyedStructures } from "./structures.js";
 import { campusExteriors } from "./exteriors.js";
@@ -61,6 +65,13 @@ export async function fetchMap() {
     compressed("campus-detail"),
     fetchAsset("structure-mesh.json", "json"),
   ]);
+  const detailedExteriors = new Set([
+    "Cushing Memorial Library",
+    "Rudder Tower",
+    "Jack K. Williams Administration Building",
+  ]);
+  for (const building of data.buildings)
+    if (detailedExteriors.has(building.n)) building.customExterior = true;
   data.detail = detail;
   data.fixtures = detail.fixtures;
   for (const [i, h] of Object.entries(detail.heights)) area.buildings[i][2] = h;
@@ -293,6 +304,7 @@ function architecture(scene, data, ground) {
         }
     if (
       b.surveyModel ||
+      b.customExterior ||
       b.water ||
       b.outer ||
       b.n === "Kyle Field" ||
@@ -879,6 +891,11 @@ export async function createCampus(
   }
   const grass = lawn(scene, photography, ground, lighting, landscape);
   const reeds = pondPlantings(scene, data.land, ground, lighting);
+  const landmarks = new T.Group();
+  scene.add(landmarks);
+  const cushing = addCushing(landmarks, data, ground);
+  addRudder(landmarks, data, ground);
+  const williams = addWilliams(landmarks, data, ground);
   const updateExteriors = campusExteriors(scene, data, ground);
   const updateFixtures = streetDetails(scene, data, ground, lighting);
   const updatePaint = campusRoadPaint(scene, data, ground, lighting);
@@ -898,10 +915,19 @@ export async function createCampus(
     return Math.abs(c * dx - s * dz) < 32 && Math.abs(s * dx + c * dz) < 63;
   }
   const walkHeight = (x, z) =>
-    onField(x, z) ? fieldY : Math.max(ground(x, z), portico.height(x, z));
+    onField(x, z)
+      ? fieldY
+      : Math.max(
+          ground(x, z),
+          portico.height(x, z),
+          cushing.height(x, z),
+          williams.height(x, z),
+        );
   const blocked = (x, z) =>
-    !onField(x, z) && (portico.blocked(x, z) || buildingBlocked(x, z));
+    !onField(x, z) &&
+    (portico.blocked(x, z) || williams.blocked(x, z) || buildingBlocked(x, z));
   const updateView = (p, focus, walking, quality) => {
+    updateLandmarkDetail(landmarks, p, quality);
     lighting.update(p, focus, quality);
     photography.update(p, focus, quality, ground);
     grass(p, quality);

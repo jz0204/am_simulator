@@ -93,6 +93,8 @@ faces = np.fromfile(out / "roof-indices.bin", "<u4").reshape(-1, 3)
 from shapely import points
 
 selected = [footprints[i].buffer(0.9) for i in matches if i < len(core["buildings"])]
+# Rudder's hand-built tower has its own roof over the mapped footprint.
+selected.append(footprints[names.index("Rudder Tower")])
 centres = vertices[faces].mean(axis=1)
 drop = set(
     STRtree(selected)

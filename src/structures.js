@@ -1,6 +1,7 @@
 import * as T from "three";
 import { facadePlanes } from "./facade-planes.js";
 import { facade, facadeStyle } from "./materials.js";
+import { isWilliamsFront } from "./landmarks/williams.js";
 import { tiles, wallFoot } from "./world.js";
 
 // Keep only faces the street camera can reach, indexed by their plan bounds.
@@ -171,17 +172,21 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       id = tileFor(x, z);
     if (id < 0) continue;
     const floor = ground(x, z),
-      style = facadeStyle(building);
+      style = facadeStyle(building),
+      theatre = building.n === "Rudder Theatre Complex",
+      williams = building.n === "Jack K. Williams Administration Building";
     building.entranceWalls = [];
     building.groundWalls = [];
     building.elevations = [];
     const panels = new Map(),
-      planes = facadePlanes(
-        points,
-        start,
-        count,
-        style === "glass" || style === "library" ? 11 / 6 : 2.75,
-      );
+      planes = building.customExterior
+        ? []
+        : facadePlanes(
+            points,
+            start,
+            count,
+            style === "glass" || style === "library" ? 11 / 6 : 2.75,
+          );
     let base = Infinity;
     for (let i = start; i < start + count; i++)
       base = Math.min(base, points[3 * i + 1] * 0.05);
@@ -196,6 +201,11 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       read(a, i);
       read(b, i + 1);
       read(c, i + 2);
+      // The theatre survey includes a second, offset copy of Rudder Tower.
+      // Its theatre and podium top out at 32.85 m. Tower faces reach 50.5 m.
+      if (theatre && Math.max(a.y, b.y, c.y) > 34) continue;
+      // The old survey closes the open colonnade with a solid wall.
+      if (williams && isWilliamsFront(a, b, c)) continue;
       const norm = u.subVectors(b, a).cross(v.subVectors(c, a)).normalize(),
         dy = Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y);
       const plane = planes[(i - start) / 3];

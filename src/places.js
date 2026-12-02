@@ -161,6 +161,54 @@ export const places = [
     description:
       "The John R. Blocker Building houses Mathematics and Statistics on Ireland Street. Approach the recessed south entrance to reach the BLOC classrooms.",
   },
+  {
+    id: "cushing-library",
+    name: "Cushing Memorial Library",
+    area: "Libraries",
+    icon: "columns",
+    x: 200,
+    z: -299.8,
+    height: 8,
+    orbit: [72, 232, 18],
+    walk: [166, -280],
+    look: [188.6, -290],
+    lat: 30.61634,
+    lon: -96.33995,
+    description:
+      "Three raised entrances face the plaza beneath the carved Cushing Library name. The library houses Texas A&M’s rare books and archives.",
+  },
+  {
+    id: "rudder-tower",
+    name: "Rudder Tower",
+    area: "Student life",
+    icon: "tower",
+    x: 171.2,
+    z: 86.6,
+    height: 22,
+    orbit: [106, 328, 18],
+    walk: [135, 28],
+    look: [171.2, 86.6],
+    lat: 30.61286,
+    lon: -96.34034,
+    description:
+      "Across the fountain in Rudder Plaza, ribbons of recessed windows rise between four buff-colored corner piers.",
+  },
+  {
+    id: "williams-administration",
+    name: "Jack K. Williams Administration Building",
+    area: "Architecture",
+    icon: "columns",
+    x: 535,
+    z: -577,
+    height: 10,
+    orbit: [105, 52, 16],
+    walk: [588, -620],
+    look: [540, -580],
+    lat: 30.61876,
+    lon: -96.33639,
+    description:
+      "At the head of the campus approach from New Main Drive, broad steps lead to a long colonnade with scroll-topped Ionic columns.",
+  },
 ];
 
 export const numberFor = (i) => String(i + 1).padStart(2, "0");
