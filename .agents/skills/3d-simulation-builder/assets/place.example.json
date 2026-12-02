@@ -1,0 +1,22 @@
+{
+  "place": null,
+  "boundary": "auto",
+  "scope": "outdoor",
+  "sources": "auto",
+  "access": {
+    "outdoors": "visitor-accessible",
+    "lawns": "allow-unless-restricted"
+  },
+  "priority_landmarks": [],
+  "visual_style": "follow-place",
+  "graphics": "auto",
+  "movement": [
+    "walk"
+  ],
+  "devices": [
+    "desktop",
+    "mobile"
+  ],
+  "multiplayer": "inherit",
+  "delivery": "local-package"
+}

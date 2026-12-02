@@ -116,3 +116,7 @@ https://commons.wikimedia.org/wiki/File:En-us-whoa.ogg
 https://commons.wikimedia.org/wiki/File:En-us-yikes.ogg
 Soft impact uses wood-small by artisticdude, RPG Sound Pack, CC0. Trimmed, pitched down, filtered and faded.
 https://opengameart.org/content/rpg-sound-pack
+
+Northgate restaurant footprints, addresses and drive-through lanes: OpenStreetMap contributors (ODbL), with the project's existing aerial imagery and terrain. Shopfronts, roadside signs, dumpster location and humorous lettering are artistic reconstructions.
+https://www.openstreetmap.org/way/260850583
+https://www.openstreetmap.org/way/260850603

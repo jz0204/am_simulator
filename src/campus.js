@@ -18,6 +18,7 @@ import {
 } from "./materials.js";
 import { addLandmarks } from "./architecture.js";
 import { updateLandmarkDetail } from "./landmarks/model.js";
+import { addNorthgate, northgateBlocked, northgateCars } from "./landmarks/northgate.js";
 import { addCushing } from "./landmarks/cushing.js";
 import { addRudder } from "./landmarks/rudder.js";
 import { addWilliams } from "./landmarks/williams.js";
@@ -66,12 +67,15 @@ export async function fetchMap() {
     fetchAsset("structure-mesh.json", "json"),
   ]);
   const detailedExteriors = new Set([
+    "Taco Bell",
+    "McDonald's",
     "Cushing Memorial Library",
     "Rudder Tower",
     "Jack K. Williams Administration Building",
   ]);
   for (const building of data.buildings)
     if (detailedExteriors.has(building.n)) building.customExterior = true;
+  data.cars.push(...northgateCars);
   data.detail = detail;
   data.fixtures = detail.fixtures;
   for (const [i, h] of Object.entries(detail.heights)) area.buildings[i][2] = h;
@@ -893,6 +897,7 @@ export async function createCampus(
   const reeds = pondPlantings(scene, data.land, ground, lighting);
   const landmarks = new T.Group();
   scene.add(landmarks);
+  addNorthgate(landmarks, data, ground);
   const cushing = addCushing(landmarks, data, ground);
   addRudder(landmarks, data, ground);
   const williams = addWilliams(landmarks, data, ground);
@@ -925,7 +930,7 @@ export async function createCampus(
         );
   const blocked = (x, z) =>
     !onField(x, z) &&
-    (portico.blocked(x, z) || williams.blocked(x, z) || buildingBlocked(x, z));
+    (northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) || buildingBlocked(x, z));
   const updateView = (p, focus, walking, quality) => {
     updateLandmarkDetail(landmarks, p, quality);
     lighting.update(p, focus, quality);

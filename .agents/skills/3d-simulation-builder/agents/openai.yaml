@@ -1,0 +1,4 @@
+interface:
+  display_name: "3D Simulation Builder"
+  short_description: "Build walkable outdoor worlds with adaptive graphics"
+  default_prompt: "Use $3d-simulation-builder to create a freely walkable outdoor game of the place I specify, with suitable graphics for phones and desktops."

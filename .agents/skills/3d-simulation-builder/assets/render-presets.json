@@ -1,0 +1,31 @@
+{
+  "selection": "auto",
+  "initial_tier": "balanced",
+  "frame_targets_fps": {
+    "interactive": 60,
+    "power_saving": 30
+  },
+  "tiers": {
+    "economy": {
+      "dpr_cap": 1,
+      "texture_variant": "small",
+      "sun_shadows": "contact",
+      "foliage": "canopy",
+      "reflections": "static"
+    },
+    "balanced": {
+      "dpr_cap": 1.5,
+      "texture_variant": "medium",
+      "sun_shadows": "near",
+      "foliage": "near_branches",
+      "reflections": "static"
+    },
+    "high": {
+      "dpr_cap": 2,
+      "texture_variant": "large",
+      "sun_shadows": "near_detailed",
+      "foliage": "near_branches_and_groundcover",
+      "reflections": "selective"
+    }
+  }
+}

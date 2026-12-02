@@ -45,3 +45,38 @@ test("a hard fall carries momentum, slides along a wall and settles into recover
     standing = fallPose(npc, 0, 0.05);
   assert.ok(Math.abs(prone.roll) > Math.abs(standing.roll));
 });
+
+test("a player riding into a facing walker or the side of another deck stays mounted", () => {
+  for (const reverse of [false, true])
+    for (const mode of [2, 4])
+      for (const speed of [4, 15]) {
+        const player = {
+          mode: 4,
+          playerControlled: true,
+          x: 0,
+          z: 0,
+          yaw: 0,
+          vx: 0,
+          vz: speed,
+        };
+        const npc = {
+          mode,
+          x: 0,
+          z: 0.8,
+          yaw: mode === 2 ? Math.PI : Math.PI / 2,
+          vx: mode === 2 ? 0 : 5,
+          vz: mode === 2 ? -1 : 0,
+        };
+        const [a, b] = reverse ? [npc, player] : [player, npc];
+        const result = resolveImpact(a, b, a.vx, a.vz);
+        assert.equal(result.fromFirst, !reverse);
+        assert.ok(npc.flight);
+        assert.ok(!player.flight);
+      }
+});
+
+test("an NPC rider hitting the player's side can still knock the player down", () => {
+  const npc = { mode: 4, x: -0.8, z: 0, yaw: Math.PI / 2 };
+  const player = { mode: 4, playerControlled: true, x: 0, z: 0, yaw: 0, vz: 5 };
+  assert.equal(resolveImpact(npc, player, 15, 0).second, true);
+});

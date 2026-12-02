@@ -1,0 +1,22 @@
+{
+  "global": {
+    "osm_index": "https://download.geofabrik.de/index-v1.json",
+    "pbf_url_field": "properties.urls.pbf",
+    "small_area_query_guide": "https://dev.overpass-api.de/overpass-doc/en/full_data/bbox.html",
+    "coarse_surface_catalog": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+    "coarse_surface_product": "GLO-30 DSM"
+  },
+  "US": {
+    "place_boundaries": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Places_CouSub_ConCity_SubMCD/MapServer",
+    "terrain_datasets": "https://tnmaccess.nationalmap.gov/api/v1/datasets",
+    "terrain_products": "https://tnmaccess.nationalmap.gov/api/v1/products",
+    "preferred_terrain_tags": [
+      "Digital Elevation Model (DEM) 1 meter",
+      "National Elevation Dataset (NED) 1/3 arc-second"
+    ]
+  },
+  "GB-ENG": {
+    "terrain_catalog": "https://environment.data.gov.uk/dataset/13787b9a-26a4-4775-8523-806d13af58fc",
+    "product": "Environment Agency LIDAR Composite Digital Terrain Model (DTM), 1 m"
+  }
+}

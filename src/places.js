@@ -209,6 +209,21 @@ export const places = [
     description:
       "At the head of the campus approach from New Main Drive, broad steps lead to a long colonnade with scroll-topped Ionic columns.",
   },
+  {
+    id: "taco-bell-dumpster",
+    name: "Taco Bell Dumpster",
+    area: "Northgate",
+    icon: "pin",
+    x: -49.8,
+    z: -912.2,
+    height: 1.15,
+    orbit: [16, 315, 15],
+    walk: [-54.2, -916.5],
+    look: [-49.8, -912.2],
+    lat: 30.62191,
+    lon: -96.34240,
+    description: "Behind the University Drive Taco Bell, across from the Zachry side of campus. Look for the green dumpster with a five-star review of its own.",
+  },
 ];
 
 export const numberFor = (i) => String(i + 1).padStart(2, "0");

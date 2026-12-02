@@ -9,9 +9,29 @@ export function resolveImpact(a, b, vx, vz) {
     bz = b.vz ?? Math.cos(b.yaw) * (b.speed || 0);
   const closing = Math.max(0, (vx - bx) * nx + (vz - bz) * nz);
   const impulse = (1.22 * closing) / (1 / mass[a.mode] + 1 / mass[b.mode]);
-  const tumble = (body, other, sign, ux, uz) => {
+  const firstApproach = vx * nx + vz * nz;
+  const secondApproach = -(bx * nx + bz * nz);
+  const fromFirst = firstApproach >= secondApproach;
+  // A powered front wheel can unbalance a walker facing either direction,
+  // or a rider crossing its path. Test in world space for either contact order.
+  function frontWheelHit(rider, target, direction, approach, targetApproach) {
+    if (!rider.playerControlled || rider.mode !== 4 || approach <= 1)
+      return false;
+    const forward =
+      direction * (nx * Math.sin(rider.yaw) + nz * Math.cos(rider.yaw));
+    if (forward <= 0.55) return false;
+    if (target.mode === 2) return true;
+    const side = Math.abs(
+      nx * Math.cos(target.yaw) - nz * Math.sin(target.yaw),
+    );
+    return target.mode === 4 && side > 0.7 && approach > targetApproach;
+  }
+  const firstBraced = frontWheelHit(a, b, 1, firstApproach, secondApproach);
+  const secondBraced = frontWheelHit(b, a, -1, secondApproach, firstApproach);
+  const tumble = (body, other, sign, ux, uz, braced, struck) => {
     if ((body.proxy && !body.onImpulse) || (body.mode !== 2 && body.mode !== 4))
       return false;
+    if (braced) return false;
     // A rider overtaking a pedestrian from behind can stay on the deck.
     // Use the pedestrian's facing and the actual approach, in either body order.
     if (
@@ -25,7 +45,10 @@ export function resolveImpact(a, b, vx, vz) {
     const sideways = Math.abs(
       nx * Math.cos(body.yaw) - nz * Math.sin(body.yaw),
     );
-    const strength = change * (1 + 0.24 * sideways);
+    const strength = Math.max(
+      change * (1 + 0.24 * sideways),
+      struck ? closing : 0,
+    );
     // Momentum carries the rider forward even when a bumper abruptly stops
     // the deck. A blow across the stance adds a small twisting moment.
     const twist = (nx * Math.cos(body.yaw) - nz * Math.sin(body.yaw)) * sign;
@@ -47,9 +70,9 @@ export function resolveImpact(a, b, vx, vz) {
   };
   return {
     // Credit the body contributing more of the speed along the contact normal.
-    fromFirst: vx * nx + vz * nz >= -(bx * nx + bz * nz),
-    first: tumble(a, b, -1, vx, vz),
-    second: tumble(b, a, 1, bx, bz),
+    fromFirst,
+    first: tumble(a, b, -1, vx, vz, firstBraced, secondBraced),
+    second: tumble(b, a, 1, bx, bz, secondBraced, firstBraced),
     closing,
   };
 }
