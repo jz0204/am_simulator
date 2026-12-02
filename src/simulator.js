@@ -248,7 +248,7 @@ export class Simulator {
       if (!this.walking || !last || e.pointerId !== last.id) return;
       this.yaw -= (e.clientX - last.x) * 0.004;
       this.pitch = T.MathUtils.clamp(
-        this.pitch - (e.clientY - last.y) * 0.0034,
+        this.pitch + (e.clientY - last.y) * 0.0034,
         -0.16,
         0.98,
       );
