@@ -36,7 +36,7 @@ Selecting **Start exploring** connects players to the public campus at their cho
 
 The Node server carries messages over a same-origin WebSocket. Static sites use PeerJS Cloud for discovery and WebRTC for gameplay. On Vercel, pairs that cannot establish a direct data channel exchange snapshots and acknowledged events through short-lived, same-origin HTTPS mailboxes. Set `VITE_CAMPUS_LINK=1` to enable the same fallback on a custom Vercel domain. A static site can also use the Node relay by setting `VITE_ROOM_RELAY_URL` to its `wss://…/campus-rooms` address and setting `ROOM_ORIGINS` on the server to the allowed web origins.
 
-During exploration, **Traffic** or **Y** opens your local traffic presets. **J** or the **Bell** button rings the scooter bell for nearby players. **Simulation → Sound** has separate controls for effects and music. Free roam and timed class runs each have their own acoustic score.
+During exploration, **Traffic** or **Y** opens your local traffic presets. **J** or the **Bell** button rings the scooter bell for nearby players. **Simulation → Sound** has separate controls for effects and music. Free roam streams Jason Shaw’s “Mountain Sun.” Timed class runs switch to “Travel Light.” Nearby pedestrian impacts use softly mixed recordings of “Watch out!” and “Oops!”
 
 ## Campus and transit
 

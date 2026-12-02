@@ -1,18 +1,24 @@
 import { asset } from "./assets.js";
 
-const scores = ["academic-walk", "class-dash"];
+const voices = ["watch-out-uk", "oops-us", "watch-out-au", "oops-uk"];
 export function campusAudio(sim, effects, music) {
   let ctx,
     mix,
     effectsBus,
-    playing,
+    musicPlayer,
+    musicLevel,
+    currentTrack,
     desired,
+    fadeTimer,
+    retryAfter = 0,
     entered = false,
     suspendedForPage = false;
   let nextBell = 0,
     nextTraffic = 0,
     nextHorn = 0,
-    nextCrash = 0;
+    nextCrash = 0,
+    nextVoice = 0,
+    voiceIndex = Math.floor(Math.random() * voices.length);
   const loaded = new Map(),
     cooldown = new WeakMap();
   const settings = [effects, music];
@@ -64,6 +70,13 @@ export function campusAudio(sim, effects, music) {
         effectsBus = ctx.createGain();
         effectsBus.gain.value = effects.checked ? 1 : 0;
         effectsBus.connect(mix);
+        // Stream full performances; only the short sound effects use decoded buffers.
+        musicPlayer = new Audio();
+        musicPlayer.loop = true;
+        musicPlayer.preload = "none";
+        musicLevel = ctx.createGain();
+        musicLevel.gain.value = 0;
+        ctx.createMediaElementSource(musicPlayer).connect(musicLevel).connect(mix);
       }
       if (!document.hidden && ctx.state !== "running")
         ctx.resume().catch(() => {});
@@ -72,10 +85,8 @@ export function campusAudio(sim, effects, music) {
           "scooter-bell",
           "clatter",
           "car-horn",
-          "voice-1",
-          "voice-2",
-          "voice-3",
-          "voice-4",
+          "scuff",
+          ...voices,
         ])
           sample(name);
       refreshScore();
@@ -83,42 +94,37 @@ export function campusAudio(sim, effects, music) {
       /* Audio availability does not affect movement. */
     }
   }
-  async function refreshScore() {
-    const name =
-      music.checked && entered && ctx
-        ? scores[Number(sim.trip?.status === "active")]
-        : null;
-    if (name === desired) return;
+  function refreshScore() {
+    if (!musicPlayer) return;
+    const name = music.checked && entered && !document.hidden
+      ? (sim.trip?.status === "active" ? "travel-light" : "mountain-sun")
+      : null;
+    if (name === desired || (name && performance.now() < retryAfter)) return;
     desired = name;
-    const old = playing;
-    playing = null;
-    if (old) {
-      old.level.gain.cancelAndHoldAtTime
-        ? old.level.gain.cancelAndHoldAtTime(ctx.currentTime)
-        : old.level.gain.cancelScheduledValues(ctx.currentTime);
-      old.level.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.65);
-      old.source.stop(ctx.currentTime + 0.67);
+    clearTimeout(fadeTimer);
+    const level = musicLevel.gain;
+    level.setTargetAtTime(0, ctx.currentTime, 0.07);
+    function startTrack() {
+      if (!name) {
+        musicPlayer.pause();
+        return;
+      }
+      if (currentTrack !== name) {
+        musicPlayer.src = asset("/audio/" + name + ".mp3");
+        currentTrack = name;
+      }
+      musicPlayer.play().then(() => {
+        if (desired === name)
+          level.setTargetAtTime(0.095, ctx.currentTime, 0.28);
+      }).catch(() => {
+        if (desired !== name) return;
+        desired = null;
+        currentTrack = null;
+        retryAfter = performance.now() + 3000;
+      });
     }
-    if (!name) return;
-    const buffer = await sample(name);
-    if (desired !== name || playing) return;
-    if (!buffer) {
-      desired = null;
-      return;
-    }
-    const source = ctx.createBufferSource(),
-      level = ctx.createGain();
-    source.buffer = buffer;
-    source.loop = true;
-    level.gain.setValueAtTime(0, ctx.currentTime);
-    level.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 1.2);
-    source.connect(level).connect(mix);
-    source.onended = () => {
-      source.disconnect();
-      level.disconnect();
-    };
-    source.start();
-    playing = { source, level };
+    if (musicPlayer.paused || document.hidden) startTrack();
+    else fadeTimer = setTimeout(startTrack, 300);
   }
   async function sound(name, x, z, volume = 1) {
     if (!entered || !effects.checked || !ctx || document.hidden) return;
@@ -163,13 +169,14 @@ export function campusAudio(sim, effects, music) {
     sim.room?.ringBell();
   }
   function collision(a, b, result) {
-    if (!entered || !sim.walking || result.closing < 2.2) return;
+    if (!entered || !effects.checked || !sim.walking || sim.panel || result.closing < 2.2) return;
     const x = (a.x + b.x) * 0.5,
       z = (a.z + b.z) * 0.5,
-      now = performance.now();
+      now = performance.now(),
+      distance = Math.hypot(sim.player.x - x, sim.player.z - z);
     if (
       now < nextCrash ||
-      Math.hypot(sim.player.x - x, sim.player.z - z) > 55 ||
+      distance > 55 ||
       cooldown.get(a) > now ||
       cooldown.get(b) > now
     )
@@ -183,10 +190,13 @@ export function campusAudio(sim, effects, music) {
       person ? (a.mode === 4 || b.mode === 4 ? "clatter" : "scuff") : "fender",
       x,
       z,
-      gain,
+      person ? gain * 0.48 : gain,
     );
-    if (person)
-      sound("voice-" + (1 + Math.floor(Math.random() * 4)), x, z, gain);
+    if (person && now >= nextVoice && distance < 18) {
+      nextVoice = now + 2000;
+      sound(voices[voiceIndex], x, z, 0.43);
+      voiceIndex = (voiceIndex + 1) % voices.length;
+    }
   }
   function update() {
     if (!entered || document.hidden) return;
@@ -210,6 +220,7 @@ export function campusAudio(sim, effects, music) {
   }
   document.addEventListener("visibilitychange", () => {
     if (!ctx) return;
+    refreshScore();
     if (document.hidden) {
       suspendedForPage = ctx.state === "running";
       ctx.suspend().catch(() => {});
