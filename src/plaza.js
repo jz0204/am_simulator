@@ -265,7 +265,14 @@ export function groundMaterial(
             float moisture=.5+.5*sin(align.x*.068+.9*sin(align.y*.11))*cos(align.y*.081)+broad*.27;
             float worn=(1.-smoothstep(.11,1.05,abs(border)))*.23;
             vec3 grass=mix(vec3(.109,.227,.084),vec3(.162,.264,.082),smoothstep(.15,.92,moisture));
+            // Short blade strokes stay anchored to the turf and fade below pixel size.
+            vec2 blades=align*vec2(10.,17.);
+            blades.x+=.43*sin(blades.y*.81);
+            vec2 tuft=fract(blades)-.5;
+            float blade=(1.-smoothstep(.035,.16,abs(tuft.x+.38*tuft.y)))*
+              (1.-smoothstep(.08,.43,abs(tuft.y)))*stoneHash(floor(blades));
             vec3 lawn=mix(grass,vec3(.255,.239,.125),worn)*(.87+.18*luma+.057*stripe)*(1.+turf*.40+grains.r*.13);
+            lawn+=vec3(.054,.052,.018)*blade*(1.-smoothstep(.018,.14,footprint));
             vec3 surface=mix(mix(plan,aerial,.13),lawn,grassWeight);
             surface=mix(surface,streetFinish(groundXZ,align,border,grains.r,broad,footprint),road);
             surface=mix(surface,sidewalkFinish(align,groundXZ,border,grains.g,footprint),walk);

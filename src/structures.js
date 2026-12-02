@@ -2,9 +2,54 @@ import * as T from "three";
 import { facade } from "./materials.js";
 import { tiles, wallFoot } from "./world.js";
 
+// Keep only faces the street camera can reach, indexed by their plan bounds.
+// This includes the undersides of overhangs that don't block a pedestrian.
+export function cameraObstructions() {
+  const cells = new Map(),
+    ray = new T.Ray(),
+    hit = new T.Vector3();
+  const cell = (v) => Math.floor(v / 16);
+  function add(a, b, c) {
+    const tri = [a.clone(), b.clone(), c.clone()];
+    for (
+      let i = cell(Math.min(a.x, b.x, c.x));
+      i <= cell(Math.max(a.x, b.x, c.x));
+      i++
+    )
+      for (
+        let j = cell(Math.min(a.z, b.z, c.z));
+        j <= cell(Math.max(a.z, b.z, c.z));
+        j++
+      ) {
+        const key = i + "," + j;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(tri);
+      }
+  }
+  function arm(x, y, z, dx, dy, dz) {
+    const length = Math.hypot(dx, dy, dz);
+    ray.origin.set(x, y, z);
+    ray.direction.set(dx, dy, dz).normalize();
+    let nearest = length;
+    for (let i = cell(Math.min(x, x + dx)); i <= cell(Math.max(x, x + dx)); i++)
+      for (
+        let j = cell(Math.min(z, z + dz));
+        j <= cell(Math.max(z, z + dz));
+        j++
+      )
+        for (const tri of cells.get(i + "," + j) || []) {
+          if (ray.intersectTriangle(...tri, false, hit))
+            nearest = Math.min(nearest, ray.origin.distanceTo(hit));
+        }
+    return nearest < length ? Math.max(0.045, (nearest - 0.36) / length) : 1;
+  }
+  return { add, arm };
+}
+
 // The source scene separates architectural faces but has no façade photography.
 // Apply masonry to its elevations and the corresponding aerial tile to roof faces.
 export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
+  const obstructions = cameraObstructions();
   const points = new Int16Array(raw),
     groups = new Map(),
     styles = new Map();
@@ -50,6 +95,7 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
     if (id < 0) continue;
     const floor = ground(x, z);
     building.entranceWalls = [];
+    building.groundWalls = [];
     let base = Infinity;
     for (let i = start; i < start + count; i++)
       base = Math.min(base, points[3 * i + 1] * 0.05);
@@ -67,6 +113,12 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       const norm = u.subVectors(b, a).cross(v.subVectors(c, a)).normalize(),
         dy = Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y);
       const roof = norm.y > 0.6 && (a.y + b.y + c.y) / 3 > floor + 1.5;
+      const localGrade = ground((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3);
+      if (
+        Math.min(a.y, b.y, c.y) <= localGrade + 9 &&
+        Math.max(a.y, b.y, c.y) >= localGrade + 0.4
+      )
+        obstructions.add(a, b, c);
       // Store the actual wall plane at door height. Survey roof overhangs can
       // extend several metres past the recessed ground-floor facade.
       if (Math.abs(norm.y) < 0.12 && dy > 1.4) {
@@ -83,11 +135,16 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
           ]) {
             if (
               Math.abs(p.y - q.y) > 0.25 ||
-              Math.hypot(q.x - p.x, q.z - p.z) < 2.4
+              Math.hypot(q.x - p.x, q.z - p.z) < 0.35
             )
               continue;
             const side = Math.sign((q.z - p.z) * norm.x - (q.x - p.x) * norm.z);
-            building.entranceWalls.push([[p.x, p.z], [q.x, q.z], side]);
+            building.groundWalls.push([
+              [p.x, p.z],
+              [q.x, q.z],
+            ]);
+            if (Math.hypot(q.x - p.x, q.z - p.z) >= 2.4)
+              building.entranceWalls.push([[p.x, p.z], [q.x, q.z], side]);
             break;
           }
         }
@@ -99,7 +156,13 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
           [b, c],
           [c, a],
         ]) {
-          if (Math.max(p.y, q.y) > base + 0.8 || Math.abs(p.y - q.y) > 0.35)
+          if (
+            (Math.max(p.y, q.y) > base + 0.8 &&
+              Math.max(p.y - ground(p.x, p.z), q.y - ground(q.x, q.z)) >
+                1.65) ||
+            Math.min(p.y, q.y) > Math.min(a.y, b.y, c.y) + 0.12 ||
+            Math.abs(p.y - q.y) > 0.35
+          )
             continue;
           const low = wallFoot(ground, p.x, p.z, q.x, q.z);
           if (low >= Math.min(p.y, q.y)) continue;
@@ -183,4 +246,5 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
   }
+  return obstructions.arm;
 }

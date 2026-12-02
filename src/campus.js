@@ -443,18 +443,57 @@ function architecture(scene, data, ground) {
         }
     }
   }
+  // Survey wall planes can sit outside the simplified map outline.
+  const wallCells = new Map();
+  for (const b of data.buildings) {
+    for (const [[x, z], [u, v]] of b.groundWalls || []) {
+      const wall = {
+        x,
+        z,
+        dx: u - x,
+        dz: v - z,
+        length2: (u - x) ** 2 + (v - z) ** 2,
+      };
+      for (
+        let i = Math.floor((Math.min(x, u) - 0.35) / 12);
+        i <= Math.floor((Math.max(x, u) + 0.35) / 12);
+        i++
+      )
+        for (
+          let j = Math.floor((Math.min(z, v) - 0.35) / 12);
+          j <= Math.floor((Math.max(z, v) + 0.35) / 12);
+          j++
+        ) {
+          const key = i + "," + j;
+          if (!wallCells.has(key)) wallCells.set(key, []);
+          wallCells.get(key).push(wall);
+        }
+    }
+  }
+  const contains = (b, x, z) =>
+    ringContains(b.r[0], x, z) &&
+    !b.r.slice(1).some((h) => ringContains(h, x, z));
+  const buildingAt = (x, z) =>
+    collision
+      .get(Math.floor(x / 50) + "," + Math.floor(z / 50))
+      ?.some((b) => !b.water && contains(b, x, z)) ?? false;
   const blocked = (x, z) => {
     if (!inWorld(x, z, 2)) return true;
     const key = Math.floor(x / 50) + "," + Math.floor(z / 50);
     const nearby = collision.get(key);
-    if (
-      !nearby?.some(
-        (b) =>
-          ringContains(b.r[0], x, z) &&
-          !b.r.slice(1).some((h) => ringContains(h, x, z)),
-      )
-    )
-      return false;
+    for (const wall of wallCells.get(
+      Math.floor(x / 12) + "," + Math.floor(z / 12),
+    ) || []) {
+      const { x: ax, z: az, dx, dz, length2 } = wall;
+      const t = T.MathUtils.clamp(
+        ((x - ax) * dx + (z - az) * dz) / length2,
+        0,
+        1,
+      );
+      if ((ax + t * dx - x) ** 2 + (az + t * dz - z) ** 2 < 0.35 ** 2)
+        return true;
+    }
+    if (!nearby?.some((b) => contains(b, x, z))) return false;
     return !passages.get(key)?.some((p) => {
       const t = T.MathUtils.clamp(
         ((x - p.x) * p.dx + (z - p.z) * p.dz) / p.length2,
@@ -466,7 +505,7 @@ function architecture(scene, data, ground) {
       );
     });
   };
-  return { blocked, updateCoping };
+  return { blocked, buildingAt, updateCoping };
 }
 function streetDetails(scene, data, ground, lighting) {
   const groups = new Map(),
@@ -766,12 +805,18 @@ export async function createCampus(
     data.buildings,
     data.structureIndex.replacedRoofs,
   );
-  surveyedStructures(scene, data, structureMesh, tiles.roofs, ground);
-  const { blocked: buildingBlocked, updateCoping } = architecture(
+  const cameraArm = surveyedStructures(
     scene,
     data,
+    structureMesh,
+    tiles.roofs,
     ground,
   );
+  const {
+    blocked: buildingBlocked,
+    buildingAt,
+    updateCoping,
+  } = architecture(scene, data, ground);
   const updateAreaTerrain = districtTerrain(
     scene,
     ground,
@@ -874,6 +919,8 @@ export async function createCampus(
     ground,
     walkHeight,
     blocked,
+    buildingAt,
+    cameraArm,
     updateView,
     onField,
     sidewalk: photography.sidewalk,

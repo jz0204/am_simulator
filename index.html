@@ -125,8 +125,16 @@
         <button id="result-next">Run to next class</button>
         <button id="result-done">Free roam</button>
       </section>
-      <button id="class-quick" hidden>
-        <i data-icon="class-run"></i>Run to class
+      <button
+        id="class-quick"
+        aria-label="Ride to class in Scooter Madness"
+        hidden
+      >
+        <i data-icon="class-run"></i
+        ><span
+          ><strong>Scooter Madness</strong
+          ><small>Can you get to class in time?</small></span
+        ><span aria-hidden="true">→</span>
       </button>
       <aside id="class-hud" hidden aria-label="Run to class">
         <strong id="class-title"></strong><span id="class-clock"></span>
@@ -440,20 +448,21 @@
       </div>
       <div class="controls-body sim-body">
         <fieldset>
-          <legend>Run to class</legend>
+          <legend>Scooter Madness</legend>
           <p>
-            Follow the gold route. Ride the street, walk the sidewalks and stop
-            at signs. Crashes cost time. Get back up and remount to continue.
-            Violations cost points. Reach the glowing ring before the bell.
+            Start here and take any route to class. The gold line updates as you
+            move. Ride the street, walk the sidewalks and stop at signs. Crashes
+            cost time. Get back up and remount to continue. Violations cost
+            points. Reach the glowing ring before the bell.
           </p>
           <button id="class-start" class="settings-link">Run to class</button>
           <details>
             <summary>Timetable and riding rules</summary>
             <p>
-              Three runs pair archived classroom assignments. Other runs use
+              Three lessons use archived classroom times. Other runs use
               practice timetables, including a seminar in the Academic Building
-              and a research workshop at Evans Library. Walk through the
-              entrance marker to arrive in the classroom.
+              and a research workshop at Evans Library. Reach the entrance
+              marker to arrive in the classroom.
             </p>
             <p>
               <a
@@ -487,8 +496,8 @@
             <p>
               TAMU requires stopping at stop signs. Its sidewalk restriction
               takes effect January 1, 2027 and permits campus streets, marked
-              lanes and designated micromobility paths. The gold routes use
-              streets for riding.
+              lanes and designated micromobility paths. The gold line can
+              include footpaths. Dismount on sidewalks to avoid a citation.
             </p>
             <a
               href="https://transport.tamu.edu/Alternative/bicycles/regulations.aspx"

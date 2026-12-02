@@ -4,7 +4,7 @@ export const skies = {
   Afternoon: {
     sky: "#438bb9",
     horizon: "#cfdfdc",
-    fog: "#bccfd4",
+    fog: "#cfdfdc",
     skyLight: "#d6e8ff",
     sun: "#ffe5bf",
     ground: "#c2af97",
@@ -18,7 +18,7 @@ export const skies = {
   "Golden hour": {
     sky: "#507fae",
     horizon: "#f2cba0",
-    fog: "#ddc6af",
+    fog: "#eacba9",
     skyLight: "#cfddfa",
     sun: "#ffcd8c",
     ground: "#938979",
@@ -32,7 +32,7 @@ export const skies = {
   "Blue hour": {
     sky: "#273c69",
     horizon: "#a694a6",
-    fog: "#8188a0",
+    fog: "#a394a7",
     skyLight: "#b7c9f2",
     sun: "#e8af91",
     ground: "#666579",

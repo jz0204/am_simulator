@@ -28,6 +28,11 @@ export class Simulator {
     );
     sim.setLight(sim.lightName);
     sim.network = new StreetNetwork(data.network);
+    sim.network.markEntrances(
+      data.detail.doors,
+      sim.campus.buildingAt,
+      sim.campus.blocked,
+    );
     sim.transit = new Transit(data.routes);
     sim.activity = new CampusActivity(
       sim.network,
@@ -421,16 +426,27 @@ export class Simulator {
     this.chaseHead += (p.y + 1.54 - this.chaseHead) * follow;
     const head = Math.max(p.y + 1.26, this.chaseHead),
       field = this.campus.onField(p.x, p.z);
-    let targetArm = 1;
+    let targetArm =
+      this.campus.cameraArm?.(
+        p.x,
+        head,
+        p.z,
+        s * horizontal,
+        rise,
+        c * horizontal,
+      ) ?? 1;
     for (let n = 1; n <= 18; n++) {
       const t = n / 18,
         x = p.x + s * horizontal * t,
         z = p.z + c * horizontal * t;
       if (
-        (!field && this.campus.blocked(x, z)) ||
+        (!field &&
+          (this.campus.blocked(x, z) ||
+            this.campus.blocked(x + c * 0.3, z - s * 0.3) ||
+            this.campus.blocked(x - c * 0.3, z + s * 0.3))) ||
         head + rise * t < this.campus.walkHeight(x, z) + 0.32
       ) {
-        targetArm = Math.max(0.045, (n - 1) / 18);
+        targetArm = Math.min(targetArm, Math.max(0.045, (n - 1) / 18));
         break;
       }
     }

@@ -91,10 +91,9 @@ export class CampusMap {
     if (state?.trip?.status === "active") {
       const t = state.trip;
       ctx.beginPath();
-      const [startX, startZ] = t.points[0];
-      ctx.moveTo(px(startX), pz(startZ));
-      for (let i = 1; i < t.points.length; i++)
-        ctx.lineTo(px(t.points[i][0]), pz(t.points[i][1]));
+      ctx.moveTo(px(state.x), pz(state.z));
+      for (const [x, z] of t.guide.points) ctx.lineTo(px(x), pz(z));
+      ctx.setLineDash(t.guide.bearingOnly ? [4 * ratio, 4 * ratio] : []);
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#382d22";
       ctx.lineWidth = 5 * ratio;
@@ -102,14 +101,8 @@ export class CampusMap {
       ctx.strokeStyle = "#ffca63";
       ctx.lineWidth = 3 * ratio;
       ctx.stroke();
-      ctx.fillStyle = "#90394b";
-      ctx.strokeStyle = "#fff2bc";
-      ctx.lineWidth = 2 * ratio;
-      ctx.beginPath();
-      ctx.arc(px(startX), pz(startZ), 5 * ratio, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      const [endX, endZ] = t.points.at(-1);
+      ctx.setLineDash([]);
+      const [endX, endZ] = t.destination;
       ctx.beginPath();
       ctx.arc(px(endX), pz(endZ), 6 * ratio, 0, 2 * Math.PI);
       ctx.fillStyle = "#326350";
@@ -117,11 +110,6 @@ export class CampusMap {
       ctx.strokeStyle = "#9bffe1";
       ctx.lineWidth = 2 * ratio;
       ctx.stroke();
-      const [x, z] = t.points[t.next];
-      ctx.fillStyle = "#fff2bc";
-      ctx.beginPath();
-      ctx.arc(px(x), pz(z), 4 * ratio, 0, Math.PI * 2);
-      ctx.fill();
     }
     if (large) {
       ctx.font = 9 * ratio + 'px "IBM Plex Mono", monospace';

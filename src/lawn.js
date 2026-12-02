@@ -61,8 +61,7 @@ export function lawn(scene, photography, ground, lighting) {
   };
   return (p, quality) => {
     const texture = photography.cover.value;
-    mesh.visible =
-      quality !== "mobile" && texture && p.y - ground(p.x, p.z) < 12;
+    mesh.visible = texture && p.y - ground(p.x, p.z) < 12;
     if (!mesh.visible) return;
     const cx = Math.floor(p.x / 3) * 3,
       cz = Math.floor(p.z / 3) * 3,
@@ -72,8 +71,16 @@ export function lawn(scene, photography, ground, lighting) {
     source = texture;
     const img = texture.image,
       scale = img.width / 800,
-      r = quality === "balanced" ? 12 : quality === "ultra" ? 24 : 18,
-      spacing = quality === "balanced" ? 0.75 : 0.55;
+      r =
+        quality === "mobile"
+          ? 9
+          : quality === "balanced"
+            ? 12
+            : quality === "ultra"
+              ? 24
+              : 18,
+      spacing =
+        quality === "mobile" ? 0.92 : quality === "balanced" ? 0.75 : 0.55;
     const ox = photography.origin.value.x,
       oz = photography.origin.value.y;
     const left = Math.floor((cx - r - ox) * scale),

@@ -6,43 +6,32 @@ import assert from "node:assert/strict";
 import {
   classTrip,
   tickTrip,
-  missionSidewalk,
   classes,
-  nextTransfer,
+  nextClass,
+  checkStop,
 } from "../src/class-change.js";
+import { StreetNetwork } from "../src/mobility.js";
+import { directions } from "../src/class-navigation.js";
 import { stepFall, launch, resolveImpact } from "../src/impact.js";
 import { wallFoot } from "../src/world.js";
 import { studentPose, studentRig } from "../src/students.js";
 
-for (let index = 0; index < classes.length; index++) {
+for (const [index, lesson] of classes.entries()) {
   test(
-    "transfer " + (index + 1) + " allows a legal trip with a traffic delay",
+    lesson.room + " accepts arrival by a different route on foot or mounted",
     () => {
-      const t = classTrip(index);
-      let [x, z] = t.points[0];
-      tickTrip(t, 16, x, z, false, 0, false);
-      for (let i = 0; i < 6000 && t.status === "active"; i++) {
-        const [u, v, phase, stop] = t.points[t.next],
-          dx = u - x,
-          dz = v - z,
-          d = Math.hypot(dx, dz);
-        const riding = phase === 1,
-          speed = stop && !t.cleared && d < 6 ? 0 : riding ? 7 : 3.6;
-        const step = Math.min(speed * 0.05, d);
-        if (d) {
-          x += (dx / d) * step;
-          z += (dz / d) * step;
-        }
-        tickTrip(t, 0.05, x, z, riding, speed, missionSidewalk(x, z));
+      for (const riding of [false, true]) {
+        const t = classTrip(index, lesson.entrance, 950);
+        for (const [x, z] of [[-300, 40], [-180, 70], lesson.entrance])
+          tickTrip(t, 4, x, z, riding, 5, false);
+        assert.equal(t.status, "won");
+        assert.equal(t.violations, 0);
       }
-      assert.equal(t.status, "won");
-      assert.equal(t.score, 100);
-      assert.ok(t.remaining > 5);
     },
   );
 }
 test("violations are scored once per incident and only the missed bell ends the trip", () => {
-  const t = classTrip(0);
+  const t = classTrip(0, classes[0].entrance, 900);
   tickTrip(t, 0.25, 0, 0, true, 10, true);
   assert.equal(t.score, 80);
   assert.equal(t.violations, 1);
@@ -54,29 +43,21 @@ test("violations are scored once per incident and only the missed bell ends the 
   tickTrip(t, 0.25, 0, 0, true, 10, false);
   tickTrip(t, 0.25, 0, 0, true, 10, true);
   assert.equal(t.violations, 2);
-  const s = classTrip(0);
-  s.next = s.points.findIndex((p) => p[3]);
-  const p = s.points[s.next],
-    q = s.points[s.next - 1];
-  const len = Math.hypot(p[0] - q[0], p[1] - q[1]);
-  tickTrip(
-    s,
-    0.1,
-    p[0] + (p[0] - q[0]) / len,
-    p[1] + (p[1] - q[1]) / len,
-    true,
-    7,
-    false,
-  );
+  const s = classTrip(0, classes[0].entrance, 900);
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, 0],
+      [0, 32, 1],
+    ],
+    ways: [[1, 7, 6, 0, 1]],
+  });
+  for (const z of [21, 24, 29, 33]) checkStop(s, 0.1, 0, z, true, 7, graph);
   assert.equal(s.score, 85);
   assert.equal(s.violations, 1);
   assert.equal(s.status, "active");
-  assert.ok(s.next > s.points.indexOf(p));
-  s.next = s.points.length - 1;
-  const end = s.points.at(-1);
-  tickTrip(s, 0.1, end[0], end[1], false, 0, false);
+  tickTrip(s, 0.1, ...s.destination, true, 5, false);
   assert.equal(s.status, "won");
-  const u = classTrip(0);
+  const u = classTrip(0, classes[0].entrance, 900);
   tickTrip(u, u.limit + 1, 0, 0, false, 0, false);
   assert.equal(u.status, "failed");
   assert.equal(u.violations, 0);
@@ -103,17 +84,14 @@ test("a long facade covers a terrain hollow between its endpoints", () => {
   assert.ok(wallFoot((x, z) => Math.abs(x - 32) / 5, 0, 0, 64, 0) < 0);
 });
 
-test("the next bell leaves the arrival station with a choice of four destinations", () => {
-  const history = [0],
-    first = classTrip(0).points.at(-1);
-  const choices = new Set();
-  for (let i = 0; i < 4; i++) {
-    const next = nextTransfer(0, history, () => 0.5);
-    assert.deepEqual(classTrip(next).points[0].slice(0, 2), first.slice(0, 2));
-    choices.add(next);
-    history.push(next);
+test("class selection avoids nearby buildings and rotates destinations", () => {
+  const history = [];
+  for (let i = 0; i < 5; i++) {
+    const n = nextClass(126.4, -804, history, () => 0.4);
+    assert.notEqual(classes[n].room, "ZACH 590");
+    assert.ok(!history.includes(n));
+    history.push(n);
   }
-  assert.equal(choices.size, 4);
 });
 
 test("a rider can knock someone over, recover and remount in the same scored transfer", () => {
@@ -123,7 +101,7 @@ test("a rider can knock someone over, recover and remount in the same scored tra
   grid.add(victim);
   const sim = Object.assign(Object.create(Simulator.prototype), {
     player: new Vector3(),
-    trip: classTrip(0),
+    trip: classTrip(0, classes[0].entrance, 900),
     riding: true,
     walking: true,
     scooterSpeed: 10,
@@ -177,29 +155,46 @@ test("relative approach and side contact determine who falls", () => {
   assert.equal(bumper.second, false);
 });
 
-test("one-click runs change the departure station and avoid recent routes", () => {
-  const history = [];
-  for (let n = 0; n < 45; n++) {
-    const i = nextTransfer(null, history, () => 0.42);
-    assert.ok(!history.slice(-8).includes(i));
-    if (history.length)
-      assert.notDeepEqual(
-        classTrip(i).points[0],
-        classTrip(history.at(-1)).points[0],
-      );
-    history.push(i);
-  }
+test("guidance follows either side of a block and reacquires the route from a detour", () => {
+  const nodes = [
+    [0, 0],
+    [0, 50],
+    [100, 50],
+    [100, 0],
+    [0, -50],
+    [100, -50],
+  ];
+  const graph = new StreetNetwork({
+    nodes,
+    ways: [
+      [1, 7, 8, 0, 1, 2, 3],
+      [1, 7, 8, 0, 4, 5, 3],
+    ],
+  });
+  const blocked = (x, z) => x > 5 && x < 95 && Math.abs(z) < 45;
+  const navigate = directions(graph, [102, 0], blocked);
+  const north = navigate(2, -48),
+    south = navigate(2, 48);
+  assert.ok(north.points[0][1] < 0 && south.points[0][1] > 0);
+  assert.deepEqual(north.points.at(-1), [102, 0]);
+  assert.deepEqual(navigate(101, 5).points, [[102, 0]]);
+  assert.equal(navigate(-800, -800).bearingOnly, true);
 });
 
-test("mounting early advances the departure waypoint and arrival still requires walking", () => {
-  const t = classTrip(0);
-  const departure = t.next;
-  tickTrip(t, 0.05, ...t.points[departure].slice(0, 2), true, 2, false);
-  assert.equal(t.next, departure + 1);
-  t.next = t.points.length - 1;
-  const end = t.points.at(-1).slice(0, 2);
-  tickTrip(t, 0.05, ...end, true, 1, false);
-  assert.equal(t.status, "active");
-  tickTrip(t, 0.05, ...end, false, 0, false);
-  assert.equal(t.status, "won");
+test("guidance keeps moving forward on a segment longer than the street search radius", () => {
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, 0],
+      [120, 0],
+      [220, 0],
+      [300, 0],
+    ],
+    ways: [[1, 7, 8, 0, 1, 2, 3]],
+  });
+  const navigate = directions(graph, [300, 0], () => false);
+  for (let x = 0; x < 300; x += 2.5)
+    assert.ok(
+      navigate(x, 0).points[0][0] > x,
+      "Guidance pointed backward at " + x,
+    );
 });

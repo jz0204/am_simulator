@@ -149,3 +149,45 @@ test("an airborne rider clears a car roof and lands in its collision volume", ()
   rider.flight.height = 0.6;
   assert.equal(grid.hit(0, 0, 0, 1), rider);
 });
+
+test("walking and riding arrivals leave the collision grid at the entrance", () => {
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, 0],
+      [0, 18],
+    ],
+    ways: [[0, 6, 0, 0, 1]],
+  });
+  graph.markEntrances([[0, 18]], () => false);
+  const edge = graph.out[0][0];
+  assert.equal(edge.reverse.entranceAt, undefined);
+  for (const mode of [FOOT, SCOOTER]) {
+    const activity = new CampusActivity(
+      graph,
+      new Transit([]),
+      () => 0,
+      () => false,
+      null,
+    );
+    const a = {
+      id: 1,
+      mode,
+      edge,
+      s: 16.98,
+      offset: 0,
+      yaw: 0,
+      speed: 4,
+      cruise: 4,
+      gait: 0,
+      wait: 0,
+      cooldown: 0,
+      bump: 0,
+    };
+    activity.position(a);
+    activity.actors = [a];
+    activity.rebuild([]);
+    activity.move(0.05, { x: 30, z: 30 }, false);
+    assert.equal(a.gone, true);
+    assert.equal(activity.grid.hit(a.x, a.z, 0, FOOT), null);
+  }
+});

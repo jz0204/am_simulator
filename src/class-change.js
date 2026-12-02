@@ -1,5 +1,5 @@
 import sidewalkMask from "./class-sidewalks.json" with { type: "json" };
-import routes from "./class-routes.json" with { type: "json" };
+import { directions } from "./class-navigation.js";
 
 const [west, north, maskWidth, maskHeight, packed] = sidewalkMask;
 const sidewalkBits = atob(packed);
@@ -12,74 +12,49 @@ export function missionSidewalk(x, z) {
 }
 
 // Room assignments with a course code are from archived TAMU syllabi.
-const classrooms = [
-  { room: "BLOC 163", course: "MATH 311" },
-  { room: "HRBB 124", course: "CSCE 312" },
-  { room: "ZACH 590", course: "CSCE 312 lab" },
-  { room: "Academic Building", course: "Seminar" },
-  { room: "Evans Library", course: "Research workshop" },
+export const classes = [
+  { room: "BLOC 163", course: "MATH 311", entrance: [-16.9, -628.7] },
+  {
+    room: "HRBB 124",
+    course: "CSCE 312",
+    bell: "12:45 PM",
+    entrance: [318.6, -573.3],
+  },
+  {
+    room: "ZACH 590",
+    course: "CSCE 312 lab",
+    bell: "2:35 PM",
+    entrance: [126.4, -804],
+  },
+  { room: "Academic Building", course: "Seminar", entrance: [107.7, -223] },
+  { room: "Evans Library", course: "Research workshop", entrance: [320, -346] },
+  {
+    room: "BLOC 160",
+    course: "MATH 304",
+    bell: "1:50 PM",
+    entrance: [-16.9, -628.7],
+  },
 ];
-const archived = [
-  { ...classrooms[1], bell: "12:45 PM" },
-  { ...classrooms[2], bell: "2:35 PM" },
-  { room: "BLOC 160", course: "MATH 304", bell: "1:50 PM" },
-];
-export const classes = routes.map(
-  ({ destination }, i) => archived[i] ?? classrooms[destination],
-);
-export function nextTransfer(index, history, random = Math.random) {
-  if (index == null) {
-    // Draw a fresh route, while changing the starting station when possible.
-    const recent = history.slice(-Math.min(8, history.length));
-    const previous = routes[history.at(-1)]?.origin;
-    const choices = routes
-      .map((_, i) => i)
-      .filter((i) => routes[i].origin !== previous && !recent.includes(i));
-    return choices[Math.floor(random() * choices.length)];
-  }
-  const candidates = routes
-    .map((route, i) => ({ route, i }))
-    .filter(({ route }) => route.origin === routes[index].destination);
-  const oldest = Math.min(...candidates.map(({ i }) => history.lastIndexOf(i)));
-  const choices = candidates.filter(
-    ({ i }) => history.lastIndexOf(i) === oldest,
-  );
-  return choices[Math.floor(random() * choices.length)].i;
-}
-export function classTrip(index) {
-  const points = routes[index].points,
-    length = [0, 0, 0];
-  points
-    .slice(1)
-    .forEach(
-      ([x, z, phase], i) =>
-        (length[phase] += Math.hypot(x - points[i][0], z - points[i][1])),
+export function nextClass(x, z, history, random = Math.random) {
+  const available = classes
+    .map((_, i) => i)
+    .filter(
+      (i) =>
+        Math.hypot(classes[i].entrance[0] - x, classes[i].entrance[1] - z) > 55,
     );
-  const distanceLeft = new Array(points.length).fill(0);
-  for (let i = points.length - 2; i >= 0; i--)
-    distanceLeft[i] =
-      distanceLeft[i + 1] +
-      Math.hypot(
-        points[i][0] - points[i + 1][0],
-        points[i][1] - points[i + 1][1],
-      );
-  const limit = Math.ceil(
-    (length[0] + length[2]) / 4.0 +
-      length[1] / 8.2 +
-      points.filter((p) => p[3]).length * 4 +
-      38,
-  );
+  const oldest = Math.min(...available.map((i) => history.lastIndexOf(i)));
+  const choices = available.filter((i) => history.lastIndexOf(i) === oldest);
+  return choices[Math.floor(random() * choices.length)];
+}
+export function classTrip(index, destination, distance) {
+  const limit = Math.ceil(distance / 5.2 + 45);
   return {
     index,
-    points,
-    distanceLeft,
+    destination,
     limit,
     remaining: limit,
-    next: 1,
-    stopped: 0,
-    cleared: false,
-    score: 100,
     status: "active",
+    score: 100,
     violations: 0,
     falls: 0,
     knocked: new Set(),
@@ -116,38 +91,49 @@ export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
       t.sidewalkCited = true;
     }
   }
-  let point = t.points[t.next],
-    d = Math.hypot(x - point[0], z - point[1]);
-  if (point[3] && riding && !t.cleared) {
-    if (d < 11 && speed < 0.45) t.stopped += dt;
-    else t.stopped = 0;
-    if (t.stopped >= 0.65) t.cleared = true;
-    else {
-      const prev = t.points[t.next - 1],
-        dx = point[0] - prev[0],
-        dz = point[1] - prev[1];
-      if (
-        d < 8 &&
-        (x - point[0]) * dx + (z - point[1]) * dz > Math.hypot(dx, dz) * 0.35
-      ) {
-        citation(t, "Rolled stop", 15);
-        t.cleared = true;
-      } else return;
-    }
-  }
-  // Follow bends to the corner before pointing across the next street or facade.
-  const radius =
-    point[3] && t.cleared ? 8 : t.next === t.points.length - 1 ? 5 : 2.5;
-  if (d > radius) return;
-  if (point[2] === 1) {
-    if (!riding) return;
-  } else if (riding && t.next === t.points.length - 1) return;
-  t.next++;
-  t.stopped = 0;
-  t.cleared = false;
-  if (t.next === t.points.length) {
+  if (Math.hypot(x - t.destination[0], z - t.destination[1]) <= 4.5) {
     t.status = "won";
     t.message = "In class before the bell";
+  }
+}
+
+// Score the sign the player actually approaches, including on a detour.
+export function checkStop(t, dt, x, z, riding, speed, graph) {
+  const dx = x - (t.previousX ?? x),
+    dz = z - (t.previousZ ?? z);
+  t.previousX = x;
+  t.previousZ = z;
+  if (!riding) {
+    t.stop = null;
+    return;
+  }
+  if (t.stop && Math.hypot(x - t.stop.x, z - t.stop.z) > 14) t.stop = null;
+  if (!t.stop && Math.hypot(dx, dz) > 0.001) {
+    for (const { e, d } of graph.nearby(x, z, 12)) {
+      if (!e.kind || d > 6) continue;
+      for (const edge of [e, e.reverse]) {
+        const [u, v, control] = graph.nodes[edge.b];
+        const ahead = (u - x) * edge.dx + (v - z) * edge.dz;
+        if (
+          control === 1 &&
+          dx * edge.dx + dz * edge.dz > 0.6 * Math.hypot(dx, dz) &&
+          ahead > 0 &&
+          Math.hypot(u - x, v - z) <= 12
+        ) {
+          t.stop = { x: u, z: v, dx: edge.dx, dz: edge.dz, held: 0 };
+          break;
+        }
+      }
+      if (t.stop) break;
+    }
+  }
+  const stop = t.stop;
+  if (!stop || stop.done) return;
+  stop.held = speed < 0.45 ? stop.held + dt : 0;
+  if (stop.held >= 0.65) stop.done = true;
+  else if ((x - stop.x) * stop.dx + (z - stop.z) * stop.dz > 0.35) {
+    citation(t, "Rolled stop", 15);
+    stop.done = true;
   }
 }
 export function setupClassChange(sim, updateMode) {
@@ -166,32 +152,26 @@ export function setupClassChange(sim, updateMode) {
     last = 0;
 
   function start() {
-    const t = classTrip(index),
-      p = t.points[0],
-      q = t.points.find((v) => Math.hypot(v[0] - p[0], v[1] - p[1]) > 8);
+    if (!sim.walking) sim.switchMode();
+    const { x, z } = sim.player;
+    index = nextIndex ?? nextClass(x, z, history);
+    const entrance = sim.safePosition(...classes[index].entrance);
+    const navigate = directions(sim.network, entrance, sim.campus.blocked);
+    const guide = navigate(x, z);
+    const t = classTrip(index, entrance, guide.distance);
+    Object.assign(t, { navigate, guide, lastX: x, lastZ: z });
     if (sim.room?.role !== "guest") {
       oldSettings ??= { ...sim.activity.settings };
       oldEnabled ??= sim.activityEnabled;
     }
-    sim.activity.localBody.flight = null;
-    sim.travelTo(p[0], p[1], false, { x: q[0], z: q[1] });
     updateMode();
     sim.activity.localBody.grace = 4;
-    while (
-      t.next < t.points.length - 1 &&
-      t.points[t.next][2] === 0 &&
-      Math.hypot(
-        t.points[t.next][0] - sim.player.x,
-        t.points[t.next][1] - sim.player.z,
-      ) <= 2.5
-    )
-      t.next++;
     sim.trip = t;
     recorded = 0;
     history.push(index);
     quick.hidden = true;
     document.body.classList.add("class-running");
-    sim.setArrival(t.points.at(-1));
+    sim.setArrival(t.destination);
     el("class-record").hidden = false;
     el("class-result").hidden = true;
     if (sim.room?.role !== "guest") {
@@ -213,14 +193,11 @@ export function setupClassChange(sim, updateMode) {
     }
   }
   quick.onclick = el("class-start").onclick = () => {
-    index = nextTransfer(null, history);
+    nextIndex = undefined;
     start();
   };
   el("result-done").onclick = () => el("class-end").click();
-  el("result-next").onclick = () => {
-    index = nextIndex;
-    start();
-  };
+  el("result-next").onclick = start;
   el("class-again").onclick = quick.onclick;
   el("class-end").onclick = () => {
     sim.trip = null;
@@ -240,6 +217,20 @@ export function setupClassChange(sim, updateMode) {
     last = time;
     if (t.status === "active" && !sim.panel && !document.hidden) {
       const p = sim.player;
+      if (Math.hypot(p.x - t.lastX, p.z - t.lastZ) >= 2.5) {
+        t.guide = t.navigate(p.x, p.z);
+        t.lastX = p.x;
+        t.lastZ = p.z;
+      }
+      checkStop(
+        t,
+        dt,
+        p.x,
+        p.z,
+        sim.riding,
+        Math.abs(sim.scooterSpeed),
+        sim.network,
+      );
       tickTrip(
         t,
         dt,
@@ -252,7 +243,7 @@ export function setupClassChange(sim, updateMode) {
       );
     }
     const active = t.status === "active",
-      p = t.points[Math.min(t.next, t.points.length - 1)];
+      p = t.guide.points[0];
     const dx = p[0] - sim.player.x,
       dz = p[1] - sim.player.z;
     const lesson = classes[index];
@@ -262,7 +253,7 @@ export function setupClassChange(sim, updateMode) {
       lesson.room +
       (lesson.bell ? " · " + lesson.bell : "");
     el("map-name").textContent = active
-      ? Math.round(Math.hypot(dx, dz) + t.distanceLeft[t.next]) + " m to class"
+      ? Math.round(t.guide.distance) + " m to class"
       : "Campus map";
     el("class-clock").textContent =
       Math.ceil(t.remaining) + "s · " + t.score + "/100";
@@ -270,19 +261,13 @@ export function setupClassChange(sim, updateMode) {
     el("class-arrow").style.transform =
       "rotate(" + (Math.atan2(dx, -dz) + sim.yaw) + "rad)";
     el("class-hint").textContent = active
-      ? (p[3] && !t.cleared && Math.hypot(dx, dz) < 32
-          ? "STOP · hold still before the sign"
-          : p[2] === 1
-            ? sim.riding
-              ? "Follow the street"
-              : "Mount your scooter"
-            : sim.riding
-              ? t.next === t.points.length - 1 && Math.hypot(dx, dz) < 10
-                ? "Dismount to enter class"
-                : p[2] === 0
-                  ? "Head to the street · walk on sidewalks"
-                  : "Head to the entrance · walk on sidewalks"
-              : "Walk to " + (p[2] === 2 ? lesson.room : "the street")) +
+      ? (t.stop && !t.stop.done
+          ? "Stop at the sign"
+          : t.guide.bearingOnly
+            ? "Classroom bearing"
+            : t.guide.points.length === 1
+              ? "Enter the glowing ring"
+              : "Toward " + lesson.room) +
         " · " +
         Math.round(Math.hypot(dx, dz)) +
         " m"
@@ -304,7 +289,7 @@ export function setupClassChange(sim, updateMode) {
         el("result-next").focus({ preventScroll: true });
       }
       panel.hidden = true;
-      nextIndex ??= nextTransfer(index, history);
+      nextIndex ??= nextClass(sim.player.x, sim.player.z, history);
       el("result-route").textContent = lesson.course + " · " + lesson.room;
       const upcoming = classes[nextIndex];
       el("upcoming-room").textContent = upcoming.course + " · " + upcoming.room;

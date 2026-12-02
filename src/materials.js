@@ -111,8 +111,8 @@ export function facade(style) {
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <map_fragment>",
           `#include <map_fragment>
-           float footing = 1.0 - smoothstep(-0.03, 0.32, vMapUv.y);
-           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.75, 0.73, 0.70), footing);`,
+           float footing = 1.0 - smoothstep(-0.12, 1.05, vMapUv.y);
+           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.77, 0.81, 0.85), footing);`,
         );
         shader.uniforms.nightRooms = nightRooms;
         shader.uniforms.roomMap = entry.windowMap;
@@ -147,10 +147,10 @@ export function facade(style) {
           if(glazing>.001){
             vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
             vec3 sky=mix(glassHorizon,glassSky,sqrt(clamp(reflected.y,0.,1.)));
-            float treeline=.07+.047*sin(reflected.x*31.+reflected.z*14.)+.022*sin(reflected.z*79.);
+            float treeline=.055+.029*sin(reflected.x*14.+reflected.z*8.)+.012*sin(reflected.z*29.);
             float glint=max(dot(glassSun,reflected),0.);
             sky+=vec3(.93,.65,.34)*pow(glint,32.)*(1.-nightRooms);
-            vec3 outdoors=mix(vec3(.042,.070,.055),sky*.61,smoothstep(treeline-.04,treeline+.04,reflected.y));
+            vec3 outdoors=mix(vec3(.083,.119,.111),sky*.70,smoothstep(treeline-.085,treeline+.105,reflected.y));
             vec3 face=inverseTransformDirection(normal,viewMatrix);
             vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
             float parallax=dot(eye,vec3(face.z,0.,-face.x))*.12;
@@ -163,7 +163,7 @@ export function facade(style) {
             vec3 fabric=mix(vec3(.22,.205,.173),vec3(.37,.345,.291),seed)*(.92+.08*slats);
             outgoingLight=mix(outgoingLight,fabric,glazing*blind*(.72-.33*nightRooms));
             float fresnel=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
-            outgoingLight=mix(outgoingLight,outdoors,glazing*(.40+.37*fresnel)*(1.-nightRooms*.91));
+            outgoingLight=mix(outgoingLight,outdoors,glazing*(.32+.39*fresnel)*(1.-nightRooms*.91));
           }
           #include <opaque_fragment>
         `,

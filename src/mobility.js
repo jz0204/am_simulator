@@ -72,6 +72,44 @@ export class StreetNetwork {
       }
     }
   }
+  markEntrances(doors, buildingAt, blocked = buildingAt) {
+    // Only an approach into a doorway should absorb traffic. People travelling
+    // along the front of the building keep moving past the entrance.
+    for (const [x, z] of doors) {
+      for (const { e } of this.nearby(x, z, 6)) {
+        if (e.kind !== 0) continue;
+        for (const edge of [e, e.reverse]) {
+          const dx = x - edge.x,
+            dz = z - edge.z;
+          const along = dx * edge.dx + dz * edge.dz;
+          const side = Math.abs(dx * edge.dz - dz * edge.dx);
+          if (side < 3 && along >= 0 && Math.abs(edge.len - along) <= 4)
+            edge.entranceAt = Math.max(0, Math.min(along, edge.len) - 1);
+        }
+      }
+    }
+    // Some surveyed paths terminate at unlabelled entrances.
+    for (let id = 0; id < this.nodes.length; id++) {
+      const exits = this.out[id];
+      if (exits.length !== 1 || exits[0].kind !== 0) continue;
+      const e = exits[0].reverse,
+        [x, z] = this.nodes[id];
+      if (buildingAt(x, z) || buildingAt(x + e.dx * 2, z + e.dz * 2))
+        e.entranceAt = Math.max(0, e.len - 1);
+    }
+    // Recessed doors may sit several metres behind the collision outline.
+    // Complete the approach at the first wall the arriving body would meet.
+    for (const exits of this.out)
+      for (const e of exits) {
+        if (e.entranceAt === undefined) continue;
+        for (let s = 0; s <= e.entranceAt; s += 0.5) {
+          if (blocked(e.x + s * e.dx, e.z + s * e.dz)) {
+            e.entranceAt = Math.max(0, s - 0.6);
+            break;
+          }
+        }
+      }
+  }
   random() {
     this.randomState =
       (Math.imul(1664525, this.randomState) + 1013904223) >>> 0;
@@ -510,6 +548,14 @@ export class CampusActivity {
       a.gait += distance * 3.7;
       for (let hops = 0; hops < 12 && distance > 0; hops++) {
         const room = a.edge.len - a.s;
+        if (
+          a.mode !== CAR &&
+          a.edge.entranceAt !== undefined &&
+          a.s + distance >= a.edge.entranceAt
+        ) {
+          a.gone = true;
+          break;
+        }
         if (distance < room) {
           a.s += distance;
           break;
@@ -533,6 +579,7 @@ export class CampusActivity {
         a.wait = 0;
         a.cleared = false;
       }
+      if (a.gone) continue;
       a.yaw +=
         wrap(Math.atan2(a.edge.dx, a.edge.dz) - a.yaw) * Math.min(1, dt * 8);
       this.position(a);
@@ -540,7 +587,17 @@ export class CampusActivity {
       const other =
         this.grid.hit(a.x, a.z, a.yaw, a.mode, a, previous) ||
         this.parked.hit(a.x, a.z, a.yaw, a.mode, null, previous);
-      if (other || touchesBuilding(this.blocked, a.x, a.z, a.yaw, a.mode)) {
+      const wallHit = touchesBuilding(this.blocked, a.x, a.z, a.yaw, a.mode);
+      if (
+        wallHit &&
+        a.mode !== CAR &&
+        a.edge.entranceAt !== undefined &&
+        a.edge.entranceAt - a.s < 6
+      ) {
+        a.gone = true;
+        continue;
+      }
+      if (other || wallHit) {
         const dx = a.x - oldX,
           dz = a.z - oldZ;
         const stepLength = Math.hypot(dx, dz) || 1;

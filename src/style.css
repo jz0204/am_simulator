@@ -1716,6 +1716,40 @@ body:not(.arrived) #world {
   font-weight: 600;
   box-shadow: 0 2px 9px #20141355;
 }
+#class-quick {
+  background: linear-gradient(110deg, #78263e, #4c1928);
+  border-left: 4px solid #ffd48b;
+  text-align: left;
+}
+#class-quick strong,
+#class-quick small {
+  display: block;
+}
+#class-quick strong {
+  font-size: 15px;
+}
+#class-quick small {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #ffe6c0;
+}
+#class-quick:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #class-quick {
+    animation: class-invite 1.8s ease-out 2;
+  }
+  @keyframes class-invite {
+    from {
+      box-shadow: 0 0 0 0 #ffd48b99;
+    }
+    to {
+      box-shadow: 0 0 0 9px #ffd48b00;
+    }
+  }
+}
 #class-quick[hidden] {
   display: none;
 }

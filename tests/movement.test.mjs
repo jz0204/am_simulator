@@ -74,3 +74,21 @@ test("a scooter eases into steering and centers its handlebars after release", (
   assert.equal(s.steering, 0);
   assert.equal(s.scooterSpeed, 0);
 });
+
+test("a measured overhang retracts the camera while the walkway stays open", async () => {
+  const { cameraObstructions } = await import("../src/structures.js");
+  const index = cameraObstructions();
+  index.add(
+    new Vector3(-4, 2, -2),
+    new Vector3(4, 2, -2),
+    new Vector3(0, 2, 7),
+  );
+  const sim = walker();
+  sim.pitch = 0.6;
+  sim.campus.cameraArm = index.arm;
+  sim.updateChase();
+  assert.ok(sim.camera.position.y < 2);
+  sim.player.x = 10;
+  sim.updateChase();
+  assert.equal(sim.chaseArm, 1);
+});

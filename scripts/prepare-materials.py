@@ -110,17 +110,9 @@ def facade(style):
             sky = np.array([128, 156, 165]) + (Y / (hh - 7))[:, :, None] * np.array(
                 [-47, -37, -31]
             )
-            ridge = hh * (
-                0.54
-                + 0.05 * np.sin((X + j * 90) * 0.032)
-                + 0.026 * np.sin(X * 0.095)
-                + 0.014 * np.sin(X * 0.24)
-            )
-            reflect = np.clip((Y - ridge + 1) / 4, 0, 1)[:, :, None]
-            pane = (
-                sky * (1 - reflect)
-                + (np.array([62, 78, 72]) + 8 * np.sin(X[:, :, None] * 0.073)) * reflect
-            )
+            # The renderer supplies the reflected horizon in world space. Keep
+            # the glazing's base tint quiet across adjacent bays and storeys.
+            pane = sky + 3 * np.cos((X[:, :, None] / ww + j) * 2.7)
             pane += rng.normal(0, 1.7, (hh - 7, ww - 6, 1)) + (j % 3 - 1) * 4
             rgb.paste(
                 Image.fromarray(pane.clip(0, 255).astype("uint8")), (x + 3, y + 3)
