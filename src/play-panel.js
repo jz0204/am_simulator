@@ -109,7 +109,7 @@ export function setupPlay(sim, openDialog, updateMode) {
     picker.dataset.mode = mode;
     $("level-title").textContent = run ? "Choose your run" : "Campus traffic";
     $("level-intro").textContent = run
-      ? "Choose a deadline and traffic level for your ride to class."
+      ? "Choose your traffic level. Try to beat the bell, or take the scenic route."
       : "Choose the traffic on your campus.";
     for (const button of choices) {
       const key = button.dataset.level;

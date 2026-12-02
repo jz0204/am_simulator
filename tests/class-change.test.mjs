@@ -30,19 +30,7 @@ for (const [index, lesson] of classes.entries()) {
     },
   );
 }
-test("violations are scored once per incident and only the missed bell ends the trip", () => {
-  const t = classTrip(0, classes[0].entrance, 900);
-  tickTrip(t, 0.25, 0, 0, true, 10, true);
-  assert.equal(t.score, 80);
-  assert.equal(t.violations, 1);
-  assert.equal(t.status, "active");
-  tickTrip(t, 0.5, 0, 0, true, 10, true);
-  tickTrip(t, 1, 0, 0, true, 0, true);
-  tickTrip(t, 0.5, 0, 0, true, 10, true);
-  assert.equal(t.violations, 1);
-  tickTrip(t, 0.25, 0, 0, true, 10, false);
-  tickTrip(t, 0.25, 0, 0, true, 10, true);
-  assert.equal(t.violations, 2);
+test("a late arrival with a stop violation still completes the run", () => {
   const s = classTrip(0, classes[0].entrance, 900);
   const graph = new StreetNetwork({
     nodes: [
@@ -55,12 +43,21 @@ test("violations are scored once per incident and only the missed bell ends the 
   assert.equal(s.score, 85);
   assert.equal(s.violations, 1);
   assert.equal(s.status, "active");
-  tickTrip(s, 0.1, ...s.destination, true, 5, false);
+  tickTrip(s, s.limit + 12, 0, 33, false, 0, false);
+  assert.equal(s.remaining, -12);
+  assert.equal(s.status, "active");
+  tickTrip(s, 1, ...s.destination, true, 5, false);
   assert.equal(s.status, "won");
-  const u = classTrip(0, classes[0].entrance, 900);
-  tickTrip(u, u.limit + 1, 0, 0, false, 0, false);
-  assert.equal(u.status, "failed");
-  assert.equal(u.violations, 0);
+  assert.equal(s.score, 85);
+  tickTrip(s, 20, ...s.destination, true, 8, true);
+  assert.equal(s.remaining, -13);
+});
+test("arrival on the bell succeeds even at zero points", () => {
+  const t = classTrip(0, [10, 10], 200);
+  t.score = 0;
+  tickTrip(t, t.limit, ...t.destination, false, 0, false);
+  assert.equal(t.status, "won");
+  assert.equal(t.score, 0);
 });
 test("airborne bodies land and recover without crossing a wall", () => {
   for (const mode of [2, 4]) {
@@ -240,14 +237,30 @@ test("each class difficulty has a distinct personal deadline", () => {
   assert.ok(limit("busy") > limit("madness"));
 });
 
-test("the comic citation fires once per continuous sidewalk offense", () => {
-  const trip = classTrip(0, [100, 150], 500);
-  const events = [];
-  trip.onCitation = (...event) => events.push(event);
-  for (let i = 0; i < 15; i++) tickTrip(trip, .1, 0, 0, true, 8, true);
-  assert.deepEqual(events, [["Sidewalk riding", 20]]);
-  assert.equal(trip.score, 80);
-  assert.equal(trip.status, "active");
+test("sidewalk shortcuts require motion, a new visit and a gap between awards", () => {
+  const trip = classTrip(0, [500, 500], 500);
+  const bonuses = [];
+  trip.onSidewalkBonus = points => bonuses.push(points);
+  let x = 0;
+  const ride = (distance, sidewalk = true) => {
+    for (let i = 0; i < distance; i++) tickTrip(trip, 0.2, ++x, 0, true, 5, sidewalk);
+  };
+  tickTrip(trip, 2, x, 0, true, 5, true);
+  tickTrip(trip, 2, x += 6, 0, false, 3, true);
+  ride(2);
+  assert.deepEqual(bonuses, []);
+  ride(1);
+  assert.equal(trip.score, 105);
+  ride(1, false);
+  ride(4);
+  assert.deepEqual(bonuses, [5]);
+  ride(1, false);
+  tickTrip(trip, 15, x, 0, false, 0, false);
+  ride(100);
+  assert.deepEqual(bonuses, [5, 5]);
+  assert.equal(trip.sidewalkBonuses, 2);
+  assert.equal(trip.score, 110);
+  assert.equal(trip.violations, 0);
 });
 
 test("a kick scores once per NPC and only after a successful knockdown", () => {

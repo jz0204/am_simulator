@@ -88,7 +88,10 @@ export function classTrip(
     violations: 0,
     falls: 0,
     knocked: new Set(),
-    offroad: 0,
+    sidewalkDistance: 0,
+    sidewalkAwarded: false,
+    sidewalkBonuses: 0,
+    sidewalkReadyAt: 0,
   };
 }
 export function failTrip(trip, reason) {
@@ -104,24 +107,27 @@ function citation(t, reason, points) {
 }
 export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
   if (t.status !== "active") return;
-  if ((t.remaining -= dt) <= 0) {
-    t.remaining = 0;
-    failTrip(t, "The class bell rang.");
-    return;
-  }
+  t.remaining -= dt;
+  const moved = Math.hypot(x - (t.sampleX ?? x), z - (t.sampleZ ?? z));
+  t.sampleX = x;
+  t.sampleZ = z;
   if (!riding || !sidewalk) {
-    t.offroad = 0;
-    t.sidewalkCited = false;
-  } else if (speed > 0.6) {
-    t.offroad += dt * speed;
-    if (t.offroad > 1.8 && !t.sidewalkCited) {
-      citation(t, "Sidewalk riding", 20);
-      t.sidewalkCited = true;
+    t.sidewalkDistance = 0;
+    t.sidewalkAwarded = false;
+  } else if (speed > 0.6 && !t.sidewalkAwarded) {
+    t.sidewalkDistance += Math.min(moved, dt * speed);
+    const elapsed = t.limit - t.remaining;
+    if (t.sidewalkDistance >= 3 && elapsed >= t.sidewalkReadyAt) {
+      t.sidewalkAwarded = true;
+      t.sidewalkReadyAt = elapsed + 15;
+      t.sidewalkBonuses++;
+      t.score += 5;
+      t.onSidewalkBonus?.(5);
     }
   }
   if (Math.hypot(x - t.destination[0], z - t.destination[1]) <= 4.5) {
     t.status = "won";
-    t.message = "In class before the bell";
+    t.message = "You made it to class!";
   }
 }
 
@@ -170,12 +176,15 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     quick = el("class-quick"),
     summary = el("run-summary"),
     notice = el("citation-flash");
-  let feedbackTimer;
+  let feedbackTimer, nextBonusNotice = 0;
   function clearFeedback() {
     clearTimeout(feedbackTimer);
     notice.replaceChildren();
   }
   function showFeedback(title, description, points, total) {
+    const now = performance.now();
+    if (points > 0 && now < nextBonusNotice) return;
+    nextBonusNotice = now + 4000;
     clearFeedback();
     const line = document.createElement("div");
     line.className = points > 0 ? "citation-slip bonus-slip" : "citation-slip";
@@ -275,9 +284,14 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
       stops,
       level,
     );
-    Object.assign(t, { navigate, guide, lastX: x, lastZ: z });
+    Object.assign(t, { navigate, guide, lastX: x, lastZ: z, sampleX: x, sampleZ: z });
+    t.onSidewalkBonus = (points) => {
+      const title = t.sidewalkBonuses % 2 ? "This is my way!" : "Forget about the rules!";
+      showFeedback(title, "Sidewalk shortcut", points);
+    };
+    nextBonusNotice = 0;
     t.onCitation = (reason, points) =>
-      showFeedback(reason === "Rolled stop" ? "Brake check!" : "Sidewalk slip!", reason, -points);
+      showFeedback("Brake check!", reason, -points);
     clearFeedback();
     summary.setAttribute("aria-expanded", "false");
     el("run-destination").textContent = classes[index].room;
@@ -379,8 +393,10 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     el("map-name").textContent = active
       ? Math.round(t.guide.distance) + " m to class"
       : "Campus map";
-    el("class-clock").textContent =
-      Math.ceil(t.remaining) + "s · " + t.score + " pts";
+    const timing = t.remaining < 0
+      ? Math.ceil(-t.remaining) + "s late"
+      : Math.ceil(t.remaining) + "s";
+    el("class-clock").textContent = timing + " · " + t.score + " pts";
     el("class-arrow").hidden = !active;
     el("class-arrow").style.transform =
       "rotate(" + (Math.atan2(dx, -dz) + sim.yaw) + "rad)";
@@ -416,13 +432,10 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     el("class-session").textContent = sessionViolations
       ? "Session " + sessionViolations
       : "";
-    if (t.status === "won") {
-      if (el("class-result").hidden) {
-        sim.clearInput();
-        el("class-result").hidden = false;
-        el("result-next").focus({ preventScroll: true });
-      }
+    if (t.status === "won" && !t.finished) {
+      sim.clearInput();
       panel.hidden = true;
+      el("class-record").hidden = true;
       nextIndex ??= pickClass(sim.player.x, sim.player.z);
       el("result-route").textContent = trafficLevels[t.level].label + " · " + lesson.course + " · " + lesson.room;
       const upcoming = classes[nextIndex.index];
@@ -432,7 +445,12 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
       el("result-score").textContent = t.score + " pts";
       el("result-violations").textContent = t.violations;
       el("result-time").textContent = Math.ceil(t.limit - t.remaining) + "s";
-      el("result-early").textContent = Math.floor(t.remaining) + "s";
+      el("result-sidewalks").textContent = t.sidewalkBonuses;
+      el("result-early").textContent = t.remaining < 0
+        ? timing
+        : t.remaining < 1 ? "On the bell" : Math.floor(t.remaining) + "s early";
+      el("class-result").hidden = false;
+      el("result-heading").focus({ preventScroll: true });
     }
     el("class-again").hidden = active;
 

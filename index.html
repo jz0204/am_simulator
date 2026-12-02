@@ -148,39 +148,27 @@
         ><span id="class-session"></span>
       </aside>
       <section id="class-result" hidden aria-labelledby="result-heading">
-        <h2 id="result-heading">Made it before the bell</h2>
-        <p id="result-route"></p>
-        <dl>
-          <div>
-            <dt>People knocked over</dt>
-            <dd id="result-people"></dd>
+        <header class="arrival-banner">
+          <div class="arrival-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <h2 id="result-heading" tabindex="-1">You made it to class!</h2>
+          <p id="result-route"></p>
+        </header>
+        <div class="arrival-recap">
+          <div class="arrival-score">Run score <strong id="result-score"></strong></div>
+          <dl>
+            <div><dt>Travel time</dt><dd id="result-time"></dd></div>
+            <div><dt>Arrival</dt><dd id="result-early"></dd></div>
+            <div><dt>People knocked over</dt><dd id="result-people"></dd></div>
+            <div><dt>Times knocked down</dt><dd id="result-falls"></dd></div>
+            <div><dt>Sidewalk bonuses</dt><dd id="result-sidewalks"></dd></div>
+            <div><dt>Traffic violations</dt><dd id="result-violations"></dd></div>
+          </dl>
+          <p class="upcoming-class">Next class · <strong id="upcoming-room"></strong></p>
+          <div class="arrival-actions">
+            <button id="result-next">Run to next class</button>
+            <button id="result-done">Free roam</button>
           </div>
-          <div>
-            <dt>Times knocked down</dt>
-            <dd id="result-falls"></dd>
-          </div>
-          <div>
-            <dt>Run score</dt>
-            <dd id="result-score"></dd>
-          </div>
-          <div>
-            <dt>Traffic violations</dt>
-            <dd id="result-violations"></dd>
-          </div>
-          <div>
-            <dt>Travel time</dt>
-            <dd id="result-time"></dd>
-          </div>
-          <div>
-            <dt>Time to spare</dt>
-            <dd id="result-early"></dd>
-          </div>
-        </dl>
-        <p class="upcoming-class">
-          Next class · <strong id="upcoming-room"></strong>
-        </p>
-        <button id="result-next">Run to next class</button>
-        <button id="result-done">Free roam</button>
+        </div>
       </section>
       <button
         id="class-quick"
@@ -192,7 +180,7 @@
         <i data-icon="class-run"></i
         ><span
           ><strong>Run to class</strong
-          ><small>Can you get to class in time?</small></span
+          ><small>Can you beat the bell?</small></span
         ><span aria-hidden="true">→</span>
       </button>
       <button id="traffic-quick" aria-label="Adjust campus traffic" title="Adjust campus traffic (Y)" hidden><i data-icon="sliders"></i> Traffic</button>
@@ -545,9 +533,9 @@
       </div>
       <p id="level-intro"></p>
       <div class="level-options">
-        <button data-level="normal" data-shortcut="1" aria-keyshortcuts="1"><span><strong>Normal</strong><small>Everyday campus traffic<span class="run-copy"> · generous deadline</span></small></span><kbd>1</kbd></button>
-        <button data-level="busy" data-shortcut="2" aria-keyshortcuts="2"><span><strong>Busy</strong><small>Crowded crossings<span class="run-copy"> · tighter deadline</span></small></span><kbd>2</kbd></button>
-        <button data-level="madness" data-shortcut="3" aria-keyshortcuts="3"><span><strong>Scooter Madness</strong><small>Fast, weaving riders<span class="run-copy"> · toughest deadline</span></small></span><kbd>3</kbd></button>
+        <button data-level="normal" data-shortcut="1" aria-keyshortcuts="1"><span><strong>Normal</strong><small>Everyday campus traffic<span class="run-copy"> · relaxed target time</span></small></span><kbd>1</kbd></button>
+        <button data-level="busy" data-shortcut="2" aria-keyshortcuts="2"><span><strong>Busy</strong><small>Crowded crossings<span class="run-copy"> · brisk target time</span></small></span><kbd>2</kbd></button>
+        <button data-level="madness" data-shortcut="3" aria-keyshortcuts="3"><span><strong>Scooter Madness</strong><small>Fast, weaving riders<span class="run-copy"> · fastest target time</span></small></span><kbd>3</kbd></button>
         <button data-level="quiet" data-shortcut="4" aria-keyshortcuts="4"><span><strong>Quiet</strong><small>Light traffic, fewer riders</small></span><kbd>4</kbd></button>
       </div>
     </dialog>
@@ -571,9 +559,9 @@
           <legend>Run to class</legend>
           <p>
             Start here and take any route to class. The gold line updates as you
-            move. Ride the street, walk the sidewalks and stop at signs. Crashes
+            move. Reach the glowing entrance ring to complete the run at any score, even after the bell. Crashes
             cost time. Get up and walk back to your fallen scooter to remount.
-            Run score starts at 100. A kick knockdown earns 10 points, a collision knockdown earns 5. Each NPC counts once per run. Violations cost points. Reach the glowing ring before the bell.
+            Run score starts at 100. A kick knockdown earns 10 points, a collision knockdown earns 5. Each NPC counts once per run. A sidewalk shortcut earns 5 points. Rolling a stop costs 15.
           </p>
           <button id="class-start" class="settings-link">Run to class</button>
           <details>
@@ -617,7 +605,7 @@
               TAMU requires stopping at stop signs. Its sidewalk restriction
               takes effect January 1, 2027 and permits campus streets, marked
               lanes and designated micromobility paths. The gold line can
-              include footpaths. Dismount on sidewalks to avoid a citation.
+              include footpaths. Sidewalk bonuses are part of the arcade game.
             </p>
             <a
               href="https://transport.tamu.edu/Alternative/bicycles/regulations.aspx"
