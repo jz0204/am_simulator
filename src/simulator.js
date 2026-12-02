@@ -13,8 +13,8 @@ import { createPlayer } from "./player.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createCampus } from "./campus.js";
+import { kickDuration, kickContact } from "./player-motion.js";
 
-const kickDuration = 500;
 const rad = Math.PI / 180,
   up = new T.Vector3(0, 1, 0);
 export class Simulator {
@@ -459,6 +459,7 @@ export class Simulator {
     this.avatarYaw = this.yaw;
     this.pitch = 0.055;
     this.stepDistance = 0;
+    this.kickUntil = 0;
     this.updateChase();
     this.invalidate();
   }
@@ -467,8 +468,9 @@ export class Simulator {
     const follow = dt === undefined ? 1 : -Math.expm1(-16 * dt);
     const delta = this.avatarYaw - this.visualYaw;
     this.visualYaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * follow;
-    const kick = this.kickUntil ? clamp((this.kickUntil - performance.now()) / kickDuration, 0, 1) : 0;
-    this.avatar.pose(
+    const animatingKick = Boolean(this.kickUntil);
+    const kick = this.updateKick(performance.now());
+    const settling = this.avatar.pose(
       p,
       this.visualYaw,
       this.stepDistance,
@@ -480,6 +482,8 @@ export class Simulator {
         this.recovery,
       ),
       kick,
+      dt,
+      this.scooterSpeed,
     );
     this.stepDistance = 0;
     const pitch = clamp(this.pitch, -0.16, 0.98),
@@ -527,7 +531,7 @@ export class Simulator {
     );
     this.camera.lookAt(p.x - s * 0.7, head + 0.04, p.z - c * 0.7);
     return (
-      Math.abs(this.chaseHead - p.y - 1.54) > 0.004 ||
+      settling || animatingKick || Math.abs(this.chaseHead - p.y - 1.54) > 0.004 ||
       arm < targetArm - 0.001 ||
       Math.abs(Math.sin(delta * 0.5)) > 0.008
     );
@@ -538,6 +542,7 @@ export class Simulator {
     this.transition = null;
     this.clearInput();
     this.following = null;
+    this.kickUntil = 0;
     this.walking = !this.walking;
     this.riding = false;
     this.avatar.root.visible = this.walking;
@@ -623,12 +628,30 @@ export class Simulator {
       now < this.kickUntil || (this.trip && this.trip.status !== "active")
     ) return;
     this.kickUntil = now + kickDuration;
+    this.kickConnected = false;
     this.invalidate();
-    const dx = -Math.sin(this.avatarYaw), dz = -Math.cos(this.avatarYaw);
+  }
+  updateKick(now) {
+    if (!this.kickUntil || !this.walking || this.riding) return 0;
+    if (this.trip && this.trip.status !== "active") {
+      this.kickUntil = 0;
+      return 0;
+    }
+    const progress = clamp(1 - (this.kickUntil - now) / kickDuration, 0, 1);
+    if (progress >= kickContact && !this.kickConnected) {
+      this.kickConnected = true;
+      this.strike();
+    }
+    if (progress >= 1) this.kickUntil = 0;
+    return progress;
+  }
+  strike() {
+    const yaw = this.visualYaw ?? this.avatarYaw;
+    const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
     for (const reach of [0.35, 0.62, 0.9]) {
       const x = this.player.x + reach * dx, z = this.player.z + reach * dz;
-      if (touchesBuilding(this.campus.blocked, x, z, this.avatarYaw, 2)) return;
-      const npc = this.activity.playerBlocked(x, z, this.avatarYaw, 2);
+      if (touchesBuilding(this.campus.blocked, x, z, yaw, 2)) return;
+      const npc = this.activity.playerBlocked(x, z, yaw, 2);
       if (!npc) continue;
       if (npc.edge && launch(npc, dx * 4, dz * 4, 4.5)) {
         this.activity.onCollision?.(this.activity.localBody, npc, {
@@ -642,6 +665,7 @@ export class Simulator {
     }
   }
   knockedDown() {
+    this.kickUntil = 0;
     this.parkClassScooter();
     if (this.trip?.scooter) this.trip.findScooter = true;
     this.steering = 0;
@@ -675,6 +699,7 @@ export class Simulator {
     } else if (this.riding) this.parkClassScooter();
     this.footVX = this.footVZ = 0;
     this.steering = 0;
+    this.kickUntil = 0;
     this.riding = !this.riding;
     this.avatarYaw = this.yaw;
     this.scooterSpeed = 0;
@@ -795,6 +820,7 @@ export class Simulator {
     this.invalidate();
   }
   setPanel(open) {
+    if (open) this.kickUntil = 0;
     if (open) this.releaseMouse();
     this.panel = open;
     this.clearInput();
@@ -1120,11 +1146,6 @@ export class Simulator {
           damped = this.updateChase(dt);
           if (damped) this.dirty = true;
         } else damped = this.controls.update(dt);
-      }
-      // Draw the final resting pose as the kick finishes, even when standing still.
-      if (this.kickUntil) {
-        this.dirty = true;
-        if (time >= this.kickUntil) this.kickUntil = 0;
       }
       const continuous = Boolean(
         this.kickUntil ||

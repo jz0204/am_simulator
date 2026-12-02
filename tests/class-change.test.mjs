@@ -277,16 +277,21 @@ test("a kick scores once per NPC and only after a successful knockdown", () => {
   });
   sim.kick();
   assert.equal(npc.flight, undefined);
+  sim.updateKick(sim.kickUntil - 180); // strike while facing away
   sim.avatarYaw = 0;
   sim.kick(); // still cooling down from the miss
   assert.equal(sim.trip.score, 100);
   sim.kickUntil = 0;
   sim.kick();
+  sim.updateKick(sim.kickUntil - 400);
+  assert.equal(npc.flight, undefined); // still raising the knee
+  sim.updateKick(sim.kickUntil - 220);
   assert.ok(npc.flight);
   assert.equal(sim.trip.score, 110);
   npc.flight = null;
   sim.kickUntil = 0;
   sim.kick();
+  sim.updateKick(sim.kickUntil); // a slow frame still resolves the strike exactly once
   assert.deepEqual(awards, [["kick", 10]]);
   sim.trip.status = "won";
   sim.awardKnockdown({...npc, id: 22}, "bump");

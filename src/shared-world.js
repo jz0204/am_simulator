@@ -149,18 +149,19 @@ export class SharedWorld {
       // Once interpolation settles, keep the standing rig exactly as drawn.
       const settled = Math.abs(p.x-x)+Math.abs(p.z-z)+Math.abs(blendAngle(p.visualYaw,yaw,1)-p.visualYaw) < 0.0001;
       const idle = settled && pitch === undefined && p.mode === p.drawnMode;
-      if (idle && p.wasIdle && p.avatar.root.visible) continue;
+      if (idle && p.wasIdle && !p.settling && p.avatar.root.visible) continue;
       p.drawnMode = p.mode;
       p.wasIdle = idle;
       p.position.set(p.x, s.campus.walkHeight(p.x, p.z), p.z);
       p.avatar.root.visible = true;
-      p.avatar.pose(
+      p.settling = p.avatar.pose(
         p.position,
         p.visualYaw,
         Math.hypot(p.x - oldX, p.z - oldZ),
         riding,
         0,
         pitch === undefined ? null : { pitch, roll, height, tuck },
+        0, dt,
       );
     }
   }

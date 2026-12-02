@@ -53,93 +53,142 @@ function wheel(c, x, y, z, r, w) {
   c(x, y, z, r, r, w, pavement, Math.PI / 2, 0, 10);
   c(x, y, z, r * 0.48, r * 0.48, w + 0.015, silver, Math.PI / 2, 0, 8);
 }
+function scooterDeck(b, c, p, detailed) {
+  b(0, 0.16, -0.035, 0.174, 0.07, 0.65, "#666f70");
+  b(0, 0.202, -0.035, 0.161, 0.022, 0.58, "#333934");
+  if (!detailed) return;
+  b(0, 0.234, -0.415, 0.049, 0.023, 0.014, "#ac4941");
+  for (let j = 0; j < 6; j++)
+    b(0, 0.215, -0.234 + j * 0.073, 0.118, 0.005, 0.009, "#58615d");
+}
+function scooterFork(b, c, p, detailed) {
+  p(
+    rod([0, 0.19, 0.285], [0, 1.187, 0.249], 0.028, 0.022, 10),
+    "#773744",
+    0,
+    0,
+    0,
+  );
+  b(0, 1.19, 0.247, 0.47, 0.036, 0.044, "#414a49");
+  if (!detailed) return;
+  for (const side of [-1, 1]) {
+    p(
+      rod(
+        [side * 0.031, 0.127, 0.35],
+        [side * 0.031, 0.266, 0.314],
+        0.012,
+        0.017,
+      ),
+      "#858d8a",
+      0,
+      0,
+      0,
+    );
+    b(side * 0.185, 1.19, 0.247, 0.102, 0.05, 0.054, "#303536");
+    p(
+      rod(
+        [side * 0.128, 1.166, 0.258],
+        [side * 0.195, 1.145, 0.28],
+        0.006,
+        0.008,
+      ),
+      "#9b9f98",
+      0,
+      0,
+      0,
+    );
+  }
+  const cable = new T.CatmullRomCurve3(
+    [
+      [0.137, 1.168, 0.26],
+      [0.14, 1.02, 0.326],
+      [0.052, 0.8, 0.343],
+      [0.025, 0.293, 0.309],
+    ].map((v) => new T.Vector3(...v)),
+  );
+  p(new T.TubeGeometry(cable, 12, 0.004, 5, false), "#343a38", 0, 0, 0);
+  b(0, 1.207, 0.244, 0.064, 0.019, 0.06, "#303a3d");
+  b(0, 1.219, 0.245, 0.042, 0.005, 0.035, "#9bb6a7");
+  b(0, 1.114, 0.273, 0.053, 0.031, 0.027, "#f1e6c0");
+}
+function scooterWheel(c, p, z) {
+  const tire = new T.TorusGeometry(0.088, 0.033, 7, 20);
+  tire.rotateY(Math.PI / 2);
+  p(tire, "#323635", 0, 0.122, z);
+  const rim = new T.TorusGeometry(0.076, 0.011, 5, 18);
+  rim.rotateY(Math.PI / 2);
+  p(rim, "#a8aba1", 0, 0.122, z);
+  for (let i = 0; i < 5; i++) {
+    const a = (i * 2 * Math.PI) / 5;
+    p(
+      rod(
+        [0, 0.122, z],
+        [0, 0.122 + 0.076 * Math.sin(a), z + 0.076 * Math.cos(a)],
+        0.008,
+        0.006,
+        5,
+      ),
+      "#818784",
+      0,
+      0,
+      0,
+    );
+  }
+  c(0, 0.122, z, 0.025, 0.025, 0.073, "#939787", Math.PI / 2);
+}
+function scooterFender(p, z) {
+  const fender = new T.TorusGeometry(0.132, 0.019, 5, 14, Math.PI * 0.95);
+  fender.rotateY(Math.PI / 2);
+  p(fender, "#525c5a", 0, 0.119, z);
+}
 export function scooterGeometry(detailed = true) {
   return model((b, c, p) => {
-    b(0, 0.16, -0.035, 0.174, 0.07, 0.65, "#666f70");
-    b(0, 0.202, -0.035, 0.161, 0.022, 0.58, "#333934");
-    p(
-      rod([0, 0.19, 0.285], [0, 1.187, 0.249], 0.028, 0.022, 10),
-      "#773744",
-      0,
-      0,
-      0,
-    );
-    b(0, 1.19, 0.247, 0.47, 0.036, 0.044, "#414a49");
-    if (!detailed) {
-      for (const z of [-0.35, 0.35]) wheel(c, 0, 0.121, z, 0.12, 0.048);
-      return;
-    }
+    scooterDeck(b, c, p, detailed);
+    scooterFork(b, c, p, detailed);
     for (const z of [-0.35, 0.35]) {
-      const tire = new T.TorusGeometry(0.088, 0.033, 7, 20);
-      tire.rotateY(Math.PI / 2);
-      p(tire, "#323635", 0, 0.122, z);
-      const rim = new T.TorusGeometry(0.076, 0.011, 5, 18);
-      rim.rotateY(Math.PI / 2);
-      p(rim, "#a8aba1", 0, 0.122, z);
-      for (let i = 0; i < 5; i++) {
-        const a = (i * 2 * Math.PI) / 5;
-        p(
-          rod(
-            [0, 0.122, z],
-            [0, 0.122 + 0.076 * Math.sin(a), z + 0.076 * Math.cos(a)],
-            0.008,
-            0.006,
-            5,
-          ),
-          "#818784",
-          0,
-          0,
-          0,
-        );
-      }
-      c(0, 0.122, z, 0.025, 0.025, 0.073, "#939787", Math.PI / 2);
-      const fender = new T.TorusGeometry(0.132, 0.019, 5, 14, Math.PI * 0.95);
-      fender.rotateY(Math.PI / 2);
-      p(fender, "#525c5a", 0, 0.119, z);
+      if (detailed) {
+        scooterWheel(c, p, z);
+        scooterFender(p, z);
+      } else wheel(c, 0, 0.121, z, 0.12, 0.048);
     }
-    for (const side of [-1, 1]) {
-      p(
-        rod(
-          [side * 0.031, 0.127, 0.35],
-          [side * 0.031, 0.266, 0.314],
-          0.012,
-          0.017,
-        ),
-        "#858d8a",
-        0,
-        0,
-        0,
-      );
-      b(side * 0.185, 1.19, 0.247, 0.102, 0.05, 0.054, "#303536");
-      p(
-        rod(
-          [side * 0.128, 1.166, 0.258],
-          [side * 0.195, 1.145, 0.28],
-          0.006,
-          0.008,
-        ),
-        "#9b9f98",
-        0,
-        0,
-        0,
-      );
-    }
-    const cable = new T.CatmullRomCurve3(
-      [
-        [0.137, 1.168, 0.26],
-        [0.14, 1.02, 0.326],
-        [0.052, 0.8, 0.343],
-        [0.025, 0.293, 0.309],
-      ].map((v) => new T.Vector3(...v)),
-    );
-    p(new T.TubeGeometry(cable, 12, 0.004, 5, false), "#343a38", 0, 0, 0);
-    b(0, 1.207, 0.244, 0.064, 0.019, 0.06, "#303a3d");
-    b(0, 1.219, 0.245, 0.042, 0.005, 0.035, "#9bb6a7");
-    b(0, 1.114, 0.273, 0.053, 0.031, 0.027, "#f1e6c0");
-    b(0, 0.234, -0.415, 0.049, 0.023, 0.014, "#ac4941");
-    for (let j = 0; j < 6; j++)
-      b(0, 0.215, -0.234 + j * 0.073, 0.118, 0.005, 0.009, "#58615d");
   });
+}
+
+// Only player avatars need rotating wheels and a steering column. Ambient
+// traffic keeps its single instanced scooter mesh.
+export function playerScooter(paint) {
+  const root = new T.Group();
+  function mesh(parent, geometry) {
+    const m = new T.Mesh(geometry, paint);
+    m.castShadow = true;
+    parent.add(m);
+    return m;
+  }
+  mesh(
+    root,
+    model((b, c, p) => {
+      scooterDeck(b, c, p, true);
+      scooterFender(p, -0.35);
+    }),
+  );
+  const fork = mesh(
+    root,
+    model((b, c, p) => {
+      scooterFork(b, c, p, true);
+      scooterFender(p, 0.35);
+    }).translate(0, 0, -0.3),
+  );
+  fork.position.z = 0.3;
+  const wheelShape = model((b, c, p) => scooterWheel(c, p, 0)).translate(
+    0,
+    -0.122,
+    0,
+  );
+  const front = mesh(fork, wheelShape),
+    rear = mesh(root, wheelShape);
+  front.position.set(0, 0.122, 0.05);
+  rear.position.set(0, 0.122, -0.35);
+  return { root, fork, front, rear };
 }
 export function makeTrafficModels(scene) {
   const layers = [];

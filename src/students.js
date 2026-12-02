@@ -33,8 +33,12 @@ const outfits = [
     bag: "#79604c",
   },
 ];
-const partNames = ["torso", "upperArm", "forearm", "thigh", "shin", "foot"];
-export function studentParts(variant = 0, shirtColor, look = {}) {
+export function studentParts(
+  variant = 0,
+  shirtColor,
+  look = {},
+  articulated = false,
+) {
   const { denim } = outfits[variant],
     bag = outfits[look.pack ?? variant].bag,
     hair = hairColors[look.hair] ?? outfits[variant].hair,
@@ -47,7 +51,7 @@ export function studentParts(variant = 0, shirtColor, look = {}) {
     shirt = shirtColor || outfits[variant].shirt;
   const cuff = new T.Color(shirt).multiplyScalar(0.82),
     stitch = "#b6a17d";
-  function body(b, c, part, fullOval) {
+  function body(b, c, part, fullOval, region) {
     // Small locks, ears and eyes occupy only a handful of pixels at street distance.
     function oval(x, y, z, w, h, d, color, tilt = 0) {
       if (Math.max(w, h, d) >= 0.1)
@@ -64,341 +68,362 @@ export function studentParts(variant = 0, shirtColor, look = {}) {
     const section = (rings, color, x = 0, y = 0, z = 0, sides = 16, p = 1) =>
       part(loft(rings, sides, p), color, x, y, z);
     const seam = (a, e, r, color) => part(rod(a, e, r, r, 5), color, 0, 0, 0);
-    section(
-      [
-        [0.829, 0.14, 0.095],
-        [0.87, 0.19, 0.138],
-        [0.95, 0.18, 0.127],
-        [1.015, 0.151, 0.116],
-      ],
-      denim,
-    );
-    if (skirt) {
-      const pleats = loft(
-        [
-          [0.65, 0.245, 0.178],
-          [0.68, 0.243, 0.176],
-          [0.89, 0.204, 0.15],
-          [0.97, 0.175, 0.133],
-        ],
-        48,
-      );
-      const v = pleats.attributes.position;
-      for (let i = 0; i < v.count; i++) {
-        const fold = i % 3 === 0 ? 0.94 : 1;
-        v.setXYZ(i, v.getX(i) * fold, v.getY(i), v.getZ(i) * fold);
-      }
-      pleats.computeVertexNormals();
-      part(pleats, denim, 0, 0, 0);
-    }
-    // The dropped, slightly flared hem and shoulder shelf give the clothing its own volume.
-    section(
-      [
-        [0.925, 0.181, 0.13],
-        [0.944, 0.193, 0.145],
-        [1.05, 0.172, 0.133],
-        [1.22, 0.17, 0.139, 0.007],
-        [1.34, 0.194, 0.133, 0.008],
-        [1.392, knit ? 0.165 : 0.197, 0.115],
-        [1.423, 0.149, 0.09],
-        [knit ? 1.438 : 1.455, knit ? 0.109 : 0.087, knit ? 0.09 : 0.076],
-      ],
-      shirt,
-    );
-    section(
-      [
-        [0.923, 0.181, 0.133],
-        [0.932, 0.193, 0.146],
-        [0.945, 0.194, 0.146],
-      ],
-      cuff,
-    );
-    section(
-      [
-        [1.432, 0.065, 0.065],
-        [1.458, 0.062, 0.067],
-        [1.548, 0.052, 0.062, 0.003],
-      ],
-      skin,
-    );
-    if (!knit)
+    if (!region || region === "pelvis") {
       section(
         [
-          [1.44, 0.096, 0.083],
-          [1.456, 0.091, 0.081],
+          [0.829, 0.14, 0.095],
+          [0.87, 0.19, 0.138],
+          [0.95, 0.18, 0.127],
+          [1.015, 0.151, 0.116],
+        ],
+        denim,
+      );
+      if (skirt) {
+        const pleats = loft(
+          [
+            [0.65, 0.245, 0.178],
+            [0.68, 0.243, 0.176],
+            [0.89, 0.204, 0.15],
+            [0.97, 0.175, 0.133],
+          ],
+          48,
+        );
+        const v = pleats.attributes.position;
+        for (let i = 0; i < v.count; i++) {
+          const fold = i % 3 === 0 ? 0.94 : 1;
+          v.setXYZ(i, v.getX(i) * fold, v.getY(i), v.getZ(i) * fold);
+        }
+        pleats.computeVertexNormals();
+        part(pleats, denim, 0, 0, 0);
+      }
+    }
+    if (!region || region === "chest") {
+      // The dropped, slightly flared hem and shoulder shelf give the clothing its own volume.
+      section(
+        [
+          [0.925, 0.181, 0.13],
+          [0.944, 0.193, 0.145],
+          [1.05, 0.172, 0.133],
+          [1.22, 0.17, 0.139, 0.007],
+          [1.34, 0.194, 0.133, 0.008],
+          [1.392, knit ? 0.165 : 0.197, 0.115],
+          [1.423, 0.149, 0.09],
+          [knit ? 1.438 : 1.455, knit ? 0.109 : 0.087, knit ? 0.09 : 0.076],
+        ],
+        shirt,
+      );
+      section(
+        [
+          [0.923, 0.181, 0.133],
+          [0.932, 0.193, 0.146],
+          [0.945, 0.194, 0.146],
         ],
         cuff,
       );
-    if (knit) {
       section(
         [
-          [1.434, 0.107, 0.089],
-          [1.447, 0.09, 0.078],
-          [1.47, 0.06, 0.065],
+          [1.432, 0.065, 0.065],
+          [1.458, 0.062, 0.067],
+          [1.548, 0.052, 0.062, 0.003],
         ],
         skin,
       );
-      for (const side of [-1, 1])
-        seam(
-          [side * 0.074, 1.454, 0.087],
-          [side * 0.038, 1.405, 0.105],
-          0.005,
+      if (!knit)
+        section(
+          [
+            [1.44, 0.096, 0.083],
+            [1.456, 0.091, 0.081],
+          ],
           cuff,
         );
-    }
-    if (jacket) {
-      seam([0, 0.943, 0.151], [0, 1.352, 0.153], 0.005, "#ded3be");
-      for (const side of [-1, 1]) {
-        seam(
-          [side * 0.15, 1.014, 0.086],
-          [side * 0.1, 1.094, 0.116],
-          0.006,
-          cuff,
+      if (knit) {
+        section(
+          [
+            [1.434, 0.107, 0.089],
+            [1.447, 0.09, 0.078],
+            [1.47, 0.06, 0.065],
+          ],
+          skin,
         );
-        seam(
-          [side * 0.075, 1.448, 0.074],
-          [side * 0.038, 1.368, 0.127],
-          0.009,
-          sleeve,
-        );
+        for (const side of [-1, 1])
+          seam(
+            [side * 0.074, 1.454, 0.087],
+            [side * 0.038, 1.405, 0.105],
+            0.005,
+            cuff,
+          );
       }
-      b(-0.07, 1.319, 0.145, 0.044, 0.047, 0.009, sleeve);
+      if (jacket) {
+        seam([0, 0.943, 0.151], [0, 1.352, 0.153], 0.005, "#ded3be");
+        for (const side of [-1, 1]) {
+          seam(
+            [side * 0.15, 1.014, 0.086],
+            [side * 0.1, 1.094, 0.116],
+            0.006,
+            cuff,
+          );
+          seam(
+            [side * 0.075, 1.448, 0.074],
+            [side * 0.038, 1.368, 0.127],
+            0.009,
+            sleeve,
+          );
+        }
+        b(-0.07, 1.319, 0.145, 0.044, 0.047, 0.009, sleeve);
+      }
     }
-    // A broad cheek plane and narrower jaw leave room for a readable face at walking distance.
-    const cheeks = variant === 1 ? 0.092 : 0.099;
-    section(
-      [
-        [1.508, 0.036, 0.038, 0.035],
-        [1.524, 0.058, 0.064, 0.026],
-        [1.548, 0.074, 0.079, 0.014],
-        [1.58, cheeks, 0.092, 0.005],
-        [1.613, cheeks + 0.003, 0.098],
-        [1.657, 0.098, 0.105, -0.003],
-        [1.692, 0.094, 0.104, -0.008],
-        [1.724, 0.074, 0.086, -0.009],
-        [1.741, 0.044, 0.055, -0.008],
-      ],
-      skin,
-      0,
-      0,
-      0,
-      18,
-      0.92,
-    );
-    const lips = new T.Color(skin).lerp(new T.Color("#874f42"), 0.4);
-    const lid = new T.Color(skin).multiplyScalar(0.77);
-    for (const side of [-1, 1]) {
-      oval(side * cheeks, 1.603, -0.002, 0.027, 0.047, 0.032, skin);
-      // Warm off-white leaves the eyes legible without making the pupils look like buttons.
-      const eyeX = side * 0.039;
-      oval(eyeX, 1.622, 0.091, 0.029, 0.01, 0.01, "#d5c4ad");
-      oval(eyeX, 1.622, 0.097, 0.01, 0.01, 0.006, "#44382f");
-      seam(
-        [side * 0.024, 1.626, 0.097],
-        [side * 0.053, 1.625, 0.09],
-        0.0024,
-        lid,
-      );
-      seam(
-        [side * 0.024, 1.641, 0.1],
-        [side * 0.047, 1.645, 0.096],
-        0.0039,
-        hair,
-      );
-      seam(
-        [side * 0.047, 1.645, 0.096],
-        [side * 0.062, 1.641, 0.087],
-        0.0031,
-        hair,
-      );
-      seam([0, 1.559, 0.101], [side * 0.019, 1.558, 0.097], 0.0025, lips);
-    }
-    section(
-      [
-        [1.579, 0.009, 0.009, 0.099],
-        [1.584, 0.019, 0.015, 0.104],
-        [1.594, 0.014, 0.02, 0.106],
-        [1.618, 0.01, 0.012, 0.099],
-        [1.639, 0.007, 0.006, 0.098],
-      ],
-      skin,
-      0,
-      0,
-      0,
-      10,
-    );
-    // A cut hairline follows the nape, ears and temples on the same continuous shell.
-    const scalp = loft(
-      [
-        [0, 0.105, 0.113],
-        [0.32, 0.111, 0.118],
-        [0.63, 0.108, 0.118],
-        [0.84, 0.094, 0.102],
-        [1, 0.047, 0.061],
-      ],
-      18,
-    );
-    const pos = scalp.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i),
-        z = pos.getZ(i),
-        h = pos.getY(i);
-      const angle = ((i % 18) * Math.PI) / 9,
-        front = Math.cos(angle);
-      const line =
-        1.584 +
-        0.091 * Math.max(0, front) -
-        0.015 * Math.max(0, -front) +
-        0.023 * Math.abs(Math.sin(angle)) -
-        0.009 * Math.sin(3 * angle);
-      const beneathCap = variant === 0 ? 1 - h * 0.16 : 1;
-      pos.setXYZ(
-        i,
-        x * beneathCap,
-        line + ((variant === 0 ? 1.727 : 1.754) - line) * h,
-        z * beneathCap - 0.007,
-      );
-    }
-    scalp.computeVertexNormals();
-    part(scalp, hair, 0, 0, 0);
-    if (variant === 0) {
+    if (!region || region === "head") {
+      // A broad cheek plane and narrower jaw leave room for a readable face at walking distance.
+      const cheeks = variant === 1 ? 0.092 : 0.099;
       section(
         [
-          [1.67, 0.108, 0.117],
-          [1.686, 0.11, 0.119],
-          [1.725, 0.098, 0.106],
-          [1.748, 0.074, 0.085],
-          [1.765, 0.021, 0.025],
+          [1.508, 0.036, 0.038, 0.035],
+          [1.524, 0.058, 0.064, 0.026],
+          [1.548, 0.074, 0.079, 0.014],
+          [1.58, cheeks, 0.092, 0.005],
+          [1.613, cheeks + 0.003, 0.098],
+          [1.657, 0.098, 0.105, -0.003],
+          [1.692, 0.094, 0.104, -0.008],
+          [1.724, 0.074, 0.086, -0.009],
+          [1.741, 0.044, 0.055, -0.008],
         ],
-        "#65283c",
+        skin,
+        0,
+        0,
+        0,
+        18,
+        0.92,
       );
-      oval(0, 1.684, 0.105, 0.19, 0.014, 0.148, "#552333", -0.045);
-      for (const side of [-1, 1])
+      const lips = new T.Color(skin).lerp(new T.Color("#874f42"), 0.4);
+      const lid = new T.Color(skin).multiplyScalar(0.77);
+      for (const side of [-1, 1]) {
+        oval(side * cheeks, 1.603, -0.002, 0.027, 0.047, 0.032, skin);
+        // Warm off-white leaves the eyes legible without making the pupils look like buttons.
+        const eyeX = side * 0.039;
+        oval(eyeX, 1.622, 0.091, 0.029, 0.01, 0.01, "#d5c4ad");
+        oval(eyeX, 1.622, 0.097, 0.01, 0.01, 0.006, "#44382f");
         seam(
-          [side * 0.069, 1.696, 0.088],
-          [side * 0.039, 1.748, 0.054],
-          0.0018,
-          "#a6737f",
+          [side * 0.024, 1.626, 0.097],
+          [side * 0.053, 1.625, 0.09],
+          0.0024,
+          lid,
         );
-      b(0, 1.708, 0.113, 0.009, 0.027, 0.004, "#ece2ce");
-      b(0, 1.717, 0.114, 0.022, 0.006, 0.005, "#ece2ce");
-    } else if (variant === 1) {
-      oval(0, 1.65, -0.116, 0.092, 0.088, 0.105, hair);
+        seam(
+          [side * 0.024, 1.641, 0.1],
+          [side * 0.047, 1.645, 0.096],
+          0.0039,
+          hair,
+        );
+        seam(
+          [side * 0.047, 1.645, 0.096],
+          [side * 0.062, 1.641, 0.087],
+          0.0031,
+          hair,
+        );
+        seam([0, 1.559, 0.101], [side * 0.019, 1.558, 0.097], 0.0025, lips);
+      }
       section(
         [
-          [1.45, 0.019, 0.024, -0.154],
-          [1.483, 0.031, 0.035, -0.148],
-          [1.545, 0.042, 0.048, -0.147],
-          [1.595, 0.034, 0.038, -0.14],
-          [1.643, 0.026, 0.031, -0.136],
+          [1.579, 0.009, 0.009, 0.099],
+          [1.584, 0.019, 0.015, 0.104],
+          [1.594, 0.014, 0.02, 0.106],
+          [1.618, 0.01, 0.012, 0.099],
+          [1.639, 0.007, 0.006, 0.098],
         ],
-        hair,
+        skin,
+        0,
+        0,
+        0,
+        10,
       );
-      oval(0, 1.625, -0.14, 0.064, 0.017, 0.063, cuff);
-    } else if (variant === 3 && look.skin !== undefined) {
-      for (const side of [-1, 1]) {
-        oval(side * 0.088, 1.591, -0.015, 0.07, 0.2, 0.135, hair, side * 0.065);
-        oval(side * 0.073, 1.55, -0.059, 0.077, 0.115, 0.097, hair);
-      }
-      oval(0, 1.573, -0.087, 0.179, 0.179, 0.086, hair);
-      oval(0.049, 1.681, 0.072, 0.115, 0.066, 0.063, hair, -0.26);
-    } else {
-      const curlTone = new T.Color(hair).multiplyScalar(1.12);
-      // Flattened, overlapping locks give curls a hairline even in silhouette.
-      for (let j = 0; j < 11; j++) {
-        const a = j * 2.4;
-        const r = Math.sqrt(j / 11);
-        oval(
-          Math.sin(a) * 0.085 * r,
-          1.743 - 0.047 * r * r,
-          Math.cos(a) * 0.099 * r - 0.006,
-          0.078,
-          0.048,
-          0.077,
-          j % 3 === 0 ? curlTone : hair,
-        );
-      }
-    }
-    // The pack is a shaped shell with a separate front compartment and zip piping.
-    section(
-      [
-        [0.975, 0.122, 0.046],
-        [1.008, 0.154, 0.059],
-        [1.104, 0.146, 0.077],
-        [1.275, 0.139, 0.075],
-        [1.344, 0.116, 0.058],
-        [1.383, 0.067, 0.031],
-      ],
-      bag,
-      0,
-      0,
-      -0.143,
-      16,
-      0.81,
-    );
-    section(
-      [
-        [1.01, 0.101, 0.029],
-        [1.027, 0.132, 0.041],
-        [1.137, 0.132, 0.042],
-        [1.174, 0.108, 0.029],
-      ],
-      bag,
-      0,
-      0,
-      -0.206,
-      12,
-      0.62,
-    );
-    seam([-0.113, 1.156, -0.243], [0.109, 1.156, -0.243], 0.004, "#b3aaa0");
-    b(0.087, 1.14, -0.25, 0.011, 0.034, 0.009, stitch, -0.16);
-    b(0, 1.266, -0.22, 0.045, 0.027, 0.008, "#aa8963");
-    for (const side of [-1, 1]) {
-      const waypoints = [
-        [side * 0.103, 1.322, -0.157],
-        [side * 0.11, 1.403, -0.08],
-        [side * 0.116, 1.445, -0.018],
-        [side * 0.117, 1.418, 0.076],
-        [side * 0.114, 1.345, 0.129],
-        [side * 0.123, 1.238, 0.124],
-        [side * 0.133, 1.179, 0.111],
-        [side * 0.166, 1.113, 0.063],
-        [side * 0.178, 1.067, -0.017],
-        [side * 0.143, 1.046, -0.119],
-      ].map((point) => new T.Vector3(...point));
-      const curve = new T.CatmullRomCurve3(waypoints);
-      const segments = 18,
-        sides = 5;
-      const strap = new T.TubeGeometry(curve, segments, 0.012, sides, false);
-      const vertices = strap.attributes.position;
-      const v = new T.Vector3();
-      for (let i = 0; i < vertices.count; i++) {
-        const axis = curve.getPointAt(Math.floor(i / (sides + 1)) / segments);
-        v.fromBufferAttribute(vertices, i).sub(axis);
-        vertices.setXYZ(
+      // A cut hairline follows the nape, ears and temples on the same continuous shell.
+      const scalp = loft(
+        [
+          [0, 0.105, 0.113],
+          [0.32, 0.111, 0.118],
+          [0.63, 0.108, 0.118],
+          [0.84, 0.094, 0.102],
+          [1, 0.047, 0.061],
+        ],
+        18,
+      );
+      const pos = scalp.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i),
+          z = pos.getZ(i),
+          h = pos.getY(i);
+        const angle = ((i % 18) * Math.PI) / 9,
+          front = Math.cos(angle);
+        const line =
+          1.584 +
+          0.091 * Math.max(0, front) -
+          0.015 * Math.max(0, -front) +
+          0.023 * Math.abs(Math.sin(angle)) -
+          0.009 * Math.sin(3 * angle);
+        const beneathCap = variant === 0 ? 1 - h * 0.16 : 1;
+        pos.setXYZ(
           i,
-          axis.x + v.x * 1.5,
-          axis.y + v.y,
-          axis.z + v.z * 0.85,
+          x * beneathCap,
+          line + ((variant === 0 ? 1.727 : 1.754) - line) * h,
+          z * beneathCap - 0.007,
         );
       }
-      strap.computeVertexNormals();
-      part(strap, "#424744", 0, 0, 0);
-      b(side * 0.124, 1.225, 0.132, 0.034, 0.015, 0.009, "#89877b");
+      scalp.computeVertexNormals();
+      part(scalp, hair, 0, 0, 0);
+      if (variant === 0) {
+        section(
+          [
+            [1.67, 0.108, 0.117],
+            [1.686, 0.11, 0.119],
+            [1.725, 0.098, 0.106],
+            [1.748, 0.074, 0.085],
+            [1.765, 0.021, 0.025],
+          ],
+          "#65283c",
+        );
+        oval(0, 1.684, 0.105, 0.19, 0.014, 0.148, "#552333", -0.045);
+        for (const side of [-1, 1])
+          seam(
+            [side * 0.069, 1.696, 0.088],
+            [side * 0.039, 1.748, 0.054],
+            0.0018,
+            "#a6737f",
+          );
+        b(0, 1.708, 0.113, 0.009, 0.027, 0.004, "#ece2ce");
+        b(0, 1.717, 0.114, 0.022, 0.006, 0.005, "#ece2ce");
+      } else if (variant === 1) {
+        oval(0, 1.65, -0.116, 0.092, 0.088, 0.105, hair);
+        section(
+          [
+            [1.45, 0.019, 0.024, -0.154],
+            [1.483, 0.031, 0.035, -0.148],
+            [1.545, 0.042, 0.048, -0.147],
+            [1.595, 0.034, 0.038, -0.14],
+            [1.643, 0.026, 0.031, -0.136],
+          ],
+          hair,
+        );
+        oval(0, 1.625, -0.14, 0.064, 0.017, 0.063, cuff);
+      } else if (variant === 3 && look.skin !== undefined) {
+        for (const side of [-1, 1]) {
+          oval(
+            side * 0.088,
+            1.591,
+            -0.015,
+            0.07,
+            0.2,
+            0.135,
+            hair,
+            side * 0.065,
+          );
+          oval(side * 0.073, 1.55, -0.059, 0.077, 0.115, 0.097, hair);
+        }
+        oval(0, 1.573, -0.087, 0.179, 0.179, 0.086, hair);
+        oval(0.049, 1.681, 0.072, 0.115, 0.066, 0.063, hair, -0.26);
+      } else {
+        const curlTone = new T.Color(hair).multiplyScalar(1.12);
+        // Flattened, overlapping locks give curls a hairline even in silhouette.
+        for (let j = 0; j < 11; j++) {
+          const a = j * 2.4;
+          const r = Math.sqrt(j / 11);
+          oval(
+            Math.sin(a) * 0.085 * r,
+            1.743 - 0.047 * r * r,
+            Math.cos(a) * 0.099 * r - 0.006,
+            0.078,
+            0.048,
+            0.077,
+            j % 3 === 0 ? curlTone : hair,
+          );
+        }
+      }
     }
-    if (variant === 0) {
-      const ink = "#d1c4af";
-      b(-0.066, 1.305, 0.135, 0.041, 0.007, 0.005, ink, 0, -0.26);
-      b(-0.066, 1.293, 0.135, 0.007, 0.026, 0.005, ink, 0, -0.26);
-    }
-    if (variant === 2 || variant === 3) {
-      b(-0.086, 1.295, 0.15, 0.072, 0.069, 0.005, cuff);
-      b(-0.086, 1.333, 0.151, 0.078, 0.008, 0.008, shirt);
+    if (!region || region === "chest") {
+      // The pack is a shaped shell with a separate front compartment and zip piping.
+      section(
+        [
+          [0.975, 0.122, 0.046],
+          [1.008, 0.154, 0.059],
+          [1.104, 0.146, 0.077],
+          [1.275, 0.139, 0.075],
+          [1.344, 0.116, 0.058],
+          [1.383, 0.067, 0.031],
+        ],
+        bag,
+        0,
+        0,
+        -0.143,
+        16,
+        0.81,
+      );
+      section(
+        [
+          [1.01, 0.101, 0.029],
+          [1.027, 0.132, 0.041],
+          [1.137, 0.132, 0.042],
+          [1.174, 0.108, 0.029],
+        ],
+        bag,
+        0,
+        0,
+        -0.206,
+        12,
+        0.62,
+      );
+      seam([-0.113, 1.156, -0.243], [0.109, 1.156, -0.243], 0.004, "#b3aaa0");
+      b(0.087, 1.14, -0.25, 0.011, 0.034, 0.009, stitch, -0.16);
+      b(0, 1.266, -0.22, 0.045, 0.027, 0.008, "#aa8963");
+      for (const side of [-1, 1]) {
+        const waypoints = [
+          [side * 0.103, 1.322, -0.157],
+          [side * 0.11, 1.403, -0.08],
+          [side * 0.116, 1.445, -0.018],
+          [side * 0.117, 1.418, 0.076],
+          [side * 0.114, 1.345, 0.129],
+          [side * 0.123, 1.238, 0.124],
+          [side * 0.133, 1.179, 0.111],
+          [side * 0.166, 1.113, 0.063],
+          [side * 0.178, 1.067, -0.017],
+          [side * 0.143, 1.046, -0.119],
+        ].map((point) => new T.Vector3(...point));
+        const curve = new T.CatmullRomCurve3(waypoints);
+        const segments = 18,
+          sides = 5;
+        const strap = new T.TubeGeometry(curve, segments, 0.012, sides, false);
+        const vertices = strap.attributes.position;
+        const v = new T.Vector3();
+        for (let i = 0; i < vertices.count; i++) {
+          const axis = curve.getPointAt(Math.floor(i / (sides + 1)) / segments);
+          v.fromBufferAttribute(vertices, i).sub(axis);
+          vertices.setXYZ(
+            i,
+            axis.x + v.x * 1.5,
+            axis.y + v.y,
+            axis.z + v.z * 0.85,
+          );
+        }
+        strap.computeVertexNormals();
+        part(strap, "#424744", 0, 0, 0);
+        b(side * 0.124, 1.225, 0.132, 0.034, 0.015, 0.009, "#89877b");
+      }
+      if (variant === 0) {
+        const ink = "#d1c4af";
+        b(-0.066, 1.305, 0.135, 0.041, 0.007, 0.005, ink, 0, -0.26);
+        b(-0.066, 1.293, 0.135, 0.007, 0.026, 0.005, ink, 0, -0.26);
+      }
+      if (variant === 2 || variant === 3) {
+        b(-0.086, 1.295, 0.15, 0.072, 0.069, 0.005, cuff);
+        b(-0.086, 1.333, 0.151, 0.078, 0.008, 0.008, shirt);
+      }
     }
   }
-  const torso = model(body);
-  if (look.fit) {
-    const v = torso.attributes.position;
+  const buildRegion = (name) => model((...args) => body(...args, name));
+  const torso = articulated ? buildRegion("pelvis") : model(body);
+  const chest = articulated ? buildRegion("chest") : null;
+  const head = articulated ? buildRegion("head") : null;
+  for (const piece of [torso, chest]) {
+    if (!look.fit || !piece) continue;
+    const v = piece.attributes.position;
     for (let i = 0; i < v.count; i++) {
       const y = v.getY(i);
       if (y > 1.46) continue;
@@ -409,7 +434,7 @@ export function studentParts(variant = 0, shirtColor, look = {}) {
           : 1 + 0.095 * Math.max(0, 1 - Math.abs(y - 1.28) / 0.48);
       v.setX(i, v.getX(i) * width);
     }
-    torso.computeVertexNormals();
+    piece.computeVertexNormals();
   }
   const upperArm = model((b, c, p) => {
     p(
@@ -509,6 +534,10 @@ export function studentParts(variant = 0, shirtColor, look = {}) {
       0,
       0,
     );
+    if (articulated) {
+      // The elbow and wrist stay rounded when the arm folds around the grips.
+      oval(0, -0.004, -0.006, 0.093, 0.094, 0.091, jacket ? sleeve : skin);
+    }
     oval(0, -0.247, 0.043, 0.042, 0.071, 0.033, skin, -0.3);
   });
   const thigh = model((b, c, p) => {
@@ -547,7 +576,11 @@ export function studentParts(variant = 0, shirtColor, look = {}) {
       0,
     );
   });
-  const shin = model((b, c, p) => {
+  const shin = model((b, c, p, oval) => {
+    if (articulated) {
+      const kneeTone = shorts || skirt ? skin : denim;
+      oval(0, 0.002, 0.013, 0.122, 0.102, 0.124, kneeTone);
+    }
     p(
       loft(
         [
@@ -616,6 +649,24 @@ export function studentParts(variant = 0, shirtColor, look = {}) {
       0,
       0,
     );
+    if (articulated) {
+      const heel = new T.Color(upper).multiplyScalar(0.74);
+      p(
+        loft(
+          [
+            [-0.39, 0.046, 0.038, -0.047],
+            [-0.361, 0.05, 0.04, -0.046],
+            [-0.331, 0.044, 0.035, -0.04],
+            [-0.319, 0.034, 0.029, -0.035],
+          ],
+          14,
+        ),
+        heel,
+        0,
+        0,
+        0,
+      );
+    }
     for (let j = 0; j < 3; j++) {
       const y = -0.313 - j * 0.009,
         z = 0.039 + j * 0.021;
@@ -623,7 +674,12 @@ export function studentParts(variant = 0, shirtColor, look = {}) {
     }
   });
   foot.translate(0, 0.356, 0);
-  return { torso, upperArm, forearm, thigh, shin, foot };
+  const parts = { torso, upperArm, forearm, thigh, shin, foot };
+  if (articulated) {
+    parts.chest = chest.translate(0, -0.95, 0);
+    parts.head = head.translate(0, -1.5, 0);
+  }
+  return parts;
 }
 // Bake the silhouette and outfit together so a distant shirt tint never reaches exposed skin.
 export function distantStudent(variant, riding) {
@@ -695,7 +751,7 @@ export function distantStudent(variant, riding) {
     }
   });
 }
-export function studentRig() {
+export function studentRig(articulated = false) {
   const root = new T.Group(),
     torso = new T.Group();
   torso.position.y = -0.035;
@@ -715,8 +771,20 @@ export function studentRig() {
     bones[key].push(bone);
     return bone;
   }
+  let shoulderParent = torso;
+  if (articulated) {
+    bones.chest = [];
+    bones.head = [];
+    shoulderParent = joint("chest", torso, 0, 0.95);
+    joint("head", shoulderParent, 0, 0.55);
+  }
   for (const s of [-1, 1]) {
-    const arm = joint("upperArm", torso, s * 0.192, 1.384);
+    const arm = joint(
+      "upperArm",
+      shoulderParent,
+      s * 0.192,
+      articulated ? 0.434 : 1.384,
+    );
     joint("forearm", arm, 0, -0.268);
     const hip = joint("thigh", torso, s * 0.098, 0.905);
     const knee = joint("shin", hip, 0, -0.443);
@@ -732,12 +800,22 @@ const reach = new T.Vector3(),
   lower = new T.Vector3();
 const unrotate = new T.Quaternion(),
   localTorso = new T.Matrix4();
-function grip(arm, elbow, side) {
+export function grip(
+  arm,
+  elbow,
+  side,
+  inverseChest = localTorso,
+  steering = 0,
+) {
   const forearmLength = 0.252,
     upperLength = 0.268;
   reach
-    .set(side * 0.188, 1.19, 0.247)
-    .applyMatrix4(localTorso)
+    .set(
+      side * 0.188 * Math.cos(steering) - 0.053 * Math.sin(steering),
+      1.19,
+      0.3 - side * 0.188 * Math.sin(steering) - 0.053 * Math.cos(steering),
+    )
+    .applyMatrix4(inverseChest)
     .sub(arm.position);
   const distance = Math.min(
     reach.length(),
@@ -815,6 +893,7 @@ export function studentPose(
   lean = 0,
   bump = 0,
   tuck = 0,
+  run = 0,
 ) {
   const { bones } = rig,
     t = bones.torso[0];
@@ -863,19 +942,34 @@ export function studentPose(
         f = frame - row;
       const a = walkCycle[row],
         b = walkCycle[(row + 1) % walkCycle.length];
-      const angle = (channel, rest) =>
-        T.MathUtils.lerp(
-          rest,
-          T.MathUtils.lerp(a[channel], b[channel], f),
-          amount,
+      // Hermite interpolation preserves angular velocity through captured keys.
+      const sample = (ch) => {
+        if (!rig.bones.chest) return T.MathUtils.lerp(a[ch], b[ch], f);
+        const prev =
+          walkCycle[(row + walkCycle.length - 1) % walkCycle.length][ch];
+        const next = walkCycle[(row + 2) % walkCycle.length][ch];
+        const d = b[ch] - a[ch],
+          v0 = 0.5 * (b[ch] - prev),
+          v1 = 0.5 * (next - a[ch]);
+        return (
+          a[ch] + f * (v0 + f * (3 * d - 2 * v0 - v1 + f * (v0 + v1 - 2 * d)))
         );
+      };
+      const angle = (channel, rest) =>
+        T.MathUtils.lerp(rest, sample(channel), amount);
       hip.rotation.x = angle(0, -0.04 + 0.034 * side);
       knee.rotation.x = angle(1, 0.08 - 0.049 * side);
+      const drive = amount * run;
+      if (drive) hip.rotation.x += drive * (0.48 * sample(0) - 0.1);
+      if (drive)
+        knee.rotation.x += drive * Math.max(0, sample(1) - 0.38) * 0.56;
       const shoePitch = angle(4, 0),
         shinPitch = hip.rotation.x + knee.rotation.x;
       foot.rotation.x = shoePitch - shinPitch;
       arm.rotation.set(angle(2, 0.06 - 0.04 * side), 0, side * 0.088);
       elbow.rotation.set(angle(3, -0.21 - 0.04 * side), 0, 0);
+      if (drive) arm.rotation.x += drive * sample(2) * 1.05;
+      elbow.rotation.x -= drive * 0.72;
       // The stance foot bears the player's weight as the other foot passes it.
       const ankleY =
         hip.position.y -
@@ -889,10 +983,10 @@ export function studentPose(
     }
   }
   if (Number.isFinite(sole)) t.position.y = -sole;
-  rig.root.updateMatrixWorld(true);
+  if (!rig.bones.chest) rig.root.updateMatrixWorld(true);
 }
 export function addStudentMeshes(rig, parts, material) {
-  for (const key of partNames)
+  for (const key of Object.keys(rig.bones))
     for (const bone of rig.bones[key]) {
       const mesh = new T.Mesh(parts[key], material);
       mesh.castShadow = true;

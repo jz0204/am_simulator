@@ -1,23 +1,20 @@
 import * as T from "three";
-import { scooterGeometry } from "./traffic-models.js";
-import {
-  studentParts,
-  studentPose,
-  studentRig,
-  addStudentMeshes,
-} from "./students.js";
+import { playerScooter } from "./traffic-models.js";
+import { studentParts, studentRig, addStudentMeshes } from "./students.js";
+import { PlayerMotion } from "./player-motion.js";
 
 export function createPlayer(scene, shirtColor = "#732f40", variant = 0, look) {
   const root = new T.Group(),
-    rig = studentRig(),
+    rig = studentRig(true),
     paint = new T.MeshLambertMaterial({ vertexColors: true });
   root.visible = false;
   scene.add(root);
   root.add(rig.root);
   // The navigation camera uses -Z forward. All human and vehicle assets use +Z.
   rig.root.rotation.y = Math.PI;
-  addStudentMeshes(rig, studentParts(variant, shirtColor, look), paint);
-  const scooter = new T.Mesh(scooterGeometry(), paint);
+  addStudentMeshes(rig, studentParts(variant, shirtColor, look, true), paint);
+  const wheels = playerScooter(paint),
+    scooter = wheels.root;
   scooter.rotation.y = Math.PI;
   scooter.castShadow = true;
   root.add(scooter);
@@ -44,11 +41,11 @@ export function createPlayer(scene, shirtColor = "#732f40", variant = 0, look) {
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = 0.028;
   root.add(contact);
-  let phase = 0;
+  const motion = new PlayerMotion(rig);
   return {
     root,
     setLook(variant, shirt, look) {
-      const parts = studentParts(variant, shirt, look);
+      const parts = studentParts(variant, shirt, look, true);
       for (const [key, bones] of Object.entries(rig.bones)) {
         const meshes = bones.flatMap((bone) =>
           bone.children.filter((child) => child.isMesh),
@@ -71,29 +68,43 @@ export function createPlayer(scene, shirtColor = "#732f40", variant = 0, look) {
       scooter.rotation.set(0, drop.yaw + Math.PI, 1.26, "YXZ");
       scooter.visible = true;
     },
-    pose(position, yaw, travel, riding, steer, fall, kick = 0) {
-      phase += Math.min(travel, 0.9) * 3.4;
+    pose(
+      position,
+      yaw,
+      travel,
+      riding,
+      steer,
+      fall,
+      kick = 0,
+      dt,
+      scooterSpeed,
+    ) {
       root.position.copy(position);
       root.rotation.y = yaw;
-      rig.root.rotation.set(fall?.pitch || 0, Math.PI, fall?.roll || 0, "YXZ");
-      rig.root.position.y = (fall?.height || 0) + 0.18 * (fall?.tuck || 0);
-      if (scooter.parent === root) scooter.visible = riding && !fall;
-      contact.scale.set(0.75, riding ? 1.36 : 0.72, 1);
-      studentPose(
-        rig,
-        phase,
-        travel > 0.0001 ? 1 : 0,
-        riding && !fall,
+      const settling = motion.update(
+        dt,
+        travel,
+        riding,
         steer,
-        0,
-        fall?.tuck || 0,
+        fall,
+        kick,
+        scooterSpeed,
       );
-      if (kick > 0 && !riding && !fall) {
-        const swing = Math.sin(kick * Math.PI);
-        rig.bones.thigh[1].rotation.x -= 1.45 * swing;
-        rig.bones.shin[1].rotation.x += 0.7 * swing * kick;
-        rig.bones.upperArm[0].rotation.x -= 0.4 * swing;
+      rig.root.rotation.set(
+        fall?.pitch || 0,
+        Math.PI,
+        fall?.roll || (riding ? motion.bank : 0),
+        "YXZ",
+      );
+      rig.root.position.y = (fall?.height || 0) + 0.18 * (fall?.tuck || 0);
+      if (scooter.parent === root) {
+        scooter.visible = riding && !fall;
+        scooter.rotation.set(0, Math.PI, motion.bank, "YXZ");
+        wheels.fork.rotation.y = motion.steer;
+        wheels.front.rotation.x = wheels.rear.rotation.x = motion.wheel;
       }
+      contact.scale.set(0.75, riding ? 1.36 : 0.72, 1);
+      return settling;
     },
   };
 }
