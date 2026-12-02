@@ -80,11 +80,20 @@ export function setupPlay(sim, openDialog, updateMode) {
       : "Campus online";
     $("room-roster").replaceChildren(
       ...(active
-        ? [r.name + " (you)", ...[...r.members.values()].map((p) => p.name)]
+        ? [{name:r.name + " (you)"}, ...r.members.values()]
         : []
-      ).map((name) => {
+      ).map((player) => {
         const item = document.createElement("li");
-        item.textContent = name;
+        item.textContent = player.name;
+        if (player.id) {
+          const challenge = document.createElement("button");
+          challenge.type = "button";
+          challenge.textContent = "Challenge";
+          challenge.setAttribute("aria-label","Challenge " + player.name + " to race");
+          challenge.dataset.challenge = player.id;
+          challenge.hidden = true;
+          item.append(challenge);
+        }
         return item;
       }),
     );

@@ -6,7 +6,7 @@ export function attachRooms(server) {
     perMessageDeflate: false,
   });
   const players = new Map(),
-    valid = /^aggieland-v4-(?:campus|guest-[A-HJ-NP-Z2-9]{8})$/;
+    valid = /^aggieland-v[45]-(?:campus|guest-[A-HJ-NP-Z2-9]{8})$/;
   const extraOrigins = new Set(
     (process.env.ROOM_ORIGINS || "")
       .split(",")

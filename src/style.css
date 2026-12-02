@@ -2418,3 +2418,31 @@ body.booting #scene {
     font-size: max(16px, 1em);
   }
 }
+
+#race-hud {
+  position: absolute;
+  z-index: 5;
+  top: 30%;
+  right: max(12px, env(safe-area-inset-right));
+  max-width: min(270px, 56vw);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #203b3af0;
+  color: #f4fffb;
+  font-size: 13px;
+}
+#race-status { display: block; font-weight: 650; }
+#race-hud button { padding: 7px 5px; color: #a2f2de; text-decoration: underline; }
+#atlas-players { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.rider-marker {
+  position: absolute; left: 0; top: 0; margin: -17px 0 0 5px;
+  padding: 2px 5px; border-radius: 4px; background: #183d40; color: #cffff8;
+  font: 600 11px/1.2 "DM Sans", sans-serif; white-space: nowrap;
+}
+.rider-marker::before {
+  content: ""; position: absolute; left: -9px; top: 13px;
+  width: 8px; height: 8px; border-radius: 50%; background: #72e7db; border: 1px solid #163f43;
+}
+.rider-marker.at-right { translate: calc(-100% - 10px) 0; }
+.rider-marker.at-right::before { left: auto; right: -9px; }
+#room-roster button { padding: 4px 8px; margin-left: 8px; color: #653148; text-decoration: underline; }

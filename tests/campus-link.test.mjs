@@ -40,3 +40,21 @@ test("HTTPS link keeps the latest pose and delivers each bell once across repeat
   assert.equal(heard.filter(d => d.type === "bell").length, 1);
   assert.equal(guest.events.length, 0);
 });
+
+test("switching to WebRTC delivers pending race commands once", (t) => {
+  const a = new Events(), b = new Events();
+  a.close = b.close = () => {};
+  a.send = data => b.emit("data",data);
+  b.send = data => a.emit("data",data);
+  const sender = new CampusLink(a,"0".repeat(32),0);
+  const receiver = new CampusLink(b,"0".repeat(32),1);
+  t.after(()=>{sender.close();receiver.close();});
+  sender.ready();
+  sender.send({type:"race-action",action:"invite"});
+  sender.send({type:"race-action",action:"accept"});
+  receiver.received = 1;
+  const received = [];
+  receiver.on("data", d=>received.push(d.action));
+  a.emit("open");
+  assert.deepEqual(received,["accept"]);
+});

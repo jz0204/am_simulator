@@ -5,6 +5,7 @@ import { crashEffects } from "./crash-effects.js";
 import { setupClassChange } from "./class-change.js";
 import "./style.css";
 import "./hud-keys.css";
+import { setupRaceUI } from "./scooter-race-ui.js";
 import { setupPlay } from "./play-panel.js";
 import { asset } from "./assets.js";
 import { places, numberFor } from "./places.js";
@@ -72,6 +73,8 @@ const hudBindings = [
   ["player-kick", "K"],
   ["stadium-gate", "B"],
   ["class-quick", "C"],
+  ["race-action", "Q"],
+  ["race-dismiss", "Z"],
   ["traffic-quick", "Y", "level-dialog"],
   ["class-again", "C"],
   ["result-next", "C"],
@@ -185,6 +188,7 @@ function guide(query = "") {
 }
 function drawAtlas() {
   if (!map || !$("map-dialog").open) return;
+  if (state) state.members = sim?.room?.members;
   const buses = sim?.transit?.buses || [];
   map.atlas($("atlas"), $("atlas-pins"), state, places[index], visit, {
     scope: $("atlas-scope").value,
@@ -192,6 +196,7 @@ function drawAtlas() {
     selection: mapSelection,
     buses,
   });
+  map.riders($("atlas-players"), sim?.room?.members);
   watchTarget = null;
   if (selectedRoute) {
     const fx = state?.focusX || 0,
@@ -434,6 +439,7 @@ function onState(s) {
   comics?.update();
   state = s;
   s.trip = sim?.trip;
+  s.members = sim?.room?.members;
   if (!sim) return;
   const altitude = sim.flat ? "—" : String(Math.round(s.alt));
   const heading = String(Math.round(s.bearing) % 360).padStart(3, "0");
@@ -449,7 +455,7 @@ function onState(s) {
   if ($("render-size").textContent !== renderSize)
     $("render-size").textContent = renderSize;
   const now = performance.now();
-  if (now - lastMini > 125 || !sim.activityEnabled || !lastMini) {
+  if (now - lastMini > 125 || !lastMini) {
     map.mini($("mini"), s);
     lastMini = now;
   }
@@ -775,8 +781,14 @@ async function init() {
   drawAtlas();
   try {
     sim = await Simulator.create($("world"), data, onState);
+    let lastAtlas = 0;
     sim.mapTick = () => {
-      if (selectedRoute) drawAtlas();
+      const now = performance.now();
+      if ($("map-dialog").open && now - lastAtlas >= 250) {
+        lastAtlas = now;
+        if (selectedRoute) drawAtlas();
+        else map.riders($("atlas-players"), sim.room?.members);
+      }
     };
     sim.setLight(usingLight);
     const quality = $("render-quality").value;
@@ -799,6 +811,7 @@ async function init() {
   if (!sim.flat) {
     const chooseLevel = setupPlay(sim, openDialog, updateMode);
     setupClassChange(sim, updateMode, chooseLevel);
+    setupRaceUI(sim);
   } else
     for (const id of ["simulation-open", "room-open", "controls-simulation"])
       $(id).hidden = true;

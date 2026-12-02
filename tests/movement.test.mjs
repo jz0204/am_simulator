@@ -110,3 +110,27 @@ test("multiplayer guests simulate traffic around their own player and keep it af
   assert.ok(cleared);
   assert.equal(sim.activity.actors[0], pedestrian);
 });
+
+test("a spectator host resolves a side ram between guests using their latest network positions", () => {
+  const sim = walker();
+  const attacker = { id: "maroon", pose: [0, 0, -Math.PI / 2, 1] };
+  const opponent = { id: "gold", pose: [1, 0, 0, 1] };
+  const struck = [];
+  sim.shared = { people: new Map() };
+  sim.room = {
+    id: "spectator",
+    members: new Map([[attacker.id, attacker], [opponent.id, opponent]]),
+    pushPlayer(id, force) {
+      if (force[2] < 5.9) return false;
+      struck.push(id);
+      return true;
+    },
+  };
+  const hit = { person: opponent.id, vx: 13, vz: 0 };
+  sim.remoteContact(attacker, hit);
+  assert.deepEqual(struck, [opponent.id]);
+  opponent.pose[0] = 50;
+  sim.remoteContact(attacker, hit);
+  sim.remoteContact(attacker, { ...hit, person: attacker.id });
+  assert.deepEqual(struck, [opponent.id]);
+});

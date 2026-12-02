@@ -36,6 +36,8 @@ Enter a character name on the welcome screen, or leave it blank to use the sugge
 
 The Node server carries messages over a same-origin WebSocket. Static sites use PeerJS Cloud for discovery and WebRTC for gameplay. On Vercel, pairs that cannot establish a direct data channel exchange snapshots and acknowledged events through short-lived, same-origin HTTPS mailboxes. Set `VITE_CAMPUS_LINK=1` to enable the same fallback on a custom Vercel domain. A static site can also use the Node relay by setting `VITE_ROOM_RELAY_URL` to its `wss://…/campus-rooms` address and setting `ROOM_ORIGINS` on the server to the allowed web origins.
 
+The campus map shows other connected Aggies by name. Nearby players appear as teal dots on the minimap. When you meet a rider within 24 m with a clear line of sight, press **Q** or tap **Challenge to race**. The other player can accept with **Q**, decline with **Z**, or let the invitation expire. After both are ready, they start side by side near Zachry, racing to the same classroom in Scooter Madness. Opponents can knock each other off their scooters. The campus host awards the win on the first confirmed arrival. Ending an active race forfeits it.
+
 During exploration, **Traffic** or **Y** opens your local traffic presets. **J** or the **Bell** button rings the scooter bell for nearby players. **Simulation → Sound** has separate controls for effects and music. Free roam streams Jason Shaw’s “Mountain Sun.” Timed class runs switch to “Travel Light.” Nearby pedestrians react to brushes and falls with different recorded interjections. Heavier hits add a quiet, low-pitched thump.
 
 ## Campus and transit

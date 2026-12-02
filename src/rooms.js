@@ -1,9 +1,11 @@
 import { normalizeLook } from "./wardrobe.js";
 import { RoomRelay } from "./room-relay.js";
 import { CampusLink } from "./campus-link.js";
+import { RaceHost } from "./scooter-race.js";
+import { classes } from "./class-change.js";
 import { Peer } from "peerjs";
 import { inWorld } from "./world.js";
-const publicId = "aggieland-v4-campus",
+const publicId = "aggieland-v5-campus",
   alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const token = () =>
   Array.from(
@@ -42,12 +44,30 @@ export class CampusRoom {
     this.changed = changed;
     this.connections = new Map();
     this.members = new Map();
+    this.races = new RaceHost(
+      id => id === this.id ? { pose: sim.roomPose(), available: this.available() } : this.members.get(id),
+      (id, event) => id === this.id ? sim.onRace?.(event) : this.connections.get(id)?.send({type:"race-event", event}),
+      () => [0,1,3,4][Math.floor(Math.random()*4)],
+      course => sim.safePosition(...classes[course].entrance),
+      Date.now, sim.campus.blocked,
+    );
     this.status = "";
     this.role = "solo";
   }
   emit(message) {
     if (message !== undefined) this.status = message;
     this.changed(this);
+  }
+  available() {
+    return this.sim.walking && !this.sim.trip && !this.sim.runCountdown;
+  }
+  raceAction(action, token, other) {
+    const msg = {type:"race-action", action, token, other};
+    if (this.role === "host") this.races.action(this.id,msg);
+    else if (this.role === "guest") {
+      if (action === "finish") this.sendPose(this.uplink);
+      this.uplink?.send(msg);
+    }
   }
   enter(name) {
     if (this.online) return;
@@ -61,7 +81,7 @@ export class CampusRoom {
     const endpoint =
       document.querySelector('meta[name="campus-relay"]')?.content ||
       import.meta.env.VITE_ROOM_RELAY_URL;
-    const id = host ? publicId : "aggieland-v4-guest-" + token();
+    const id = host ? publicId : "aggieland-v5-guest-" + token();
     const httpBackup = !endpoint && (import.meta.env.VITE_CAMPUS_LINK === "1" || location.hostname.endsWith(".vercel.app"));
     let peer;
     try {
@@ -106,12 +126,17 @@ export class CampusRoom {
         if (this.peer !== peer || this.connections.get(c.peer) !== c) return;
         this.connections.delete(c.peer);
         this.members.delete(c.peer);
+        this.races.leave(c.peer);
         this.emit();
       };
       c.on("close", drop);
       c.on("error", drop);
       c.on("data", (msg) => {
         if (this.peer !== peer || this.connections.get(c.peer) !== c) return;
+        if (msg?.type === "race-action") {
+          this.races.action(c.peer,msg);
+          return;
+        }
         const member = this.members.get(c.peer);
         if (
           msg?.type === "bell" &&
@@ -139,6 +164,7 @@ export class CampusRoom {
           name: nameFor(msg.name),
           pose: msg.pose,
           look: playerLook(msg.look),
+          available: msg.available === true,
         });
         if (isNew) this.emit();
       });
@@ -147,6 +173,7 @@ export class CampusRoom {
     peer.on("open", (id) => {
       if (this.peer !== peer) return;
       this.id = id;
+      this.hostOffset = null;
       if (host) {
         this.role = "host";
         this.connected();
@@ -184,6 +211,10 @@ export class CampusRoom {
           this.sim.receiveImpulse?.(msg.force);
           return;
         }
+        if (msg?.type === "race-event" && this.role === "guest") {
+          this.sim.onRace?.(msg.event);
+          return;
+        }
         if (msg?.type === "full") {
           retry();
           return;
@@ -207,6 +238,7 @@ export class CampusRoom {
               name: nameFor(p.name),
               pose: p.pose,
               look: playerLook(p.look),
+              available: p.available === true,
             });
         const hostMember = members.get(publicId);
         if (!hostMember) return;
@@ -217,6 +249,10 @@ export class CampusRoom {
         if (this.role === "joining") {
           this.role = "guest";
           this.connected();
+        }
+        if (Number.isFinite(msg.hostTime)) {
+          const offset = msg.hostTime - Date.now();
+          this.hostOffset = Math.max(this.hostOffset ?? offset, offset);
         }
         this.lastState = performance.now();
         this.sim.invalidate();
@@ -270,7 +306,7 @@ export class CampusRoom {
   }
   sendPose(c) {
     if (!c?.open) return;
-    const message = { name: this.name, pose: this.sim.roomPose(), look: this.sim.look };
+    const message = { available: this.available(), name: this.name, pose: this.sim.roomPose(), look: this.sim.look };
     this.sendPresence(c, message, JSON.stringify(message));
   }
   sendPresence(c, message, key) {
@@ -278,9 +314,10 @@ export class CampusRoom {
     if (key === c.lastPresence && now - c.sentAt < 4500) return;
     c.lastPresence = key;
     c.sentAt = now;
-    c.send(message);
+    c.send(message.type === "state" ? {...message,hostTime:Date.now()} : message);
   }
   tick() {
+    this.sim.raceTick?.();
     if (this.role === "guest") {
       if (performance.now() - this.lastState > 40000) {
         this.retry();
@@ -289,11 +326,13 @@ export class CampusRoom {
       this.sendPose(this.uplink);
       return;
     }
+    this.races.tick();
     if (!this.connections.size) return;
     const players = [
       {
         id: this.id,
         name: this.name,
+        available: this.available(),
         pose: this.sim.roomPose(),
         look: this.sim.look,
       },
@@ -340,6 +379,8 @@ export class CampusRoom {
     for (const link of this.connections.values()) link.close();
     this.connections.clear();
     this.members.clear();
+    this.races.byRider.clear();
+    this.sim.onRaceDisconnect?.();
     this.uplink = null;
     peer?.destroy();
     this.sim.leaveRoom?.();

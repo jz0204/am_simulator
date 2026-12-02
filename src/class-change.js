@@ -1,3 +1,4 @@
+import { raceLanes } from "./scooter-race.js";
 import { fieldExit, plazaExit } from "./kyle-gate.js";
 import sidewalkMask from "./class-sidewalks.json" with { type: "json" };
 import { trafficLevels } from "./traffic-levels.js";
@@ -225,12 +226,13 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     nextIndex,
     last = 0;
 
-  function pickClass(x, z) {
+  function pickClass(x, z, only, finish) {
     const entrances = new Map();
     const candidates = classes.map((lesson, index) => {
+      if (only !== undefined && index !== only) return null;
       const key = lesson.entrance.join(",");
       if (!entrances.has(key)) {
-        const entrance = sim.safePosition(...lesson.entrance);
+        const entrance = finish ?? sim.safePosition(...lesson.entrance);
         const route = directions(sim.network, entrance, sim.campus.blocked);
         const navigate = (x, z) => {
           if (!sim.campus.onField(x, z)) return route(x, z);
@@ -247,13 +249,13 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
       }
       return { index, ...entrances.get(key) };
     });
-    return nextClass(candidates, history);
+    return only === undefined ? nextClass(candidates, history) : candidates[only];
   }
   const countdown = el("run-countdown"), beat = el("run-beat"), go = el("run-go");
   countdown.addEventListener("cancel", event => event.preventDefault());
   let goTimer;
   function start(level) {
-    if (sim.runCountdown) return;
+    if (sim.runCountdown || sim.racePending) return;
     sim.runCountdown = true;
     sim.clearInput();
     clearTimeout(goTimer);
@@ -292,9 +294,9 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
       requestAnimationFrame(advance);
     }));
   }
-  function prepare(level) {
+  function prepare(level, course, finish) {
     const { x, z } = sim.player;
-    const choice = nextIndex ?? pickClass(x, z);
+    const choice = course === undefined ? nextIndex ?? pickClass(x, z) : pickClass(x, z, course, finish);
     index = choice.index;
     const { entrance, navigate } = choice,
       guide = navigate(x, z);
@@ -361,8 +363,33 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     panel.hidden = true;
     sim.invalidate();
   }
+  sim.prepareRace = (course, lane, token, finish) => {
+    sim.clearInput();
+    sim.runCountdown = true;
+    if (!sim.walking) sim.switchMode();
+    sim.riding = true;
+    sim.scooterSpeed = 0;
+    const [x, z] = raceLanes[lane];
+    sim.spawn(x, z, x + 5.44, z + 6.59);
+    beat.textContent = "Ready";
+    countdown.showModal();
+    prepare("madness", course, finish);
+    sim.trip.raceToken = token;
+  };
+  sim.releaseRace = () => {
+    countdown.close();
+    sim.runCountdown = false;
+    last = performance.now();
+    panel.hidden = false;
+    el("class-record").hidden = false;
+    go.hidden = false;
+    clearTimeout(goTimer);
+    goTimer = setTimeout(() => { go.hidden = true; }, 650);
+    sim.canvas.focus({preventScroll:true});
+    sim.invalidate();
+  };
   quick.onclick = el("class-start").onclick = () => {
-    if (sim.trip?.status === "active") return;
+    if (sim.racePending || sim.trip?.status === "active") return;
     nextIndex = undefined;
     chooseLevel("run", start);
   };
@@ -370,6 +397,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
   el("result-next").onclick = () => chooseLevel("run", start);
   el("class-again").onclick = quick.onclick;
   el("class-end").onclick = () => {
+    if (sim.trip?.raceToken) sim.onRaceExit?.();
     sim.clearDroppedScooter();
     sim.trip = null;
     el("class-start").disabled = false;
@@ -386,7 +414,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
   };
   sim.classTick = (time) => {
     const t = sim.trip;
-    if (!t || sim.runCountdown) return;
+    if (!t || t.finished || sim.runCountdown) return;
     const dt = Math.min(1, Math.max(0, (time - last) / 1000));
     last = time;
     if (t.status === "active" && !sim.panel && !document.hidden) {
@@ -416,6 +444,18 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
           (sim.campus.sidewalk(p.x, p.z) ?? missionSidewalk(p.x, p.z)),
       );
     }
+    if (t.raceToken && t.status !== "active") {
+      if (!t.reported) {
+        t.reported = true;
+        sim.clearInput();
+        sim.room.raceAction(t.status === "won" ? "finish" : "leave", t.raceToken);
+      }
+      return;
+    }
+    // Keep collision and arrival checks at simulation speed. The text and
+    // direction arrow only need refreshing ten times per second.
+    if (t.status === "active" && time < (t.nextHudUpdate ?? 0)) return;
+    t.nextHudUpdate = time + 100;
     const active = t.status === "active",
       p =
         t.findScooter && t.scooter

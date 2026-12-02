@@ -15,9 +15,21 @@ export class CampusLink extends Events {
     channel.on("open", () => {
       if (this.dead) return;
       this.direct = true;
+      if (this.snapshot) channel.send(this.snapshot);
+      for (const [id, event] of this.events) {
+        if (event.type === "race-action" || event.type === "race-event") channel.send({type:"mailbox-replay", id, event});
+      }
+      this.events.length = 0;
       this.ready();
     });
-    channel.on("data", data => { if (!this.dead) this.emit("data", data); });
+    channel.on("data", data => {
+      if (this.dead) return;
+      if (data?.type === "mailbox-replay") {
+        if (!Number.isSafeInteger(data.id) || data.id <= this.received) return;
+        this.received = data.id;
+        this.emit("data",data.event);
+      } else this.emit("data", data);
+    });
     const lost = () => {
       if (this.direct && !this.dead) this.close();
     };

@@ -144,6 +144,17 @@ export class CampusMap {
       }
     }
     if (!state) return;
+    if (!large) for (const rider of state.members?.values() || []) {
+      const x = px(rider.pose[0]), y = pz(rider.pose[1]);
+      if (x < 0 || y < 0 || x > w || y > h) continue;
+      ctx.beginPath();
+      ctx.arc(x, y, 3.5 * ratio, 0, 2 * Math.PI);
+      ctx.fillStyle = "#72e7db";
+      ctx.fill();
+      ctx.strokeStyle = "#163f43";
+      ctx.lineWidth = 1.6 * ratio;
+      ctx.stroke();
+    }
     const x = px(state.walking ? state.x : state.focusX),
       z = pz(state.walking ? state.z : state.focusZ);
     ctx.save();
@@ -179,6 +190,34 @@ export class CampusMap {
         : Math.max(960, Math.hypot(state.x - x, state.z - z) * 3.2),
       state,
     );
+  }
+  riders(layer, members) {
+    const view = this.view;
+    if (!view) return;
+    this.markers ??= new Map();
+    for (const [id, marker] of this.markers) {
+      if (members?.has(id)) continue;
+      marker.remove();
+      this.markers.delete(id);
+    }
+    if (!members?.size) return;
+    const w = layer.clientWidth, h = layer.clientHeight;
+    for (const {id, name, pose} of members.values()) {
+      let marker = this.markers.get(id);
+      if (!marker) {
+        marker = document.createElement("span");
+        marker.className = "rider-marker";
+        this.markers.set(id, marker);
+        layer.append(marker);
+      }
+      const x = w/2 + (pose[0]-view.cx)*w/view.span;
+      const y = h/2 + (pose[1]-view.cz)*w/view.span;
+      marker.hidden = x < 0 || x > w || y < 0 || y > h;
+      if (marker.hidden) continue;
+      if (marker.textContent !== name) marker.textContent = name;
+      marker.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+      marker.classList.toggle("at-right", x > w*.7);
+    }
   }
   pointAt(canvas, clientX, clientY) {
     const rect = canvas.getBoundingClientRect(),

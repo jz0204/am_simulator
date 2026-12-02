@@ -698,6 +698,19 @@ export class Simulator {
     if (this.walking && launch(this.activity.localBody, ...force))
       this.knockedDown();
   }
+  peerContactBody(member) {
+    if (!member) return null;
+    const [x, z, yaw, riding] = member.pose;
+    const visual = this.shared.people.get(member.id);
+    const current = visual && Math.hypot(visual.x - x, visual.z - z) < 1.5 &&
+      Math.hypot(visual.vx, visual.vz) <= 30;
+    return {
+      x, z, yaw: yaw + Math.PI, mode: riding ? 4 : 2,
+      vx: current ? visual.vx : 0, vz: current ? visual.vz : 0,
+      proxy: true, playerControlled: true, playerId: member.id,
+      onImpulse: (...force) => this.room.pushPlayer(member.id, force),
+    };
+  }
   remoteContact(member, msg) {
     if (
       !Number.isFinite(msg.vx) ||
@@ -705,15 +718,17 @@ export class Simulator {
       Math.hypot(msg.vx, msg.vz) > 30
     )
       return;
-    const actor = this.shared.people.get(member.id);
+    // The host can be watching elsewhere or have its render loop suspended.
+    // Resolve the contact at the riders' network positions.
+    const actor = this.peerContactBody(member);
     const target = msg.person === this.room.id
       ? this.activity.localBody
-      : this.shared.people.get(msg.person);
+      : this.peerContactBody(this.room.members.get(msg.person));
     if (
       !actor ||
       !target ||
       Math.hypot(member.pose[0] - target.x, member.pose[1] - target.z) > 5.5 ||
-      target === actor
+      msg.person === member.id
     )
       return;
     const result = resolveImpact(actor, target, msg.vx, msg.vz);
@@ -839,6 +854,7 @@ export class Simulator {
           this.motionZ,
         );
         if (this.room?.role === "guest" && hit.proxy && result.closing > 1) {
+          this.room.sendPose(this.room.uplink);
           this.room.uplink?.send({
             type: "contact",
             person: hit.playerId,
@@ -1136,7 +1152,7 @@ export class Simulator {
       this.camera.getWorldDirection(this.direction);
       const bearing =
         (Math.atan2(this.direction.x, -this.direction.z) / rad + 360) % 360;
-      if (this.trip?.status === "won") {
+      if (this.trip?.status === "won" && !this.trip.raceToken) {
         this.drawClassroom ??= classroomView(this.look);
         this.drawClassroom(
           this.renderer,

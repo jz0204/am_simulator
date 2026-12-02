@@ -82,8 +82,11 @@ export class SharedWorld {
       members = s.room?.members || new Map(),
       alpha = 1 - Math.exp(-Math.max(0.016, dt) * 15);
     this.playerGrid.clear();
+    if (!members.size && !this.people.size) return;
     for (const [id, p] of this.people)
       if (!members.has(id)) {
+        this.people.delete(id);
+        if (!p.avatar) continue;
         p.avatar.root.removeFromParent();
         const materials = new Set();
         p.avatar.root.traverse((o) => {
@@ -94,7 +97,6 @@ export class SharedWorld {
           m.map?.dispose();
           m.dispose();
         }
-        this.people.delete(id);
       }
     for (const {
       id,
@@ -114,7 +116,7 @@ export class SharedWorld {
           name,
           visualYaw: yaw,
           position: new T.Vector3(),
-          avatar: skin(s.scene, id, name, look),
+          avatar: null,
         };
         this.people.set(id, p);
       }
@@ -132,11 +134,24 @@ export class SharedWorld {
       else p.onImpulse = null;
       if (p.name !== name) {
         p.name = name;
-        p.avatar.setName(name);
+        p.avatar?.setName(name);
       }
       p.airHeight = height || 0;
       p.mode = riding ? SCOOTER : FOOT;
       this.playerGrid.add(p);
+      const eye = s.camera.position;
+      const range = s.walking ? 185 : 550;
+      if ((eye.x - p.x) ** 2 + (eye.z - p.z) ** 2 > range ** 2) {
+        if (p.avatar) p.avatar.root.visible = false;
+        continue;
+      }
+      p.avatar ??= skin(s.scene, id, name, look);
+      // Once interpolation settles, keep the standing rig exactly as drawn.
+      const settled = Math.abs(p.x-x)+Math.abs(p.z-z)+Math.abs(blendAngle(p.visualYaw,yaw,1)-p.visualYaw) < 0.0001;
+      const idle = settled && pitch === undefined && p.mode === p.drawnMode;
+      if (idle && p.wasIdle && p.avatar.root.visible) continue;
+      p.drawnMode = p.mode;
+      p.wasIdle = idle;
       p.position.set(p.x, s.campus.walkHeight(p.x, p.z), p.z);
       p.avatar.root.visible = true;
       p.avatar.pose(
