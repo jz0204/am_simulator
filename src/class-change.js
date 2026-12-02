@@ -249,8 +249,50 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     });
     return nextClass(candidates, history);
   }
+  const countdown = el("run-countdown"), beat = el("run-beat"), go = el("run-go");
+  countdown.addEventListener("cancel", event => event.preventDefault());
+  let goTimer;
   function start(level) {
+    if (sim.runCountdown) return;
+    sim.runCountdown = true;
+    sim.clearInput();
+    clearTimeout(goTimer);
+    go.hidden = true;
+    beat.textContent = "3";
+    countdown.showModal();
     if (!sim.walking) sim.switchMode();
+    // Give the browser a paint before building the route and changing the crowd.
+    requestAnimationFrame(shownAt => requestAnimationFrame(() => {
+      prepare(level);
+      let number = 3, since = shownAt;
+      function advance(time) {
+        since ??= time;
+        if (time - since >= 1000) {
+          number--;
+          if (number === 0) {
+            document.removeEventListener("visibilitychange", resetBeat);
+            countdown.close();
+            sim.runCountdown = false;
+            last = performance.now();
+            panel.hidden = false;
+            el("class-record").hidden = false;
+            sim.canvas.focus({ preventScroll: true });
+            go.hidden = false;
+            goTimer = setTimeout(() => { go.hidden = true; }, 650);
+            sim.invalidate();
+            return;
+          }
+          beat.textContent = String(number);
+          since = time;
+        }
+        requestAnimationFrame(advance);
+      }
+      function resetBeat() { since = undefined; }
+      document.addEventListener("visibilitychange", resetBeat);
+      requestAnimationFrame(advance);
+    }));
+  }
+  function prepare(level) {
     const { x, z } = sim.player;
     const choice = nextIndex ?? pickClass(x, z);
     index = choice.index;
@@ -307,7 +349,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     el("traffic-quick").hidden = true;
     document.body.classList.add("class-running");
     sim.setArrival(t.destination);
-    el("class-record").hidden = false;
+    el("class-record").hidden = true;
     el("class-result").hidden = true;
     sim.refreshTraffic();
     nextIndex = undefined;
@@ -316,9 +358,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
       el("simulation-dialog").close();
       sim.setPanel(false);
     }
-    panel.hidden = false;
-    sim.classTick(last);
-    sim.canvas.focus({ preventScroll: true });
+    panel.hidden = true;
     sim.invalidate();
   }
   quick.onclick = el("class-start").onclick = () => {
@@ -346,7 +386,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
   };
   sim.classTick = (time) => {
     const t = sim.trip;
-    if (!t) return;
+    if (!t || sim.runCountdown) return;
     const dt = Math.min(1, Math.max(0, (time - last) / 1000));
     last = time;
     if (t.status === "active" && !sim.panel && !document.hidden) {

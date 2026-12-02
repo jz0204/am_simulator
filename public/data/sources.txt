@@ -102,3 +102,17 @@ https://creativecommons.org/licenses/by-sa/4.0/
 https://commons.wikimedia.org/wiki/File:En-us-oops.ogg
 https://commons.wikimedia.org/wiki/File:En-uk-Oops.ogg
 https://creativecommons.org/licenses/by-sa/3.0/
+Additional pedestrian voices, trimmed, filtered and levelled. Each edited clip retains its source license.
+“Oof” and “Whoopsie” by Commander Keane, CC BY-SA 4.0.
+https://commons.wikimedia.org/wiki/File:En-au-oof.ogg
+https://commons.wikimedia.org/wiki/File:En-au-whoopsie.ogg
+“Hey” by Dvortygirl, public domain.
+https://commons.wikimedia.org/wiki/File:En-us-hey.ogg
+“Ow”, “Sorry”, “Uh-oh”, “Whoa” and “Yikes” by Dvortygirl, CC BY-SA 3.0.
+https://commons.wikimedia.org/wiki/File:En-us-ow.ogg
+https://commons.wikimedia.org/wiki/File:En-us-sorry.ogg
+https://commons.wikimedia.org/wiki/File:En-us-uh-oh.ogg
+https://commons.wikimedia.org/wiki/File:En-us-whoa.ogg
+https://commons.wikimedia.org/wiki/File:En-us-yikes.ogg
+Soft impact uses wood-small by artisticdude, RPG Sound Pack, CC0. Trimmed, pitched down, filtered and faded.
+https://opengameart.org/content/rpg-sound-pack

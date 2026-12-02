@@ -89,7 +89,7 @@ export function crashEffects(sim, layer, audio) {
     recent = new WeakMap();
   sim.activity.onCollision = (a, b, result) => {
     audio.collision(a, b, result);
-    if (!sim.walking || sim.panel || result.closing < 2.2) return;
+    if (!sim.walking || sim.panel || sim.runCountdown || result.closing < 2.2) return;
     const x = (a.x + b.x) * 0.5,
       z = (a.z + b.z) * 0.5,
       d = Math.hypot(sim.player.x - x, sim.player.z - z);
@@ -134,6 +134,7 @@ export function crashEffects(sim, layer, audio) {
     const duration = 1000 + line.length * 24;
     el.style.setProperty("--comic-time", duration + "ms");
     const anchor = document.createElement("span");
+    if (human && toppled) anchor.className = "comic-contact";
     anchor.append(el);
     layer.append(anchor);
     const effect = { anchor, x, y, z, halfWidth: el.offsetWidth * 0.56 + 5 };

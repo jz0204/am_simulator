@@ -313,6 +313,7 @@
       <div id="loading" role="status">
         <span class="spinner"></span><span>Loading campus</span>
       </div>
+      <div id="run-go" class="run-beat" role="status" hidden>Go!</div>
       <div id="comic-layer" aria-hidden="true"></div>
       <div id="toast" role="status"></div>
     </main>
@@ -525,6 +526,10 @@
           ><input id="show-pins" type="checkbox" role="switch" checked />
         </div>
       </div>
+    </dialog>
+    <dialog id="run-countdown" aria-label="Run to class countdown">
+      <span class="countdown-course">Run to class</span>
+      <strong class="run-beat" id="run-beat" role="status" aria-live="polite" aria-atomic="true">3</strong>
     </dialog>
     <dialog id="level-dialog" class="panel small-panel" aria-labelledby="level-title" aria-describedby="level-intro">
       <div class="panel-head">

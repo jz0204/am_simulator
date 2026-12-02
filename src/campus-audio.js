@@ -1,6 +1,9 @@
 import { asset } from "./assets.js";
 
-const voices = ["watch-out-uk", "oops-us", "watch-out-au", "oops-uk"];
+const reactions = {
+  brush: ["oops-us", "whoopsie", "hey", "sorry", "oops-uk", "uh-oh"],
+  fall: ["oof", "watch-out-uk", "whoa", "ow", "watch-out-au", "yikes"],
+};
 export function campusAudio(sim, effects, music) {
   let ctx,
     mix,
@@ -17,8 +20,17 @@ export function campusAudio(sim, effects, music) {
     nextTraffic = 0,
     nextHorn = 0,
     nextCrash = 0,
-    nextVoice = 0,
-    voiceIndex = Math.floor(Math.random() * voices.length);
+    nextVoice = 0;
+  const bags = { brush: [], fall: [] };
+  let lastVoice;
+  function nextReaction(kind) {
+    const bag = bags[kind];
+    if (!bag.length) bag.push(...reactions[kind]);
+    let index = Math.floor(Math.random() * bag.length);
+    if (bag[index] === lastVoice) index = (index + 1) % bag.length;
+    [lastVoice] = bag.splice(index, 1);
+    return lastVoice;
+  }
   const loaded = new Map(),
     cooldown = new WeakMap();
   const settings = [effects, music];
@@ -86,7 +98,9 @@ export function campusAudio(sim, effects, music) {
           "clatter",
           "car-horn",
           "scuff",
-          ...voices,
+          "soft-thump",
+          ...reactions.brush,
+          ...reactions.fall,
         ])
           sample(name);
       refreshScore();
@@ -169,7 +183,7 @@ export function campusAudio(sim, effects, music) {
     sim.room?.ringBell();
   }
   function collision(a, b, result) {
-    if (!entered || !effects.checked || !sim.walking || sim.panel || result.closing < 2.2) return;
+    if (!entered || !effects.checked || !sim.walking || sim.panel || sim.runCountdown || result.closing < 2.2) return;
     const x = (a.x + b.x) * 0.5,
       z = (a.z + b.z) * 0.5,
       now = performance.now(),
@@ -190,12 +204,13 @@ export function campusAudio(sim, effects, music) {
       person ? (a.mode === 4 || b.mode === 4 ? "clatter" : "scuff") : "fender",
       x,
       z,
-      person ? gain * 0.48 : gain,
+      person ? gain * 0.25 : gain * 0.72,
     );
+    const hardHit = result.first || result.second || result.closing >= 6;
+    if (person && hardHit) sound("soft-thump", x, z, gain * 0.27);
     if (person && now >= nextVoice && distance < 18) {
-      nextVoice = now + 2000;
-      sound(voices[voiceIndex], x, z, 0.43);
-      voiceIndex = (voiceIndex + 1) % voices.length;
+      nextVoice = now + 2600 + Math.random() * 1000;
+      sound(nextReaction(hardHit ? "fall" : "brush"), x, z, hardHit ? 0.23 : 0.19);
     }
   }
   function update() {

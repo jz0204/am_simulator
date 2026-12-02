@@ -262,7 +262,7 @@ export class Simulator {
       !this.walking ||
       this.panel ||
       this.touch ||
-      this.trip?.status === "won" ||
+      (this.trip?.status === "won" && !this.runCountdown) ||
       document.pointerLockElement ||
       !this.canvas.requestPointerLock
     )
@@ -946,7 +946,7 @@ export class Simulator {
     this.invalidate();
   }
   updateMovement(dt) {
-    if (this.trip?.status === "won") return;
+    if (this.runCountdown || this.trip?.status === "won") return;
     if (this.activity.localBody.flight || this.recovery > 0) return;
     const k = this.keys,
       down = (key) => Number(k.has(key));
@@ -1049,8 +1049,7 @@ export class Simulator {
         : 0;
       this.simLast = time;
       this.simulate(
-        this.panel &&
-          this.trip?.status === "active"
+        this.runCountdown || (this.panel && this.trip?.status === "active")
           ? 0
           : simDt,
       );

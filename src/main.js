@@ -21,7 +21,7 @@ const $ = (id) => document.getElementById(id);
 const welcome = $("welcome");
 welcome.addEventListener("cancel", (e) => e.preventDefault());
 
-const dialogs = [...document.querySelectorAll("dialog:not(#welcome)")];
+const dialogs = [...document.querySelectorAll("dialog:not(#welcome, #run-countdown)")];
 let comics, audio;
 const pinBox = $("pins"),
   modeButton = $("mode-switch"),
@@ -650,7 +650,7 @@ const moves = [
   "shift",
 ];
 window.addEventListener("keydown", (e) => {
-  if (welcome.open || e.ctrlKey || e.altKey || e.metaKey || e.isComposing)
+  if (welcome.open || sim?.runCountdown || e.ctrlKey || e.altKey || e.metaKey || e.isComposing)
     return;
   const k = e.key.toLowerCase();
   const dialog = dialogs.find((d) => d.open);
