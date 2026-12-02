@@ -65,6 +65,9 @@
         <img src="/mark.svg" alt="" width="42" height="42" />
         <h1 id="welcome-title">Howdy, Aggie.</h1>
         <p>Build your Aggie and choose a starting landmark.</p>
+        <label id="welcome-name-row" hidden>Character name (optional)
+          <input id="welcome-name" maxlength="24" autocomplete="nickname" type="text">
+        </label>
         <div class="aggie-builder">
           <canvas
             width="240"
@@ -426,7 +429,7 @@
           </div>
           <div>
             <dt>Zoom</dt>
-            <dd>Scroll / pinch / + −</dd>
+            <dd>Scroll / + −</dd>
           </div>
           <div>
             <dt>Pan</dt>

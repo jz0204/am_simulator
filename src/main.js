@@ -831,6 +831,8 @@ async function init() {
         updateMode();
       }
       document.body.classList.add("exploring");
+      document.querySelector('meta[name="viewport"]').content =
+        "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
       sim.canvas.focus({ preventScroll: true });
       sim.captureMouse?.();
       sim.onArrival?.();

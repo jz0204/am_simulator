@@ -62,10 +62,13 @@ export function setupPlay(sim, openDialog, updateMode) {
     sim.refreshTraffic();
   };
   const nameField = $("player-name");
-  nameField.value =
-    saved("name") ||
-    "Aggie " +
-      String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
+  const welcomeName = $("welcome-name");
+  const pick = (words) => words[Math.floor(Math.random() * words.length)];
+  const nickname = pick(["Howdy", "Maroon", "Sleepy", "Zippy", "Midnight", "Disco", "Spicy", "Turbo", "Cosmic", "Lucky", "Sunny", "Sneaky"])
+    + " " + pick(["Armadillo", "Waffle", "Grackle", "Squirrel", "Taco", "Scooter", "Possum", "Biscuit", "Bluebonnet", "Badger", "Roadrunner", "Raccoon"]);
+  welcomeName.placeholder = nameField.placeholder = nickname;
+  welcomeName.value = saved("name") || "";
+  $("welcome-name-row").hidden = false;
   const room = (sim.room = new CampusRoom(sim, (r) => {
     const active = r.role === "host" || r.role === "guest";
     $("room-status").textContent = active
@@ -87,13 +90,20 @@ export function setupPlay(sim, openDialog, updateMode) {
     );
     renderSettings();
   }));
+  const setName = (value) => {
+    const name = value.trim().slice(0, 24) || nickname;
+    nameField.value = welcomeName.value = name;
+    saved("name", name);
+    room.name = name;
+  };
   nameField.onchange = () => {
-    nameField.value = nameField.value.trim().slice(0, 24) || "Aggie";
-    saved("name", nameField.value);
-    room.name = nameField.value;
+    setName(nameField.value);
     room.emit();
   };
-  sim.onArrival = () => room.enter(nameField.value);
+  sim.onArrival = () => {
+    setName(welcomeName.value);
+    room.enter(room.name);
+  };
   window.addEventListener("pagehide", () => room.leave());
   window.addEventListener("pageshow", (event) => {
     if (event.persisted && document.body.classList.contains("exploring"))

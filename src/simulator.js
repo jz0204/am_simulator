@@ -105,6 +105,7 @@ export class Simulator {
     this.camera.rotation.order = "YXZ";
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
+    this.controls.enableZoom = !this.touch;
     this.controls.dampingFactor = 0.12;
     this.controls.rotateSpeed = 0.61;
     this.controls.zoomSpeed = 0.88;

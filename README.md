@@ -22,7 +22,7 @@ The production server serves the build and the shared public campus on port 3000
 
 ## Explore
 
-- Drag to orbit, scroll or pinch to zoom, and right-drag or use WASD to pan. The arrow keys rotate the camera.
+- Drag to orbit, use the + and − buttons or a mouse wheel to zoom, and right-drag or use WASD to pan. The arrow keys rotate the camera.
 - On foot, use WASD to move at 5 m/s and hold Shift to sprint at 10.5 m/s. Push the touch pad fully forward to sprint on a phone. Drag or use the arrow keys to turn. The camera follows the student and moves closer near walls. Press **V** to switch between third person and orbit. At Kyle Field, **Exit to plaza** takes you out of the bowl. **Enter field** returns you to the turf.
 - Choose **Ride a scooter** or press **E** to mount or dismount. W accelerates, S brakes and then reverses, A and D steer, and Space brakes. On touchscreens, use the movement pad and brake button. The scooter reaches 17 m/s on pavement and 10 m/s on grass.
 - Open **Campus map** with **M**. Select **Entire campus**, tap a location, and choose **Walk here** or **Ride here**. Select an **AggieSpirit route** to see its alignment, stops and moving buses. Choose a named stop to explore it or **Watch bus** to follow a vehicle currently inside the map.
@@ -32,7 +32,7 @@ The production server serves the build and the shared public campus on port 3000
 
 ## Play together
 
-Selecting **Start exploring** connects players to the public campus at their chosen landmarks. Press **P** to see the roster or change your display name. One browser relays player presence, rider bells and player-to-player contacts. Each browser simulates its own traffic and buses. When that player leaves, remaining browsers elect a successor. Players can keep exploring during reconnection.
+Enter a character name on the welcome screen, or leave it blank to use the suggested campus nickname. Selecting **Start exploring** connects players to the public campus at their chosen landmarks. Press **P** to see the roster or change your display name. One browser relays player presence, rider bells and player-to-player contacts. Each browser simulates its own traffic and buses. When that player leaves, remaining browsers elect a successor. Players can keep exploring during reconnection.
 
 The Node server carries messages over a same-origin WebSocket. Static sites use PeerJS Cloud for discovery and WebRTC for gameplay. On Vercel, pairs that cannot establish a direct data channel exchange snapshots and acknowledged events through short-lived, same-origin HTTPS mailboxes. Set `VITE_CAMPUS_LINK=1` to enable the same fallback on a custom Vercel domain. A static site can also use the Node relay by setting `VITE_ROOM_RELAY_URL` to its `wss://…/campus-rooms` address and setting `ROOM_ORIGINS` on the server to the allowed web origins.
 
