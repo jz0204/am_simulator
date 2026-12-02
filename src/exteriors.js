@@ -3,6 +3,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { facadeStyle, signage } from "./materials.js";
 import { wallFoot } from "./world.js";
+import { districtProfile, storeyDatum } from "./district-architecture.js";
 
 // Index wall faces and linear site features by location, then instance only
 // the fittings within walking distance. All distances are in metres.
@@ -49,6 +50,66 @@ export function campusExteriors(scene, data, ground) {
     index(e, x, z, xx, zz);
     return e;
   }
+  // Pick the entry facing a real walk or street. Store one projected segment
+  // per nearby cell so a house does not scan the whole road network.
+  const approaches = new Map();
+  for (const [kind, points] of data.roads || []) {
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1],
+        b = points[i],
+        dx = b[0] - a[0],
+        dz = b[1] - a[1],
+        length2 = dx * dx + dz * dz;
+      if (length2 < 0.1) continue;
+      const segment = {
+        a,
+        dx,
+        dz,
+        length2,
+        penalty: kind > 2 ? 15 : kind === 0 ? 0 : 4,
+      };
+      for (
+        let col = Math.floor((Math.min(a[0], b[0]) - 38) / size);
+        col <= Math.floor((Math.max(a[0], b[0]) + 38) / size);
+        col++
+      )
+        for (
+          let row = Math.floor((Math.min(a[1], b[1]) - 38) / size);
+          row <= Math.floor((Math.max(a[1], b[1]) + 38) / size);
+          row++
+        ) {
+          const k = col + "," + row;
+          if (!approaches.has(k)) approaches.set(k, []);
+          approaches.get(k).push(segment);
+        }
+    }
+  }
+  function approachScore(w) {
+    if (w.length < 3.2 || w.top - w.datum < 2.7) return Infinity;
+    const x = w.x + w.dx * w.length * 0.5,
+      z = w.z + w.dz * w.length * 0.5;
+    let score = 110 - Math.min(30, w.length) * 0.35;
+    for (const p of approaches.get(key(x, z)) || []) {
+      const t = T.MathUtils.clamp(
+        ((x - p.a[0]) * p.dx + (z - p.a[1]) * p.dz) / p.length2,
+        0,
+        1,
+      );
+      const u = p.a[0] + t * p.dx - x,
+        v = p.a[1] + t * p.dz - z,
+        d = Math.hypot(u, v);
+      const facing = (u * w.dz - v * w.dx) * w.side;
+      if (d > 37 || facing < d * 0.3) continue;
+      score = Math.min(
+        score,
+        d +
+          p.penalty +
+          10 * (1 - facing / Math.max(d, 0.1)) -
+          Math.min(15, w.length) * 0.1,
+      );
+    }
+    return score;
+  }
   for (const b of data.buildings) {
     if (
       b.soffit !== undefined ||
@@ -84,23 +145,31 @@ export function campusExteriors(scene, data, ground) {
       ),
       side = Math.sign(signed) || 1;
     let offset = 0,
-      longest;
+      best,
+      score = Infinity;
+    const profile = districtProfile(b);
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i],
         next = ring[(i + 1) % ring.length];
       const wall = line("wall", a, next, {
         side,
         top: Math.min(a[2], next[2]),
+        edge: i,
         baseU: offset,
-        datum: wallFoot(ground, a[0], a[1], next[0], next[1]),
+        datum: storeyDatum(b, ground),
+        bottom: wallFoot(ground, a[0], a[1], next[0], next[1]),
         b,
         doors: [],
       });
       if (!wall) continue;
       offset += wall.length;
-      if (!longest || wall.length > longest.length) longest = wall;
+      const candidate = approachScore(wall);
+      if (candidate < score) {
+        best = wall;
+        score = candidate;
+      }
     }
-    if (b.n && longest && longest.length > 6) doorCandidates.set(b, longest);
+    if (best && (b.n || profile.area >= 28)) doorCandidates.set(b, best);
   }
   function distance(e, x, z) {
     const along = T.MathUtils.clamp(
@@ -130,6 +199,8 @@ export function campusExteriors(scene, data, ground) {
     if (match) {
       if (match.doors.every((s) => Math.abs(s - station) > 2.2)) {
         match.doors.push(station);
+        if (match.b.outer && !match.b.districtEntrance)
+          match.b.districtEntrance = [match.edge, station];
         if (match.entranceOnly) {
           if (!measuredDoors.has(match.b)) measuredDoors.set(match.b, []);
           measuredDoors
@@ -140,12 +211,25 @@ export function campusExteriors(scene, data, ground) {
       doorCandidates.delete(match.b);
     }
   }
+  for (const w of doorCandidates.values()) {
+    w.doors.push(w.length * 0.5);
+    if (w.b.outer) w.b.districtEntrance = [w.edge, w.length * 0.5];
+  }
   for (const [cell, walls] of cells)
     cells.set(
       cell,
-      walls.filter((w) => !w.entranceOnly || w.doors.length),
+      walls.filter(
+        (w) =>
+          (!w.entranceOnly || w.doors.length) &&
+          (!(
+            w.type === "wall" &&
+            !w.entranceOnly &&
+            w.b?.outer &&
+            districtProfile(w.b).simpleWalls
+          ) ||
+            (w.b.n && w.doors?.length)),
+      ),
     );
-  for (const w of doorCandidates.values()) w.doors.push(w.length * 0.5);
   for (const [kind, path] of data.detail.curbs)
     for (let i = 1; i < path.length; i++)
       line(kind === 5 ? "rim" : "curb", path[i - 1], path[i]);
@@ -307,17 +391,45 @@ export function campusExteriors(scene, data, ground) {
       );
     }
   }
+  function nameplate(b, x, z, nx, nz, level) {
+    let sign = signs.get(b);
+    if (!sign) {
+      const width = Math.max(1.25, Math.min(3.5, 0.13 * b.n.length));
+      sign = new T.Mesh(
+        new T.PlaneGeometry(width, 0.36),
+        new T.MeshBasicMaterial({
+          map: signage(b.n, "#57333b", "#f5e4bf", 768, 84),
+          side: T.DoubleSide,
+        }),
+      );
+      sign.visible = false;
+      signs.set(b, sign);
+      scene.add(sign);
+    }
+    if (
+      sign.visible &&
+      Math.hypot(sign.position.x - fx, sign.position.z - fz) <
+        Math.hypot(x - fx, z - fz)
+    )
+      return;
+    sign.visible = true;
+    sign.position.set(x + 0.2 * nx, level, z + 0.2 * nz);
+    sign.rotation.y = Math.atan2(nx, nz);
+  }
   function facade(e, lo, hi) {
     const { b, dx, dz, side, yaw } = e,
       nx = dz * side,
       nz = -dx * side,
+      use = e.entranceOnly ? null : districtProfile(b).use,
+      finished = !e.entranceOnly && b.outer && districtProfile(b).simpleWalls,
+      shop = use === "retail" && e.length > 7,
       spacing = b.s === "glass" ? 11 / 6 : 2.75;
     function part(s, level, front, w, h, d, tint) {
       const x = e.x + s * dx,
         z = e.z + s * dz;
       box(x + front * nx, e.datum + level, z + front * nz, w, h, d, yaw, tint);
     }
-    if (!e.entranceOnly) {
+    if (!e.entranceOnly && !finished) {
       elevation(e, lo, hi);
       const floor = ground(
         e.x + dx * (lo + hi) * 0.5,
@@ -325,9 +437,9 @@ export function campusExteriors(scene, data, ground) {
       );
       if (e.top - floor < 2.4) return;
       const length = hi - lo;
-      if (length > 0.15) {
+      if (length > 0.15 && !b.outer) {
         // A level foundation is buried below the lowest grade on this face.
-        const toe = e.datum - 0.04,
+        const toe = e.bottom - 0.04,
           cap = floor + 0.24;
         part(
           (lo + hi) / 2,
@@ -359,7 +471,11 @@ export function campusExteriors(scene, data, ground) {
           e.datum + level + 3.1 < e.top + 0.22 && level < 38;
           level += 3.8
         ) {
-          if (!level && e.doors.some((d) => Math.abs(d - s) < 1.45)) continue;
+          if (
+            !level &&
+            e.doors.some((d) => Math.abs(d - s) < (shop ? 2.85 : 1.45))
+          )
+            continue;
           const sill = level + (b.s === "glass" ? 0.8 : 1.055),
             top = level + 3.315;
           part(s, sill, 0.095, width + 0.18, 0.12, 0.24, "#b2a590");
@@ -415,6 +531,33 @@ export function campusExteriors(scene, data, ground) {
           portals,
         );
       }
+      const small =
+        !e.entranceOnly &&
+        !shop &&
+        (b.s === "small" || districtProfile(b).area < 200) &&
+        e.top - base < 6.5;
+      if (b.n)
+        nameplate(
+          b,
+          x,
+          z,
+          nx,
+          nz,
+          Math.min(
+            e.top === undefined ? Infinity : e.top - 0.24,
+            base + (use === "hangar" ? 6.93 : small ? 2.64 : 3.39),
+          ),
+        );
+      if (finished) continue;
+      if (small) {
+        door(0, 1.08, 0.064, 1.18, 2.16, 0.16, "#756b5e");
+        door(0, 1.04, 0.15, 0.95, 2.05, 0.06, "#556861");
+        door(0, 1.49, 0.19, 0.71, 0.82, 0.035, "#78908a");
+        door(0.34, 1.02, 0.24, 0.08, 0.17, 0.09, "#bcb8a3");
+        door(0, 0.04, 0.24, 1.35, 0.12, 0.52, "#ada28d");
+        door(0, 2.23, 0.32, 1.53, 0.12, 0.79, "#a1937d");
+        continue;
+      }
       door(0, 1.49, 0.06, 2.12, 2.98, 0.14, "#393632");
       door(0, 0.035, 0.48, 2.38, 0.13, 1.02, "#b9af9c");
       for (const side of [-1, 1]) {
@@ -427,32 +570,18 @@ export function campusExteriors(scene, data, ground) {
       door(0, 1.22, 0.2, 0.07, 2.4, 0.075, "#a5a69d");
       door(0, 2.61, 0.15, 1.89, 0.32, 0.075, "#617a80");
       door(0, 2.4, 0.22, 1.96, 0.09, 0.12, "#a5a69d");
-      door(0, 2.98, 0.69, 2.39, 0.095, 1.52, "#504d48");
-      door(0, 3.075, 0.69, 2.39, 0.105, 1.52, "#b9ac96");
-      if (!b.n) continue;
-      let sign = signs.get(b);
-      if (!sign) {
-        const width = Math.max(1.25, Math.min(3.5, 0.13 * b.n.length));
-        sign = new T.Mesh(
-          new T.PlaneGeometry(width, 0.36),
-          new T.MeshBasicMaterial({
-            map: signage(b.n, "#57333b", "#f5e4bf", 768, 84),
-            side: T.DoubleSide,
-          }),
-        );
-        sign.visible = false;
-        signs.set(b, sign);
-        scene.add(sign);
-      }
-      if (
-        sign.visible &&
-        Math.hypot(sign.position.x - fx, sign.position.z - fz) <
-          Math.hypot(x - fx, z - fz)
-      )
-        continue;
-      sign.visible = true;
-      sign.position.set(x + 0.2 * nx, base + 3.39, z + 0.2 * nz);
-      sign.rotation.y = Math.atan2(nx, nz);
+      const glazing = shop && s >= 3.1 && s <= e.length - 3.1;
+      if (glazing)
+        for (const side of [-1, 1]) {
+          door(side * 1.98, 1.48, 0.12, 1.82, 2.5, 0.16, "#514e46");
+          door(side * 1.98, 1.5, 0.225, 1.64, 2.25, 0.05, "#637c7d");
+          door(side * 1.98, 2.03, 0.258, 1.6, 1.0, 0.025, "#849c9b");
+          door(side * 1.98, 2.02, 0.28, 1.67, 0.058, 0.055, "#575c55");
+        }
+      const canopyWidth = glazing ? 6.05 : 2.39,
+        tint = shop ? "#6b5348" : use === "commercial" ? "#62716d" : "#b9ac96";
+      door(0, 2.98, 0.69, canopyWidth, 0.095, 1.52, "#504d48");
+      door(0, 3.075, 0.69, canopyWidth, 0.105, 1.52, tint);
     }
   }
   function linear(e, lo, hi) {

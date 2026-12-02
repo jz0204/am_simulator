@@ -1,3 +1,4 @@
+import { TrafficControls, signalAspect } from "./traffic-controls.js";
 import { busPose } from "./bus-path.js";
 import { findShoulder, isBlocked } from "./bus-shoulder.js";
 import { findDetour, followDetour } from "./crowd-detour.js";
@@ -32,13 +33,14 @@ function overlapsBusApproach(bus, pose, mode, samples) {
 }
 
 export class StreetNetwork {
-  constructor({ nodes, ways }) {
+  constructor({ nodes, ways, lanes = {}, trafficRules = {} }) {
     this.nodes = nodes;
     this.out = nodes.map(() => []);
     this.cells = new Map();
     this.randomState = 1270624;
     let id = 0;
-    for (const [kind, flags, limit, ...ids] of ways) {
+    for (const [way, [kind, flags, limit, ...ids]] of ways.entries()) {
+      const halfWidth = Math.max([0, 2.4, 3.4, 4.8, 6.2][kind], (lanes[way] || 0) * 1.68);
       for (let i = 1; i < ids.length; i++) {
         const a = ids[i - 1],
           b = ids[i],
@@ -75,6 +77,7 @@ export class StreetNetwork {
           limit,
           flags: flags & 8 ? legal & FOOT : legal,
         };
+        forward.halfWidth = reverse.halfWidth = halfWidth;
         forward.reverse = reverse;
         reverse.reverse = forward;
         this.out[a].push(forward);
@@ -95,6 +98,7 @@ export class StreetNetwork {
           }
       }
     }
+    this.controls = new TrafficControls(this, trafficRules);
     // Route ambient motor traffic around the MSC bus turnaround. Its
     // one-way circle is only 28 metres across, and the scheduled routes
     // already fill the circulating lane when they turn. Footpaths, the
@@ -487,7 +491,7 @@ export class CampusActivity {
       }
       if (!a.busManeuver && !a.bypass && !a.recovery && a.speed < 1) {
         const bus = this.inBusApproach(a, localBuses);
-        if (bus && !bus.dwell) this.yieldToBus(bus, a);
+        if (bus && !bus.dwell && !bus.waitingAtLight) this.yieldToBus(bus, a);
       }
       if (a.busManeuver) {
         this.moveAside(a, dt);
@@ -541,7 +545,7 @@ export class CampusActivity {
           const bx = Math.sin(b.yaw),
             bz = Math.cos(b.yaw);
           const cross = e.dx * bz - e.dz * bx;
-          if (Math.abs(cross) > 0.48 && !b.dwell && !b.yielding) {
+          if (Math.abs(cross) > 0.48 && !b.dwell && !b.waitingAtLight && !b.yielding) {
             const toCrossing = (x * bz - z * bx) / cross;
             const busToCrossing = (x * e.dz - z * e.dx) / cross;
             if (
@@ -567,24 +571,41 @@ export class CampusActivity {
         speed = Math.min(speed, Math.max(0, gap * 0.75));
         clearDistance = Math.max(0, gap);
       }
-      const control = this.graph.nodes[e.b][2];
-      if (control && !a.cleared) {
-        const red =
-          control === 2 &&
-          (Math.floor(this.clock / 11) +
-            Math.floor(e.b / 11) +
-            (Math.abs(e.dx) > Math.abs(e.dz) ? 1 : 0)) %
-            2 ===
-            0;
-        if (red || (control === 1 && a.mode !== FOOT && a.wait < 1.35)) {
-          const approach = Math.max(
-            0,
-            remaining - (a.mode === CAR ? 2.6 : 0.45),
-          );
-          speed = Math.min(speed, Math.sqrt(4 * approach));
+      if (a.mode === FOOT && e.walkSignal && !a.cleared) {
+        const gap = remaining - e.walkSignal.inset - 0.3;
+        if (gap < -0.15 || (gap < .3 && signalAspect(e.walkSignal,this.clock) === "green")) {
+          a.cleared = true;
+        } else if (signalAspect(e.walkSignal,this.clock) !== "green") {
+          speed = Math.min(speed, Math.sqrt(4 * Math.max(0,gap)));
+          clearDistance = Math.min(clearDistance, Math.max(0,gap));
+        }
+      }
+      const control = e.control;
+      if (control && a.mode !== FOOT && !a.cleared) {
+        const nose = a.mode === CAR ? 2.12 : 0.57;
+        const gap = remaining - control.inset - nose;
+        const aspect = control.type === "signal" && signalAspect(control, this.clock);
+        const braking = a.speed * a.speed / 8;
+        const yielding = control.type === "yield" && gap < 15 && gap > -0.4 &&
+          this.actors.some(other => {
+            if (other === a || other.gone || other.mode !== CAR || other.speed < 0.5) return false;
+            const ox = control.x - other.x, oz = control.z - other.z;
+            const along = ox * other.edge.dx + oz * other.edge.dz;
+            return Math.abs(other.edge.dx * e.dz - other.edge.dz * e.dx) > 0.45 &&
+              along > -4 && along < 3 + other.speed * 2 &&
+              Math.abs(ox * other.edge.dz - oz * other.edge.dx) < control.inset + 7;
+          });
+        const mustHold = yielding || aspect === "red" ||
+          (aspect === "amber" && gap > braking) ||
+          (control.type === "stop" && a.wait < 1.35);
+        if (gap < -0.4 || (!mustHold && gap <= Math.max(0.2, aspect === "amber" ? braking : 0))) {
+          a.cleared = true;
+        } else if (mustHold) {
+          const approach = Math.max(0, gap);
+          speed = Math.min(speed, Math.sqrt(6 * approach));
           clearDistance = Math.min(clearDistance, approach);
-          if (approach < 0.35) a.wait += dt;
-        } else if (remaining < 3.2) a.cleared = true;
+          if (approach < 0.3 && a.speed < 0.5) a.wait += dt;
+        }
       }
       a.speed += clamp(
         speed - a.speed,
@@ -998,23 +1019,6 @@ export class CampusActivity {
     for (const bus of this.transit.buses)
       if (Math.hypot(bus.x - x, bus.z - z) < (walking ? 520 : 1100))
         m.bus(bus, this.ground(bus.x, bus.z) + 0.04);
-    const drawn = new Set();
-    for (const route of this.transit.routes)
-      for (const [name, sx, sz, idx] of route.stops) {
-        if ((sx - x) ** 2 + (sz - z) ** 2 > (walking ? 155 : 320) ** 2)
-          continue;
-        const id = Math.round(sx / 5) + "," + Math.round(sz / 5);
-        if (drawn.has(id)) continue;
-        drawn.add(id);
-        const a = route.line[idx],
-          b = route.line[idx + 1] || a;
-        m.stop(
-          sx,
-          sz,
-          this.ground(sx, sz),
-          Math.atan2(b[0] - a[0], b[1] - a[1]),
-        );
-      }
     m.finish();
   }
 }

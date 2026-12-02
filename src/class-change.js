@@ -1,3 +1,4 @@
+import { approachPosition } from "./traffic-controls.js";
 import { raceLanes } from "./scooter-race.js";
 import { fieldExit, plazaExit } from "./kyle-gate.js";
 import sidewalkMask from "./class-sidewalks.json" with { type: "json" };
@@ -134,39 +135,35 @@ export function tickTrip(t, dt, x, z, riding, speed, sidewalk) {
 
 // Score the sign the player actually approaches, including on a detour.
 export function checkStop(t, dt, x, z, riding, speed, graph) {
-  const dx = x - (t.previousX ?? x),
-    dz = z - (t.previousZ ?? z);
+  const previousX = t.previousX ?? x, previousZ = t.previousZ ?? z;
+  const dx = x - previousX, dz = z - previousZ;
   t.previousX = x;
   t.previousZ = z;
-  if (!riding) {
+  if (!riding || Math.hypot(dx, dz) > 30) {
     t.stop = null;
     return;
   }
-  if (t.stop && Math.hypot(x - t.stop.x, z - t.stop.z) > 14) t.stop = null;
-  if (!t.stop && Math.hypot(dx, dz) > 0.001) {
-    for (const { e, d } of graph.nearby(x, z, 12)) {
-      if (!e.kind || d > 6) continue;
-      for (const edge of [e, e.reverse]) {
-        const [u, v, control] = graph.nodes[edge.b];
-        const ahead = (u - x) * edge.dx + (v - z) * edge.dz;
-        if (
-          control === 1 &&
-          dx * edge.dx + dz * edge.dz > 0.6 * Math.hypot(dx, dz) &&
-          ahead > 0 &&
-          Math.hypot(u - x, v - z) <= 12
-        ) {
-          t.stop = { x: u, z: v, dx: edge.dx, dz: edge.dz, held: 0 };
-          break;
-        }
-      }
-      if (t.stop) break;
+  const inLane = (c, right) => right >= (c.oneWay ? -c.width : -0.5) && right <= c.width + 0.25;
+  if (t.stop) {
+    const { ahead, right } = approachPosition(t.stop.control,x,z);
+    if (Math.abs(ahead)>15 || !inLane(t.stop.control,right)) t.stop = null;
+  }
+  if (!t.stop && Math.hypot(dx,dz) > 0.001) {
+    let best = Infinity;
+    for (const c of graph.controls.near(x,z,15)) {
+      if (c.type !== "stop" || dx*c.dx + dz*c.dz < 0.65*Math.hypot(dx,dz)) continue;
+      const current = approachPosition(c,x,z), prior = approachPosition(c,previousX,previousZ);
+      if (prior.ahead < -0.2 || current.ahead>12 || !inLane(c,current.right) || current.ahead>=best) continue;
+      best = current.ahead;
+      t.stop = { control: c, held: 0 };
     }
   }
   const stop = t.stop;
   if (!stop || stop.done) return;
-  stop.held = speed < 0.45 ? stop.held + dt : 0;
+  const { ahead } = approachPosition(stop.control,x,z);
+  stop.held = ahead >= -0.35 && ahead < 3.7 && speed < 0.45 ? stop.held + dt : 0;
   if (stop.held >= 0.65) stop.done = true;
-  else if ((x - stop.x) * stop.dx + (z - stop.z) * stop.dz > 0.35) {
+  else if (ahead < -0.35) {
     citation(t, "Rolled stop", 15);
     stop.done = true;
   }

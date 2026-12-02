@@ -46,6 +46,8 @@ The explorable map measures 6.4 × 8.8 km (56.32 km²). It contains all six land
 
 The base campus survey contains 4,529 mapped building footprints, including 331 additional structures from university GIS. For 190 buildings, exterior geometry comes from the university’s archived SketchUp campus scene. Other buildings use lidar-derived roof shapes or simpler extrusions. Windows, doors, exterior finishes and evening lighting are reconstructed. Window reflections, water highlights and tree shade respond to the selected sky. High and Ultra also reflect nearby architecture and trees in mapped ponds. Shoreline plantings follow the banks. The regional terrain uses a 32 m USGS elevation grid and survey-derived tree crowns. The source surveys span multiple years.
 
+Ordinary buildings use distinct facades for stone halls, brick buildings, glass offices, parking decks and small buildings. Window rows share a single elevation around each building on sloping ground. Mapped building uses guide the residential roofs, storefronts and workshop doors around College Station. Where elevation drawings are unavailable, these details are inferred.
+
 At street level the player and nearby students use articulated limbs, fitted clothing and modeled backpacks. Scooter riders reach the grips as they steer. Vehicles, benches and lamps have separate modeled components. Buildings use reconstructed window bays, with relief shading on High and Ultra. CC0 surface scans and credits are listed in `public/data/sources.txt`. To regenerate the included material maps, run `python scripts/prepare-materials.py` with Pillow and NumPy installed.
 
 Along the mapped sections of University Drive and University Drive East, 211 building footprints within 130 m of the road have reconstructed exteriors, including 75 footprints added to the base map. The storefronts, apartments, campus buildings and parking garages use OpenStreetMap and City of College Station geometry. Heights use mapped measurements where available. Facade details and missing heights are estimated.
@@ -56,7 +58,7 @@ Farther along University Drive, the timber porch of the Dixie Chicken and the br
 
 On West Campus, the George H. W. Bush Presidential Library and Museum has a modeled limestone entrance, glazed rotunda frontage, and flag-lined fountain plaza. A short walk north leads to a stylized interpretation of Veryl Goodnight’s five-horse sculpture, *The Day the Wall Came Down*. All four destinations have their own guide entry, map pin and street-level starting point. [Library exterior photograph](https://commons.wikimedia.org/wiki/File:George_Bush_Presidential_Library.jpg) · [Sculptor’s reference photographs](https://verylgoodnight.com/the-day-the-wall-came-down/)
 
-Cars, scooter riders and pedestrians follow a network of 6,824 mapped road and path sections. Cars follow one-way rules and respond to signals and queues. The simulator runs 38 buses on 18 regular AggieSpirit routes, including the seven on-campus routes in the source dataset. Route identities and stops draw on a Texas A&M GIS project and OpenStreetMap transit records. Buses follow the mapped streets, slow for stops and dwell at platforms. Vehicle positions, traffic density and departure intervals are simulated. Commuter buses continue their circuits beyond the explorable area.
+Cars, scooter riders and pedestrians follow a network of 6,824 mapped road and path sections. Cars follow one-way rules and respond to signals and queues. The simulator runs 38 buses on 18 regular AggieSpirit routes, including the seven on-campus routes in the source dataset. Route identities and stops draw on a Texas A&M GIS project and OpenStreetMap transit records. Buses follow the mapped streets, slow for stops and dwell at platforms. Roadside STOP and YIELD signs face the approaches they control. The signal heads, cars and buses share a local green, amber and all-red cycle. Parallel pedestrian crossings follow the same cycle. Stop lines mark where to wait during a class run. Signal timing, vehicle positions, traffic density and departure intervals are simulated. Commuter buses continue their circuits beyond the explorable area.
 
 ## Data and rendering
 
@@ -70,6 +72,9 @@ To regenerate reference assets, run `python scripts/fetch-campus-reference.py CA
 python scripts/prepare-campus-detail.py CACHE/surfaces OSM_WAYS_DIRECTORY LIDAR_DIRECTORY
 python scripts/prepare-structures.py CACHE/structures
 python scripts/prepare-university-drive.py OSM_WAYS_DIRECTORY
+python scripts/prepare-district-uses.py OSM_WAYS_DIRECTORY
+python scripts/prepare-traffic-controls.py OSM_WAYS_DIRECTORY  # requires GDAL Python bindings
+node scripts/prepare-roadside.mjs CACHE/surfaces/Streets.json
 python scripts/prepare-photography.py
 python scripts/prepare-landscape.py CACHE/surfaces
 ```

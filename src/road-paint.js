@@ -31,7 +31,7 @@ export function laneStripes(kind, flags, count) {
   }
   return stripes;
 }
-export function campusRoadPaint(scene, data, ground, illumination) {
+export function campusRoadPaint(scene, data, ground, illumination, controls) {
   const { nodes, ways, lanes = {} } = data.network,
     connections = new Map(),
     crossings = new Map(),
@@ -177,6 +177,12 @@ export function campusRoadPaint(scene, data, ground, illumination) {
     else
       for (let d = -half + 0.42; d < half - 0.19; d += 0.85)
         rect(x - d * tz, z + d * tx, tx, tz, 2.6, 0.42, white);
+  }
+  for (const c of controls?.items || []) {
+    if (c.type === "yield") continue;
+    const offset = c.oneWay ? 0 : c.width * 0.5;
+    rect(c.x - c.dz * offset, c.z + c.dx * offset, c.dx, c.dz,
+      0.34, c.width * (c.oneWay ? 2 : 1) - 0.32, white);
   }
   const mat = new T.MeshLambertMaterial({
     vertexColors: true,

@@ -20,6 +20,7 @@ const rad = Math.PI / 180,
 export class Simulator {
   static async create(canvas, data, onState) {
     const sim = new Simulator(canvas, onState);
+    sim.network = new StreetNetwork(data.network);
     sim.campus = await createCampus(
       sim.scene,
       sim.renderer,
@@ -27,15 +28,15 @@ export class Simulator {
       sim.profile,
       () => sim.invalidate(),
       sim.sky.material.uniforms,
+      sim.network,
     );
     sim.setLight(sim.lightName);
-    sim.network = new StreetNetwork(data.network);
     sim.network.markEntrances(
       data.detail.doors,
       sim.campus.buildingAt,
       sim.campus.blocked,
     );
-    sim.transit = new Transit(data.routes);
+    sim.transit = new Transit(data.routes, sim.network.controls);
     sim.activity = new CampusActivity(
       sim.network,
       sim.transit,
@@ -1218,7 +1219,7 @@ export class Simulator {
         }
         this.sky.position.copy(cp);
         if (!this.reduced) this.sky.material.uniforms.time.value = time * 0.001;
-        this.campus.updateView(cp, t, this.walking, this.profile);
+        this.campus.updateView(cp, t, this.walking, this.profile, this.activity.clock);
         this.activity.update(
           this.walking ? this.player : cp,
           t,

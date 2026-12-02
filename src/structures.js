@@ -1,6 +1,6 @@
 import * as T from "three";
 import { facadePlanes } from "./facade-planes.js";
-import { facade, facadeStyle } from "./materials.js";
+import { buildingFacade, facadeStyle } from "./materials.js";
 import { isWilliamsFront } from "./landmarks/williams.js";
 import { tiles, wallFoot } from "./world.js";
 
@@ -347,7 +347,7 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
     if (g.style !== "roof" && g.style !== "trim" && !styles.has(g.style))
-      styles.set(g.style, facade(g.style));
+      styles.set(g.style, buildingFacade(g.style));
     const mesh = new T.Mesh(
       geometry,
       g.style === "roof"

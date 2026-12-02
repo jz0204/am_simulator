@@ -137,6 +137,128 @@ def facade(style):
     surface.save(OUT / (style + "-relief.webp"), lossless=True, method=6)
 
 
+
+def street_facade(style):
+    """Two storeys of cladding registered to the existing window/relief atlas."""
+    source = Image.open(OUT / (style + ".webp")).convert("RGB")
+    w, h = source.size
+    yy, xx = np.indices((h, w))
+    rng = np.random.default_rng(326)
+    grain = rng.normal(0, 2.0, (h, w))
+    podium = {
+        "brick": (183, 164, 140), "small": (172, 155, 131),
+        "stone": (192, 180, 158), "glass": (117, 133, 131),
+        "garage": (153, 149, 137),
+    }[style]
+    y_head = 76 if style == "garage" else 49
+    y_foot = y_head + (252 if style == "glass" else 226)
+    bays = 6 if style == "glass" else 4
+    width = w / bays
+    aperture = int(width * {"glass": .94, "garage": .87}.get(style, .63))
+    sheet = Image.new("RGB", (w, 2 * h))
+    for ground in (False, True):
+        pixels = np.asarray(source, dtype=float).copy()
+        # Clamp framed openings out of all stone, panel and weathering masks.
+        window = np.zeros((h, w), dtype=bool)
+        for j in range(bays):
+            x = int((j + .5) * width - aperture / 2)
+            window[y_head-8:y_foot+12, x-8:x+aperture+9] = True
+        wall = ~window
+        if style in ("glass", "garage"):
+            # Slot reveals, insulation joints and two different spandrel types.
+            pitch = 128 if style == "garage" else width
+            seam = np.minimum(xx % pitch, pitch - xx % pitch)
+            horizontal = abs(yy - (334 if style == "glass" else 317))
+            tone = grain - 16 * np.exp(-seam * .64) - 29 * np.exp(-horizontal * .36)
+            tone += (11 if ground else 5) * np.cos((yy / h) * np.pi) + 2 * np.sin(xx / 85)
+            if style == "glass":
+                tone -= 5 * (np.floor(xx / pitch) % 3)
+            pixels[wall] = (np.array(podium) + tone[:, :, None])[wall]
+        else:
+            # On the street elevation the lower course is dressed stone. Joints
+            # run through the side piers between windows and bond on alternate rows.
+            if ground:
+                row = yy // 68
+                joint_x = (xx + (row % 2) * 67) % 134
+                xjoint = np.minimum(joint_x, 134 - joint_x)
+                yjoint = np.minimum(yy % 68, 68 - yy % 68)
+                unit = .8 * np.sin(row * 2.23 + np.floor((xx + (row % 2) * 67) / 134) * 2.47)
+                tone = grain + 3.8 * unit - 21 * np.exp(-xjoint * .75) - 19 * np.exp(-yjoint * .48)
+                tone += 4 * np.exp(-((yy % 68) - 3) ** 2 / 4)
+                stone = np.array(podium) + tone[:, :, None]
+                # Clay halls retain brick piers above the wainscot.
+                cladding = wall & ((yy >= 279) | (style == "stone"))
+                pixels[cladding] = stone[cladding]
+            # Subtle runoff immediately below the projecting sill, not baked sunlight.
+            edge = np.minimum(xx % width, width - xx % width) / width
+            runoff = np.exp(-np.maximum(0, yy - y_foot - 13) / 33) * (yy > y_foot + 12)
+            runoff *= (edge > .17) * (edge < .48) * (3 + 3 * np.cos(xx * .12))
+            pixels -= runoff[:, :, None]
+        image = Image.fromarray(np.clip(pixels, 0, 255).astype("uint8"))
+        pen = ImageDraw.Draw(image)
+        def stripe(y, thickness, color):
+            pen.rectangle((0, y, w, y + thickness - 1), fill=color)
+        if style == "garage":
+            stripe(318, 3, "#8b8778")
+            stripe(322, 2, "#bcb7a5")
+            for j in range(bays):
+                x = int((j + .5) * width - aperture / 2)
+                left, right = x + 4, x + aperture - 4
+                # The deck is open: deep overhead beam, rear wall and two railings.
+                pen.polygon([(left, 85), (right, 85), (right, 98),
+                             (left, 126)], fill="#4b4b45")
+                pen.line((left, 126, right, 98), fill="#606057", width=3)
+                for k in (0, 1, 2):
+                    a = left + k * (right - left) / 2
+                    pen.line((a, 199, a, 272), fill="#85867d", width=2)
+                for y in (221, 246, 270):
+                    pen.line((left, y + 2, right, y + 2), fill="#454a45", width=3)
+                    pen.line((left, y, right, y), fill="#969a8f", width=2)
+            stripe(363, 2, "#918b7d")
+        elif style == "glass":
+            for j in range(bays):
+                x = round(j * width)
+                pen.line((x, 0, x, h), fill="#54615e", width=4)
+                pen.line((x+2, 0, x+2, h), fill="#b4beb5", width=2)
+            stripe(17, 4, "#858f88")
+            stripe(36, 2, "#b6bdb0")
+            stripe(315, 6, "#65726f")
+            stripe(322, 2, "#c3c7bb")
+            stripe(355, 2, "#8e9990")
+        else:
+            for j in range(bays):
+                x = int((j + .5) * width - aperture / 2)
+                if style == "brick":
+                    # A soldier-course header, with cut joints and a stone sill.
+                    section = source.crop((9, 9, 37, 185)).rotate(90, expand=True)
+                    top = 22
+                    image.paste(section.resize((aperture + 14, 21)), (x - 7, top))
+                    for i in range(13):
+                        ax = x - 7 + i * (aperture + 14) / 12
+                        pen.line((ax, top, ax, 42), fill="#b59577", width=1)
+                    pen.line((x - 8, top, x + aperture + 8, top), fill="#bfaa90", width=2)
+                else:
+                    top = 24 if style == "stone" else 31
+                    pen.rectangle((x-9, top, x+aperture+9, 46), fill="#bbae96")
+                    pen.line((x-10, top-1, x+aperture+10, top-1), fill="#d9cbb3", width=3)
+                    pen.line((x-9, 45, x+aperture+9, 45), fill="#917f69", width=3)
+                    if style == "stone":
+                        mid = x + aperture // 2
+                        pen.polygon(((mid-12, 23), (mid+12, 23), (mid+9, 48), (mid-9, 48)),
+                                    fill="#cfc1a7")
+                # Stone sill nosing and the shadow trapped beneath its drip edge.
+                pen.rectangle((x-11, y_foot+3, x+aperture+11, y_foot+11), fill="#bdac91")
+                pen.line((x-10, y_foot+4, x+aperture+10, y_foot+4), fill="#e1d4b9", width=3)
+                pen.line((x-9, y_foot+12, x+aperture+9, y_foot+12), fill="#81715c", width=3)
+            if ground:
+                stripe(295, 3, "#988b76")
+                stripe(299, 4, "#cec0a7")
+                stripe(363, 3, "#938674")
+            else:
+                stripe(4, 2, "#ae9d85")
+        sheet.paste(image, (0, h if ground else 0))
+    sheet.save(OUT / ("street-" + style + ".webp"), quality=90, method=6)
+
 def library_facade():
     # The Evans Annex elevation alternates deep-set ribbon glazing with warm,
     # panel-jointed concrete spandrels. All colour and relief are procedural.
@@ -268,6 +390,7 @@ if __name__ == "__main__":
     library_facade()
     for style in ("brick", "stone", "glass", "garage", "small"):
         facade(style)
+        street_facade(style)
     for channel, name in (("Diffuse", "oak-bark"), ("Displacement", "oak-relief")):
         im = scan("jolcham_oak_bark_01", channel)
         im.thumbnail((512, 1024), Image.Resampling.LANCZOS)

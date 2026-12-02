@@ -19,10 +19,16 @@ export function painted(width, height, draw, repeat = false) {
   return texture;
 }
 const surfaces = new Map();
+const wallReliefs = new Map();
 const nightRooms = { value: 0 };
+function facadeRelief(style) {
+  if (!wallReliefs.has(style))
+    wallReliefs.set(style, textureFor(style + "-relief", false));
+  return wallReliefs.get(style);
+}
 function roomMask(entry) {
   if (entry.bays) {
-    entry.relief ??= textureFor(entry.style + "-relief", false);
+    entry.relief ??= facadeRelief(entry.style);
     entry.windowMap.value = entry.relief;
   }
 }
@@ -54,8 +60,7 @@ function textureFor(name, isColor) {
   return texture;
 }
 function applyRelief(entry) {
-  if (useRelief && !entry.relief)
-    entry.relief = textureFor(entry.style + "-relief", false);
+  if (useRelief && !entry.relief) entry.relief = facadeRelief(entry.style);
   const texture = useRelief ? entry.relief : null;
   if (entry.material.bumpMap === texture) return;
   entry.material.bumpMap = entry.material.specularMap = texture;
@@ -121,12 +126,23 @@ function precastPanels() {
   };
   return material;
 }
+const streetStyles = new Set(["brick", "stone", "glass", "small", "garage"]);
+
 export function facade(style) {
+  return surfaceMaterial(style, false);
+}
+
+export function buildingFacade(style) {
+  return surfaceMaterial(style, streetStyles.has(style));
+}
+
+function surfaceMaterial(style, street) {
   if (style === "precast") return (precast ??= precastPanels());
-  if (!surfaces.has(style)) {
+  const key = street ? "street-" + style : style;
+  if (!surfaces.has(key)) {
     const bark = style === "oak";
     const material = new T.MeshPhongMaterial({
-      map: textureFor(bark ? "oak-bark" : style, true),
+      map: textureFor(bark ? "oak-bark" : key, true),
       side: T.DoubleSide,
       shininess: bark ? 7 : 38,
       specular: bark ? 0x191b16 : 0x565855,
@@ -147,6 +163,35 @@ export function facade(style) {
     };
     // Red holds displacement, green holds the glazing and polished-metal mask.
     material.onBeforeCompile = (shader) => {
+      if (street) {
+        // Street maps have a ground floor below the typical upper floor. Keep
+        // the original per-storey UVs for the relief, room lighting and glass.
+        shader.vertexShader =
+          "varying float elevationTone;\n" +
+          shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+           // All segments of an elevation share this foundation datum, even
+           // when terrain subdivisions differ slightly in orientation.
+           float datum = (modelMatrix * vec4(position, 1.)).y - uv.y * 3.8;
+           elevationTone = fract(sin(floor(datum * 8. + .371) * 19.73) * 2893.1);`,
+          );
+        const mapSample = `
+          vec2 storeyUv = vec2(vMapUv.x, .5 * (fract(max(0., vMapUv.y)) + step(1., vMapUv.y)));
+          vec2 scale = vec2(1., .5);
+          vec4 sampledDiffuseColor = textureGrad(map, storeyUv, dFdx(vMapUv) * scale, dFdy(vMapUv) * scale);
+          sampledDiffuseColor.rgb *= mix(vec3(.89,.84,.79), vec3(1.08,1.09,1.12), elevationTone);
+        `;
+        shader.fragmentShader =
+          "varying float elevationTone;\n" +
+          shader.fragmentShader.replace(
+            "#include <map_fragment>",
+            T.ShaderChunk.map_fragment.replace(
+              "vec4 sampledDiffuseColor = texture2D( map, vMapUv );",
+              mapSample,
+            ),
+          );
+      }
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <specularmap_fragment>",
         T.ShaderChunk.specularmap_fragment.replace(
@@ -154,14 +199,17 @@ export function facade(style) {
           "texelSpecular.g",
         ),
       );
-      if (bays) {
-        // Facade V is measured in storeys above the foundation.
+      if (bays && !street) {
+        // The handcrafted map has one repeated storey. Street maps already
+        // contain their own ground-floor cladding and shaded plinth.
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <map_fragment>",
           `#include <map_fragment>
            float footing = 1.0 - smoothstep(-0.12, 1.05, vMapUv.y);
            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.77, 0.81, 0.85), footing);`,
         );
+      }
+      if (bays) {
         shader.uniforms.nightRooms = nightRooms;
         shader.uniforms.roomMap = entry.windowMap;
         shader.uniforms.glassSky = skyUniforms.zenith;
@@ -178,7 +226,7 @@ export function facade(style) {
           vec2 bay=vMapUv*vec2(${bays}.0,1.);
           vec2 pane=fract(bay);
           vec2 room=floor(bay);
-          float seed=fract(sin(dot(room,vec2(41.73,19.17)))*4387.917);
+          float seed=fract(sin(dot(room,vec2(41.73,19.17))${street ? "+elevationTone*7.21" : ""})*4387.917);
           // Average fine blind slats into a solid shade at street-view distances.
           float filterWidth=max(fwidth(bay.y),.001);
           float shadeLevel=.83-.42*fract(seed*11.27);
@@ -235,12 +283,12 @@ export function facade(style) {
             );
       }
     };
-    material.customProgramCacheKey = () => "campus-facade-" + style;
+    material.customProgramCacheKey = () => "campus-facade-" + key;
     roomMask(entry);
-    surfaces.set(style, entry);
+    surfaces.set(key, entry);
     applyRelief(entry);
   }
-  return surfaces.get(style).material;
+  return surfaces.get(key).material;
 }
 export function signage(
   text,

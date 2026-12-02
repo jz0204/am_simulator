@@ -395,15 +395,6 @@ export function makeTrafficModels(scene) {
       map: signage("AggieSpirit", "#733342", "#fff3da", 512, 64),
     }),
   );
-  const pole = pool(
-    model((b, c) => {
-      c(0, 1.26, 0, 0.042, 0.055, 2.52, silver);
-      b(0, 2.47, 0, 0.46, 0.58, 0.063, "#713444");
-      b(0, 2.5, 0.036, 0.31, 0.24, 0.018, "#ece7d7");
-      b(0, 2.5, -0.036, 0.31, 0.24, 0.018, "#ece7d7");
-    }),
-    100,
-  );
   const signs = new Map();
   const paint = [
     "#d4cdc0",
@@ -519,9 +510,6 @@ export function makeTrafficModels(scene) {
         b.z + Math.cos(b.yaw) * 5.81,
         b.yaw,
       );
-    },
-    stop(x, z, h, yaw) {
-      place(pole, x, h, z, yaw);
     },
     finish() {
       for (const m of layers) {

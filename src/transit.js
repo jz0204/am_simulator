@@ -1,3 +1,4 @@
+import { busControlLines, busControlDelay } from "./traffic-controls.js";
 import { busPose, buildBusLane } from "./bus-path.js";
 import { CollisionGrid, touchesBuilding, overlap } from "./collisions.js";
 
@@ -30,7 +31,7 @@ function scheduledPose(bus, clock) {
 }
 
 export class Transit {
-  constructor(routes) {
+  constructor(routes, controls) {
     this.routes = routes;
     this.buses = [];
     routes.forEach((r, index) => {
@@ -46,6 +47,7 @@ export class Transit {
       r.cumulative = cum;
       r.length = cum[cum.length - 1];
       r.busLane = buildBusLane(r);
+      if (controls) r.controlLines = busControlLines(r, controls);
       r.legs = [];
       r.period = 0;
       r.stops.forEach(([name, x, z, idx], i) => {
@@ -134,9 +136,9 @@ export class Transit {
         }
         let firstA = Infinity,
           firstB = Infinity;
-        for (let u = 0; u < a.preview.length; u++) {
+        for (let u = 0; u < (a.waitingAtLight ? 1 : a.preview.length); u++) {
           const p = a.preview[u];
-          for (let v = 0; v < b.preview.length; v++) {
+          for (let v = 0; v < (b.waitingAtLight ? 1 : b.preview.length); v++) {
             const q = b.preview[v];
             if (
               Math.abs(p.x - q.x) < 12.5 &&
@@ -284,7 +286,9 @@ export class Transit {
         }
         bus.changeLane = undefined;
       }
-      const pose = scheduledPose(bus, clock);
+      let pose = scheduledPose(bus, clock);
+      const hold = busControlDelay(bus, clock, elapsed, pose);
+      if (hold) pose = scheduledPose(bus, clock - hold);
       const { x, z, yaw } = pose;
       bus.mode = 8;
       const moving = elapsed && Math.hypot(x - bus.x, z - bus.z) > 0.001;
@@ -369,6 +373,7 @@ export class Transit {
           if (!offset) bus.passing = null;
         }
       }
+      if (hold) bus.delay = (bus.delay || 0) + hold;
       bus.x = pose.x;
       bus.z = pose.z;
       bus.yaw = yaw;

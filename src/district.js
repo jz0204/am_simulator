@@ -1,6 +1,13 @@
 import * as T from "three";
 import { areaUV, tiles, wallFoot } from "./world.js";
-import { facade } from "./materials.js";
+import { buildingFacade } from "./materials.js";
+
+import {
+  storeyDatum,
+  districtProfile,
+  dressDistrictBuilding,
+  districtTrim,
+} from "./district-architecture.js";
 
 function meshGeometry(vertices, uvs, indices) {
   const g = new T.BufferGeometry();
@@ -122,62 +129,67 @@ export function districtBuildings(scene, buildings, ground, roofMaterials) {
   function build(cell) {
     const group = new T.Group(),
       styles = new Map(),
+      trim = districtTrim(),
       roof = [],
       roofUV = [];
     const tile = tiles[cell.id];
     if (!tile) return group;
     for (const b of cell.items) {
-      if (!styles.has(b.s)) styles.set(b.s, { p: [], uv: [] });
-      const batch = styles.get(b.s);
-      for (const ring of b.r) {
-        let offset = 0;
-        for (let i = 0; i < ring.length; i++) {
-          const [x, z, h] = ring[i],
-            [xx, zz, hh] = ring[(i + 1) % ring.length],
-            y = wallFoot(ground, x, z, xx, zz),
-            yy = y;
-          const a = offset / 11;
-          offset += Math.hypot(x - xx, z - zz);
-          const c = offset / 11;
-          batch.p.push(
-            x,
-            y,
-            z,
-            xx,
-            yy,
-            zz,
-            xx,
-            hh,
-            zz,
-            x,
-            y,
-            z,
-            xx,
-            hh,
-            zz,
-            x,
-            h,
-            z,
-          );
-          batch.uv.push(
-            a,
-            0,
-            c,
-            0,
-            c,
-            (hh - yy) / 3.8,
-            a,
-            0,
-            c,
-            (hh - yy) / 3.8,
-            a,
-            (h - y) / 3.8,
-          );
-        }
-      }
       const rings = b.r.map((r) => r.map(([x, z]) => new T.Vector2(x, -z)));
       const triangles = T.ShapeUtils.triangulateShape(rings[0], rings.slice(1)),
         verts = b.r.flat();
+      const pitched = dressDistrictBuilding(b, ground, trim, triangles);
+      if (!districtProfile(b).simpleWalls) {
+        if (!styles.has(b.s)) styles.set(b.s, { p: [], uv: [] });
+        const batch = styles.get(b.s),
+          datum = storeyDatum(b, ground);
+        for (const ring of b.r) {
+          let offset = 0;
+          for (let i = 0; i < ring.length; i++) {
+            const [x, z, h] = ring[i],
+              [u, v, H] = ring[(i + 1) % ring.length];
+            const foot = wallFoot(ground, x, z, u, v);
+            const first = offset / 11;
+            offset += Math.hypot(u - x, v - z);
+            const last = offset / 11;
+            batch.p.push(
+              x,
+              foot,
+              z,
+              u,
+              foot,
+              v,
+              u,
+              H,
+              v,
+              x,
+              foot,
+              z,
+              u,
+              H,
+              v,
+              x,
+              h,
+              z,
+            );
+            batch.uv.push(
+              first,
+              (foot - datum) / 3.8,
+              last,
+              (foot - datum) / 3.8,
+              last,
+              (H - datum) / 3.8,
+              first,
+              (foot - datum) / 3.8,
+              last,
+              (H - datum) / 3.8,
+              first,
+              (h - datum) / 3.8,
+            );
+          }
+        }
+      }
+      if (pitched) continue;
       for (const tri of triangles)
         for (const n of tri) {
           const [x, z, h] = verts[n];
@@ -186,7 +198,7 @@ export function districtBuildings(scene, buildings, ground, roofMaterials) {
         }
     }
     for (const [style, batch] of styles) {
-      if (!facades.has(style)) facades.set(style, facade(style));
+      if (!facades.has(style)) facades.set(style, buildingFacade(style));
       const m = new T.Mesh(meshGeometry(batch.p, batch.uv), facades.get(style));
       m.castShadow = m.receiveShadow = true;
       group.add(m);
@@ -194,6 +206,7 @@ export function districtBuildings(scene, buildings, ground, roofMaterials) {
     const cap = new T.Mesh(meshGeometry(roof, roofUV), roofMaterials[cell.id]);
     cap.receiveShadow = true;
     group.add(cap);
+    trim.finish(group);
     scene.add(group);
     return group;
   }
@@ -205,8 +218,8 @@ export function districtBuildings(scene, buildings, ground, roofMaterials) {
   return (eye, focus, quality) => {
     if (
       quality === lastQuality &&
-      Math.hypot(eye.x - lastX, eye.z - lastZ) < 170 &&
-      Math.hypot(focus.x - lastFX, focus.z - lastFZ) < 170
+      Math.hypot(eye.x - lastX, eye.z - lastZ) < 80 &&
+      Math.hypot(focus.x - lastFX, focus.z - lastFZ) < 80
     )
       return;
     lastX = eye.x;
@@ -224,6 +237,13 @@ export function districtBuildings(scene, buildings, ground, roofMaterials) {
       if (d < range) {
         c.group ??= build(c);
         c.group.visible = true;
+        for (const part of c.group.userData.fittings || []) {
+          const distance = Math.min(
+            Math.hypot(part.x - eye.x, part.z - eye.z),
+            Math.hypot(part.x - focus.x, part.z - focus.z),
+          );
+          part.mesh.visible = distance < (quality === "mobile" ? 285 : 415);
+        }
       } else if (c.group) {
         c.group.visible = false;
         if (d > range + 900) {

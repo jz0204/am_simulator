@@ -1,3 +1,7 @@
+import { storeyDatum } from "./district-architecture.js";
+import { roadsideFixtures } from "./roadside-fixtures.js";
+import roadsidePosts from "./roadside-posts.json" with { type: "json" };
+import trafficRules from "./traffic-rules.json" with { type: "json" };
 import { campusWater } from "./water.js";
 import { sceneLighting } from "./scene-lighting.js";
 import { campusRoadPaint } from "./road-paint.js";
@@ -13,7 +17,7 @@ import {
   setWindowLight,
   groundGrain,
   setSurfaceQuality,
-  facade,
+  buildingFacade,
   fieldTexture,
 } from "./materials.js";
 import { addLandmarks } from "./architecture.js";
@@ -148,7 +152,7 @@ export async function fetchMap() {
     ids.map((i) => nodes[i]),
     flags,
   ]);
-  data.network = { nodes, ways: area.ways, lanes: area.lanes || {} };
+  data.network = { nodes, ways: area.ways, lanes: area.lanes || {}, trafficRules };
   data.boundary = area.boundary;
   data.routes = routes;
   return data;
@@ -383,7 +387,7 @@ function architecture(scene, data, ground) {
         // Both sides share the same absolute storey grid, including on slopes.
         const u = dist / 11,
           uu = (dist + L) / 11,
-          level = Math.min(y, yy);
+          level = floor ?? storeyDatum(b, ground);
         batch.p.push(
           x,
           y,
@@ -446,7 +450,7 @@ function architecture(scene, data, ground) {
     }
   }
   for (const [style, b] of batches)
-    addSurface(scene, geometry(b.p, b.uv), facade(style));
+    addSurface(scene, geometry(b.p, b.uv), buildingFacade(style));
   const copingMaterial = new T.MeshLambertMaterial({
     color: 0xc7bca8,
     side: T.DoubleSide,
@@ -558,7 +562,7 @@ function architecture(scene, data, ground) {
   };
   return { blocked, buildingAt, updateCoping };
 }
-function streetDetails(scene, data, ground, lighting) {
+function streetDetails(scene, data, ground, lighting, graph) {
   const groups = new Map(),
     obj = new T.Object3D();
   function add(kind, x, y, z, w, h, d, color, rot = 0) {
@@ -571,11 +575,16 @@ function streetDetails(scene, data, ground, lighting) {
       .get(kind)
       .push({ x, z, matrix: obj.matrix.clone(), color: new T.Color(color) });
   }
+  const inTravelLane = (x, z) => graph.nearby(x, z, 20).some(
+    ({ e, d }) => e.kind > 0 && d < e.halfWidth + 0.45,
+  );
   function lamp(x, z) {
+    if (inTravelLane(x, z)) return;
     add("lamp", x, ground(x, z), z, 1, 1, 1, "#ffffff");
     lighting.addLamp(x, z);
   }
   function bench(x, z, rot = 0) {
+    if (inTravelLane(x, z)) return;
     add("bench", x, ground(x, z), z, 1, 1, 1, "#ffffff", rot);
   }
   for (const [type, x, z] of data.fixtures) {
@@ -586,21 +595,6 @@ function streetDetails(scene, data, ground, lighting) {
     }
     if (type === "waste_basket") add("basket", x, y, z, 1, 1, 1, "#ffffff");
     if (type === "fire_hydrant") add("hydrant", x, y, z, 1, 1, 1, "#ffffff");
-    if (type === "traffic_signals") {
-      add("c", x, y + 2.6, z, 0.11, 5.2, 0.11, "#747973");
-      add("b", x, y + 5, z, 0.35, 1.05, 0.3, "#b09951");
-      for (let j = 0; j < 3; j++)
-        add(
-          "b",
-          x,
-          y + 5.34 - j * 0.32,
-          z + 0.16,
-          0.22,
-          0.22,
-          0.055,
-          ["#aa564d", "#9b8449", "#59816b"][j],
-        );
-    }
     if (type === "drinking_water") {
       add("b", x, y + 0.46, z, 0.35, 0.92, 0.32, "#808a83");
       add("c", x, y + 0.94, z, 0.42, 0.075, 0.42, "#acb2a8");
@@ -608,19 +602,6 @@ function streetDetails(scene, data, ground, lighting) {
     if (type === "street_lamp") lamp(x, z);
     if (type === "bench") bench(x, z);
     if (type === "flagpole") add("c", x, y + 5.8, z, 0.1, 11.6, 0.1, "#a4a49c");
-    if (type === "bus_stop" || type === "stop") {
-      add("c", x, y + 1.35, z, 0.045, 2.7, 0.045, "#91958a");
-      add(
-        "b",
-        x,
-        y + 2.55,
-        z,
-        0.48,
-        0.55,
-        0.035,
-        type === "stop" ? "#a2443c" : "#793f4b",
-      );
-    }
     if (type === "bicycle_parking") {
       for (let k = -2; k <= 2; k++) {
         const postX = x + k * 0.72,
@@ -770,6 +751,7 @@ export async function createCampus(
   profile,
   invalidate,
   sky,
+  graph,
 ) {
   const scene = new T.Group();
   world.add(scene);
@@ -946,8 +928,8 @@ export async function createCampus(
   addRudder(landmarks, data, ground);
   const williams = addWilliams(landmarks, data, ground);
   const updateExteriors = campusExteriors(scene, data, ground);
-  const updateFixtures = streetDetails(scene, data, ground, lighting);
-  const updatePaint = campusRoadPaint(scene, data, ground, lighting);
+  const updateFixtures = streetDetails(scene, data, ground, lighting, graph);
+  const updatePaint = campusRoadPaint(scene, data, ground, lighting, graph.controls);
   const updateCars = parkedCars(scene, data.cars, ground);
   const { fieldY, updateSeating, portico } = addLandmarks(
     scene,
@@ -977,7 +959,8 @@ export async function createCampus(
     !onField(x, z) &&
     (northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) ||
       bushPlazaBlocked(x, z) || wallMonumentBlocked(x, z) || buildingBlocked(x, z));
-  const updateView = (p, focus, walking, quality) => {
+  const updateSignals = roadsideFixtures(scene, ground, graph.controls, roadsidePosts, blocked);
+  const updateView = (p, focus, walking, quality, clock = 0) => {
     museum.visible = nearMuseum(p) || nearMuseum(focus);
     if (museum.visible) {
       if (!museum.children.length) {
@@ -1007,6 +990,7 @@ export async function createCampus(
       updateCoping(p, quality);
       updateCars?.(p, focus, altitude, quality);
       updateFixtures(p, altitude, quality);
+      updateSignals(p, altitude, quality, clock);
       updatePaint(p, quality);
       updatePlaza(p, focus, walking, quality, photography.photo.value !== null);
     }
