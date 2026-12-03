@@ -1,11 +1,10 @@
+import { RemoteMotion } from "./remote-motion.js";
 import { CollisionGrid } from "./collisions.js";
 import { fallPose } from "./impact.js";
 import * as T from "three";
 import { createPlayer } from "./player.js";
 import { FOOT, SCOOTER } from "./mobility.js";
 
-const blendAngle = (a, b, t) =>
-  a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 const rounded = (x, scale = 10) => Math.round(x * scale) / scale;
 const colors = ["#344b6b", "#4c6243", "#74394d", "#8b6148", "#53577c"];
 function skin(scene, id, name, look) {
@@ -77,10 +76,10 @@ export class SharedWorld {
         : []),
     ];
   }
-  update(dt) {
+  update(dt, now = performance.now()) {
+    this.animating = false;
     const s = this.sim,
-      members = s.room?.members || new Map(),
-      alpha = 1 - Math.exp(-Math.max(0.016, dt) * 15);
+      members = s.room?.members || new Map();
     this.playerGrid.clear();
     if (!members.size && !this.people.size) return;
     for (const [id, p] of this.people)
@@ -98,12 +97,9 @@ export class SharedWorld {
           m.dispose();
         }
       }
-    for (const {
-      id,
-      name,
-      look,
-      pose: [x, z, yaw, rideFlag, pitch, roll, height, tuck],
-    } of members.values()) {
+    for (const member of members.values()) {
+      const { id, name, look, pose, stamp, spawn } = member;
+      const [x, z, yaw, rideFlag] = pose;
       // Three.js skips a subtree only when visible is the boolean false.
       const riding = rideFlag === 1;
       let p = this.people.get(id);
@@ -122,15 +118,18 @@ export class SharedWorld {
         };
         this.people.set(id, p);
       }
-      const oldX = p.x,
-        oldZ = p.z,
-        t = Math.hypot(p.x - x, p.z - z) > 18 ? 1 : alpha;
-      p.x += (x - p.x) * t;
-      p.z += (z - p.z) * t;
-      p.visualYaw = blendAngle(p.visualYaw, yaw, t);
+      const oldX = p.x, oldZ = p.z;
+      p.motion ??= new RemoteMotion();
+      let jumped = false;
+      if (p.lastMember !== member || stamp === undefined) {
+        jumped = p.motion.receive(pose, stamp, spawn, now);
+        p.lastMember = member;
+      }
+      const moving = p.motion.sample(dt, p);
+      const dx = jumped ? 0 : p.x - oldX, dz = jumped ? 0 : p.z - oldZ;
       p.yaw = p.visualYaw + Math.PI;
-      p.vx = (p.x - oldX) / Math.max(0.016, dt);
-      p.vz = (p.z - oldZ) / Math.max(0.016, dt);
+      p.vx = dt > 0 ? dx / dt : 0;
+      p.vz = dt > 0 ? dz / dt : 0;
       if (s.room?.role === "host")
         p.onImpulse ??= (...args) => s.room.pushPlayer(id, args);
       else p.onImpulse = null;
@@ -138,7 +137,7 @@ export class SharedWorld {
         p.name = name;
         p.avatar?.setName(name);
       }
-      p.airHeight = height || 0;
+      p.airHeight = p.lean?.height || 0;
       p.mode = riding ? SCOOTER : FOOT;
       this.playerGrid.add(p);
       const eye = s.camera.position;
@@ -149,9 +148,9 @@ export class SharedWorld {
       }
       p.avatar ??= skin(s.scene, id, name, look);
       // Once interpolation settles, keep the standing rig exactly as drawn.
-      const settled = Math.abs(p.x-x)+Math.abs(p.z-z)+Math.abs(blendAngle(p.visualYaw,yaw,1)-p.visualYaw) < 0.0001;
-      const idle = settled && pitch === undefined && p.mode === p.drawnMode;
+      const idle = !moving && !jumped && !dx && !dz && p.mode === p.drawnMode;
       if (idle && p.wasIdle && !p.settling && p.avatar.root.visible) continue;
+      this.animating = true;
       p.drawnMode = p.mode;
       p.wasIdle = idle;
       p.position.set(p.x, s.campus.walkHeight(p.x, p.z), p.z);
@@ -159,10 +158,10 @@ export class SharedWorld {
       p.settling = p.avatar.pose(
         p.position,
         p.visualYaw,
-        Math.hypot(p.x - oldX, p.z - oldZ),
+        Math.hypot(dx, dz),
         riding,
         0,
-        pitch === undefined ? null : { pitch, roll, height, tuck },
+        p.lean,
         0, dt,
       );
     }

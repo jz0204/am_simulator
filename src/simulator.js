@@ -461,6 +461,7 @@ export class Simulator {
     this.steering = 0;
     [x, z] = this.safePosition(x, z);
     this.footVX = this.footVZ = 0;
+    this.spawnSerial = (this.spawnSerial || 0) + 1;
     this.player.set(x, this.campus.walkHeight(x, z), z);
     this.yaw = -Math.atan2(lookX - x, z - lookZ);
     this.avatarYaw = this.yaw;
@@ -818,10 +819,11 @@ export class Simulator {
     this.shared.update(0);
     this.invalidate();
   }
-  simulate(dt) {
+  simulate(dt, viewDt = dt) {
     const a = this.activity,
       p = this.player;
-    this.shared.update(dt);
+    this.shared.update(viewDt);
+    if (this.shared.animating) this.dirty = true;
     a.localBody.grace = Math.max(0, (a.localBody.grace || 0) - dt);
     this.recovery = Math.max(0, (this.recovery || 0) - dt);
     if (a.localBody.flight) {
@@ -881,7 +883,7 @@ export class Simulator {
   }
   scheduleActivity() {
     if (
-      (this.trip || this.activityEnabled || this.room?.members.size) &&
+      (this.trip || this.activityEnabled) &&
       !document.hidden
     ) {
       const delay = this.panel
@@ -1157,6 +1159,7 @@ export class Simulator {
         this.runCountdown || (this.panel && this.trip?.status === "active")
           ? 0
           : simDt,
+        simDt,
       );
       this.classTick?.(time);
       if (this.panel) {
@@ -1209,7 +1212,7 @@ export class Simulator {
         } else damped = this.controls.update(dt);
       }
       const continuous = Boolean(
-        this.kickUntil ||
+        this.shared.animating || this.kickUntil ||
           this.transition ||
           hasInput ||
           Math.hypot(this.footVX, this.footVZ) >= 0.05 ||

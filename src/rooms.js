@@ -127,6 +127,7 @@ export class CampusRoom {
         this.connections.delete(c.peer);
         this.members.delete(c.peer);
         this.races.leave(c.peer);
+        this.sim.invalidate();
         this.emit();
       };
       c.on("close", drop);
@@ -163,9 +164,12 @@ export class CampusRoom {
           id: c.peer,
           name: nameFor(msg.name),
           pose: msg.pose,
+          stamp: Number.isSafeInteger(msg.stamp) ? msg.stamp : undefined,
+          spawn: Number.isSafeInteger(msg.spawn) ? msg.spawn : undefined,
           look: playerLook(msg.look),
           available: msg.available === true,
         });
+        if (isNew || !Number.isSafeInteger(msg.stamp) || member?.stamp !== msg.stamp) this.sim.invalidate();
         if (isNew) this.emit();
       });
       c.lastSeen = () => last;
@@ -237,6 +241,8 @@ export class CampusRoom {
               id: p.id,
               name: nameFor(p.name),
               pose: p.pose,
+              stamp: Number.isSafeInteger(p.stamp) ? p.stamp : undefined,
+              spawn: Number.isSafeInteger(p.spawn) ? p.spawn : undefined,
               look: playerLook(p.look),
               available: p.available === true,
             });
@@ -304,9 +310,19 @@ export class CampusRoom {
       if (id !== except && Math.hypot(p.pose[0] - x, p.pose[1] - z) < 60)
         this.connections.get(id)?.send({ type: "sound", sound, x, z });
   }
+  localPresence() {
+    const pose = this.sim.roomPose(), spawn = this.sim.spawnSerial || 0;
+    const key = JSON.stringify([spawn, pose]);
+    if (this.poseKey !== key) {
+      this.poseKey = key;
+      this.poseStamp = Math.max((this.poseStamp || 0) + 1, Math.round(performance.now()));
+    }
+    return { available: this.available(), name: this.name, look: this.sim.look,
+      pose, stamp: this.poseStamp, spawn };
+  }
   sendPose(c) {
     if (!c?.open) return;
-    const message = { available: this.available(), name: this.name, pose: this.sim.roomPose(), look: this.sim.look };
+    const message = this.localPresence();
     this.sendPresence(c, message, JSON.stringify(message));
   }
   sendPresence(c, message, key) {
@@ -329,13 +345,7 @@ export class CampusRoom {
     this.races.tick();
     if (!this.connections.size) return;
     const players = [
-      {
-        id: this.id,
-        name: this.name,
-        available: this.available(),
-        pose: this.sim.roomPose(),
-        look: this.sim.look,
-      },
+      { id: this.id, ...this.localPresence() },
       ...this.members.values(),
     ];
     const message = { type: "state", players };
@@ -349,7 +359,7 @@ export class CampusRoom {
       if (!c.open || !player || c.bufferSize > 1) continue;
       this.sendPresence(c, message, key);
     }
-    if (this.members.size) this.sim.invalidate();
+
   }
   retry() {
     this.disconnect();
