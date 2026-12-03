@@ -29,12 +29,15 @@ export function setupRaceUI(sim) {
       } else if (race.phase === "running") {
         title = "Racing " + title + " · " + classes[race.course].room;
       } else title = "Starting race with " + title;
-    } else if (notice && Date.now() < noticeUntil) {
-      title = notice;
-      secondary = "Dismiss";
-    } else if (room.available() && target) {
-      title = target.name;
-      primary = "Challenge to race";
+    } else {
+      if (notice && Date.now() < noticeUntil) {
+        title = notice;
+        secondary = "Dismiss";
+      }
+      if (room.available() && target) {
+        primary = title ? "Challenge " + target.name : "Challenge to race";
+        if (!title) title = "Nearby Aggie · " + target.name;
+      }
     }
     const key = JSON.stringify([title, primary, secondary]);
     if (key === lastDraw) return;
@@ -125,7 +128,7 @@ export function setupRaceUI(sim) {
       }
       race.phase = "accepted";
       room.raceAction("accept", race.token);
-    } else if (!race && room.available() && target) {
+    } else if (!race && room.available() && visible(room.members.get(target?.id))) {
       race = {
         token: crypto.randomUUID(),
         phase: "offered",
