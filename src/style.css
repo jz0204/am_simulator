@@ -2474,3 +2474,51 @@ body.booting #scene {
   color: #322619;
   background: #f1d59d;
 }
+
+.height-label { display: none; }
+#flight-height:not([hidden]) {
+  display: flex;
+  gap: 5px;
+  pointer-events: auto;
+}
+#flight-height button {
+  min-width: 54px;
+  min-height: 46px;
+  padding: 0 10px;
+  color: #fff7e6;
+  background: #382c29eb;
+  border: 1px solid #f6dec294;
+  border-radius: 8px;
+  font-weight: 650;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#flight-height button:active { background: #713848; }
+#flight-height .ico { display: none; }
+#flight-height .height-label { display: inline; }
+@media (pointer: coarse) and (max-width: 620px) {
+  .touch-flight .place-card {
+    bottom: max(16px, env(safe-area-inset-bottom));
+    right: max(15px, env(safe-area-inset-right));
+  }
+}
+
+@media (max-width: 620px) {
+  .touch-flight .minimap { min-width: 44px; min-height: 44px; }
+}
+@media (min-width: 621px) {
+  .touch-flight #flight-height { margin-inline-start: auto; }
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .touch-flight .camera-tools { flex-direction: row; top: 55px; }
+  .touch-flight .compass { display: none; }
+}
+@media (orientation: landscape) and (max-height: 420px) and (max-width: 620px) {
+  .touch-flight .minimap { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); }
+  .touch-flight .place-card {
+    left: max(130px, env(safe-area-inset-left));
+    right: calc(max(15px, env(safe-area-inset-right)) + 56px);
+    max-width: none;
+  }
+}

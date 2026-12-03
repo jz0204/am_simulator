@@ -29,17 +29,19 @@ export class LowResolutionFinish {
           float low=min(yc,min(min(y.x,y.y),min(y.z,y.w)));
           float high=max(yc,max(max(y.x,y.y),max(y.z,y.w)));
           float range=high-low;
-          if(range>max(.045,high*.10)){
-            // Search along the contour so a long straight sill stays crisp.
-            vec2 tangent=vec2(-(y.x+y.y-y.z-y.w),y.y+y.w-y.x-y.z);
-            tangent=clamp(tangent/(min(abs(tangent.x),abs(tangent.y))+.035),-3.,3.)*texel;
-            vec3 blend=.5*(texture2D(frame,screenUV+tangent*.32).rgb+
+          // Isolated details such as mullions and distant signs have no
+          // consistent contour. Smoothing those removes their only dark pixel.
+          vec2 tangent=vec2(-(y.x+y.y-y.z-y.w),y.y+y.w-y.x-y.z);
+          float coherence=max(abs(tangent.x),abs(tangent.y))/max(.001,2.*range);
+          if(range>max(.045,high*.10) && coherence>.32){
+            tangent=clamp(tangent/(min(abs(tangent.x),abs(tangent.y))+.035),-2.,2.)*texel;
+            vec3 along=.5*(texture2D(frame,screenUV+tangent*.32).rgb+
                            texture2D(frame,screenUV-tangent*.32).rgb);
-            center=mix(center,blend,.86);
-          }else{
-            float detail=clamp(.22*(yc-dot(y,vec4(.25))),-.015,.015);
-            center+=clamp(detail,low-yc,high-yc);
+            center=mix(center,along,.55*smoothstep(.32,.85,coherence));
           }
+          float sharpen=clamp(.38*(yc-dot(y,vec4(.25))),-.035,.035);
+          float filtered=luma(center);
+          center+=clamp(sharpen,low-filtered,high-filtered);
           gl_FragColor=vec4(center,1.);
         }`,
     });

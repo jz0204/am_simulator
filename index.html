@@ -250,9 +250,9 @@
         <button id="fly-mode" class="fly-mode" title="Fly over campus (U)" aria-pressed="false" hidden>Fly</button>
         <div class="tool-stack">
           <button id="zoom-in" aria-label="Zoom in" title="Zoom in">
-            <i data-icon="plus"></i></button
+            <i data-icon="plus"></i><span class="height-label" aria-hidden="true">↑ Up</span></button
           ><button id="zoom-out" aria-label="Zoom out" title="Zoom out">
-            <i data-icon="minus"></i></button
+            <i data-icon="minus"></i><span class="height-label" aria-hidden="true">↓ Down</span></button
           ><button
             id="recenter"
             aria-label="Recenter on landmark"
@@ -288,6 +288,7 @@
           </button>
           <button class="walk-button" id="player-kick" title="Kick (K)" hidden>Kick</button>
           <button class="walk-button" id="scooter-bell" title="Ring bell (J)" hidden>Bell</button>
+          <div id="flight-height" role="group" aria-label="Flight altitude" hidden></div>
           <div class="place-pager">
             <button
               id="previous"
@@ -474,7 +475,7 @@
         <dl>
           <div><dt>Take off / return</dt><dd>U or Fly · free exploration only</dd></div>
           <div><dt>Move and look</dt><dd>W A S D and mouse, or touch pad and swipe</dd></div>
-          <div><dt>Rise / descend</dt><dd>Space / Shift, or the + / − buttons</dd></div>
+          <div><dt>Rise / descend</dt><dd>Hold Space / Shift, or hold Up / Down on touchscreens</dd></div>
         </dl>
         <h3>On a scooter</h3>
         <dl>

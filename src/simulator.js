@@ -343,6 +343,10 @@ export class Simulator {
     });
   }
   clearInput() {
+    if (this.flyover) {
+      this.flyover.pointers.clear();
+      this.flyover.climbSpeed = this.flyover.nudge = 0;
+    }
     this.steering = 0;
     this.footVX = this.footVZ = 0;
     this.scooterSpeed = 0;
@@ -553,7 +557,10 @@ export class Simulator {
     this.riding = false;
     this.kickUntil = 0;
     this.avatar.pose(this.player, this.avatarYaw, 0, false, 0, null);
-    this.flyover = { focus: this.player.clone(), height: 95, pitch: this.pitch, yaw: this.yaw };
+    this.flyover = {
+      focus: this.player.clone(), height: 95, pitch: this.pitch, yaw: this.yaw,
+      pointers: new Map(), climbSpeed: 0, nudge: 0,
+    };
     this.pitch = 0.78;
     this.updateFlyover(0,0,0,0,0);
     this.onRideChange?.();
@@ -573,8 +580,26 @@ export class Simulator {
     const flight = this.flyover, point = flight.focus;
     this.yaw += turn * dt * 1.4;
     this.pitch = clamp(this.pitch - pitch * dt, -0.55, 1.5);
-    const vertical = Number(this.keys.has(" ")) - Number(this.keys.has("shift"));
-    flight.height = clamp(flight.height + vertical * dt * 85, 30, 600);
+    let up = this.keys.has(" "), down = this.keys.has("shift");
+    for (const direction of flight.pointers.values()) {
+      if (direction > 0) up = true;
+      else down = true;
+    }
+    const step = Math.min(dt, 0.1);
+    const pulse = Math.sign(flight.nudge) * Math.min(step, Math.abs(flight.nudge));
+    flight.nudge -= pulse;
+    const axis = up || down ? Number(up) - Number(down) : step ? pulse / step : 0;
+    const targetSpeed = axis * 85;
+    const response = axis ? 5.8 : 11;
+    const difference = flight.climbSpeed - targetSpeed;
+    const decay = -Math.expm1(-response * step);
+    // Integrate the velocity curve over the frame, including its braking tail.
+    const climb = targetSpeed * step + difference * decay / response;
+    flight.height = clamp(flight.height + climb, 30, 600);
+    flight.climbSpeed -= difference * decay;
+    if (Math.abs(flight.climbSpeed) < .05 ||
+        (flight.height === 30 && flight.climbSpeed < 0) ||
+        (flight.height === 600 && flight.climbSpeed > 0)) flight.climbSpeed = 0;
     const speed = clamp(flight.height * 0.85, 35, 170);
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     point.x = clamp(point.x + (dx*cos - dz*sin)*speed*dt, bounds.west+3, bounds.east-3);
@@ -584,7 +609,7 @@ export class Simulator {
     this.camera.position.set(point.x, y, point.z);
     const horizontal = Math.cos(this.pitch);
     this.camera.lookAt(point.x-sin*horizontal, y-Math.sin(this.pitch), point.z-cos*horizontal);
-    if (dx || dz || turn || pitch || vertical) this.invalidate();
+    if (dx || dz || turn || pitch || climb) this.invalidate();
   }
   switchMode() {
     this.endFlyover();
@@ -1018,7 +1043,7 @@ export class Simulator {
   }
   zoom(scale) {
     if (this.flyover) {
-      this.flyover.height = clamp(this.flyover.height / scale, 30, 600);
+      this.flyover.nudge = scale < 1 ? .15 : -.15;
       this.invalidate();
       return;
     }
@@ -1173,6 +1198,7 @@ export class Simulator {
       const hasInput =
         (this.keys.size > 0 &&
           (this.flyover || !(this.keys.size === 1 && this.keys.has("shift")))) ||
+        Boolean(this.flyover?.pointers.size || this.flyover?.nudge || this.flyover?.climbSpeed) ||
         this.stick.x !== 0 ||
         this.stick.z !== 0;
       let damped = false;
@@ -1368,8 +1394,14 @@ export class Simulator {
       return;
     }
     let next = this.motionRatio;
-    if (this.activeFrames >= 10 && this.frameAverage > 21)
-      next = Math.max(0.75, next - 0.2);
+    const lowPhone = this.touch && this.profile === "mobile";
+    // Preserve one scene sample per CSS pixel while frame times allow it.
+    // Keep a cheaper fallback for sustained stalls and a separate recovery threshold.
+    const floor = lowPhone ? (this.frameAverage > 40 ? 0.85 : 1) : 0.75;
+    if (this.activeFrames >= 12 && this.frameAverage > 21 && next > floor)
+      next = Math.max(floor, next - 0.15);
+    if (lowPhone && this.activeFrames >= 45 && this.frameAverage < 30 && next < 1)
+      next = 1;
     if (this.activeFrames >= 45 && this.frameAverage < 17.8)
       next = Math.min(1.65, next + 0.125);
     if (next === this.motionRatio) return;

@@ -329,6 +329,15 @@ function updateMode() {
     ? "<kbd>Esc</kbd> Release mouse"
     : "<kbd>Enter</kbd> Mouse look";
   const flying = Boolean(sim.flyover), fly = $("fly-mode");
+  const heightPad = $("flight-height");
+  const touchFlight = flying && sim.touch;
+  document.body.classList.toggle("touch-flight", touchFlight);
+  const host = touchFlight ? heightPad : $("recenter").parentElement;
+  if ($("zoom-in").parentElement !== host) {
+    for (const id of ["zoom-in", "zoom-out"])
+      host.insertBefore($(id), touchFlight ? null : $("recenter"));
+  }
+  heightPad.hidden = !touchFlight;
   fly.hidden = Boolean(sim.flat || sim.trip || sim.runCountdown);
   fly.textContent = flying ? "Return" : "Fly";
   fly.title = flying ? "Return to your Aggie (U)" : "Fly over campus (U)";
@@ -360,7 +369,7 @@ function updateMode() {
       : "Orbit view";
   $("status-hints").innerHTML = sim.flat
     ? "<span>Drag to pan</span><span>Scroll to zoom</span>"
-    : flying ? (sim.touch ? "<span>Drag to look · pad to fly · + / − height</span>" : "<span>W A S D to fly</span><span>Space to rise · Shift to descend</span>") : riding
+    : flying ? (sim.touch ? "<span>Drag to look · pad to fly · hold Up / Down</span>" : "<span>W A S D to fly</span><span>Space to rise · Shift to descend</span>") : riding
       ? "<span>W / S throttle</span><span>A / D steer</span><span>Space brake</span>" +
         (sim.touch ? "" : "<span>" + mouseHint + "</span>")
       : walking
@@ -376,7 +385,7 @@ function updateMode() {
     $(id).setAttribute("aria-label", label);
   }
   gate.hidden =
-    !walking ||
+    flying || !walking ||
     !sim.player ||
     Math.hypot(sim.player.x - 175.4, sim.player.z - 416.9) > 218;
 }
@@ -586,8 +595,27 @@ $("open-map").onclick = () => openDialog("map-dialog");
 $("help").onclick = () => openDialog("controls-dialog");
 $("credits").onclick = () => openDialog("credits-dialog");
 $("place-search").oninput = (e) => guide(e.target.value);
-$("zoom-in").onclick = () => sim?.zoom(0.78);
-$("zoom-out").onclick = () => sim?.zoom(1.28);
+for (const [id, direction, scale] of [["zoom-in", 1, 0.78], ["zoom-out", -1, 1.28]]) {
+  const button = $(id);
+  button.onpointerdown = (event) => {
+    if (!sim?.flyover || event.button !== 0) return;
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    sim.flyover.pointers.set(event.pointerId, direction);
+    sim.flyover.nudge = direction * .08;
+    sim.invalidate();
+  };
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = (event) => {
+    const flight = sim?.flyover;
+    if (flight?.pointers.delete(event.pointerId) && event.type !== "pointerup")
+      flight.nudge = 0;
+  };
+  button.onclick = (event) => {
+    // Pointer presses already drive the flight loop. Keyboard shortcuts and
+    // assistive click actions request a brief climb through the same motion.
+    if (!sim?.flyover || event.detail === 0) sim?.zoom(scale);
+  };
+}
 $("north").onclick = () => sim?.north();
 $("recenter").onclick = () => sim?.visit(places[index]);
 $("show-pins").onchange = (e) => {

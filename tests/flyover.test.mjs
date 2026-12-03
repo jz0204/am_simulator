@@ -26,6 +26,41 @@ test("flyover moves the camera above rooftops and returns to the original player
   }
 });
 
+test("holding flight altitude eases in, coasts to rest, and clears on interruption", () => {
+  function fly(fps) {
+    const sim = Object.assign(Object.create(Simulator.prototype), {
+      player: new Vector3(), camera: new PerspectiveCamera(),
+      keys: new Set(), stick: { x: 0, z: 0 }, activity: { localBody: {} },
+      walking: true, yaw: 0, pitch: 0, avatar: { pose() {} }, invalidate() {},
+      campus: { ground: () => 0, roofAt: () => 0 },
+    });
+    sim.toggleFlyover();
+    const flight = sim.flyover;
+    const advance = () => sim.updateFlyover(1 / fps, 0, 0, 0, 0);
+    flight.pointers.set(7, 1);
+    advance();
+    assert.ok(flight.height > 95 && flight.height < 95 + 85 / fps);
+    for (let i = 1; i < fps; i++) advance();
+    const released = flight.height;
+    flight.pointers.clear();
+    for (let i = 0; i < fps; i++) advance();
+    assert.ok(flight.height > released && flight.height < released + 9);
+    assert.equal(flight.climbSpeed, 0);
+    const resting = flight.height;
+    flight.pointers.set(7, -1);
+    for (let i = 0; i < fps * 3; i++) advance();
+    assert.equal(flight.height, 30);
+    assert.equal(flight.climbSpeed, 0);
+    sim.zoom(.78);
+    sim.clearInput();
+    advance();
+    assert.equal(flight.height, 30);
+    assert.equal(flight.pointers.size, 0);
+    return resting;
+  }
+  assert.ok(Math.abs(fly(30) - fly(60)) < .01);
+});
+
 test("observer passes boolean visibility for a peer mounting and dismounting in motion", () => {
   const member={id:"aggie",name:"Aggie",pose:[10,20,0,0]};
   const world=new SharedWorld({room:{members:new Map([["aggie",member]])},walking:true,
