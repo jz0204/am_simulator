@@ -9,6 +9,26 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 
+def academic_court(image):
+    """Replace the outdated central planting outline with the two Sully tree beds."""
+    # Local metres across and in front of the monument on tile 90 (400 m square).
+    zz, xx = np.mgrid[:image.height, :image.width]
+    dx = (xx + 0.5) * 400 / image.width - 84.89
+    dz = -400 + (zz + 0.5) * 400 / image.height + 206.44
+    angle = 0.69 - np.pi / 2
+    u = np.cos(angle) * dx - np.sin(angle) * dz
+    v = np.sin(angle) * dx + np.cos(angle) * dz
+    patch = (np.abs(u) < 12.15) & (v > -10.7) & (v < 5.4)
+    distance = (np.hypot((np.abs(u)-7.5)/3.65, (v+1.4)/2.85) - 1) * 2.85
+    walk = np.clip(0.5 + distance / (400/image.width), 0, 1)
+    rgba = np.array(image)
+    rgba[patch, 0] = np.rint(255 * walk[patch])
+    rgba[patch, 1] = 255 - rgba[patch, 0]
+    rgba[patch, 2] = 0
+    rgba[patch, 3] = np.rint(np.clip(182 + 24*distance[patch], 128, 255))
+    return Image.fromarray(rgba)
+
+
 def bake_pavement(folder):
     size, halo, cols, rows = 1024, 12, 16, 22
     full = slice(halo, -halo)
@@ -73,6 +93,8 @@ def bake_pavement(folder):
         # precision through the premultiplied Canvas backing store on phones.
         image = Image.open(file).convert("RGB")
         image.putalpha(Image.fromarray(alpha))
+        if index == 90:
+            image = academic_court(image)
         image.save(file, compress_level=7)
 
 

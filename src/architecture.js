@@ -447,18 +447,17 @@ const landingX = -17.65,
   risers = 15,
   tread = 0.34;
 const firstStep = landingX - risers * tread,
-  columnBays = [-7.7, -4.6, -1.55, 1.55, 4.6, 7.7];
+  columnBays = [-8.05, -2.68, 2.68, 8.05];
 function academic(scene, ground) {
   const m = new Model(),
     copper = "#8b9e8c",
     stone = "#d5c4a4";
   m.box(0, 16.9, 0, 24.8, 0.8, 76, "#b7a892");
-  for (const s of [-1, 1]) {
-    const roof = new T.ConeGeometry(1, 3.6, 4);
-    roof.rotateY(Math.PI / 4);
-    roof.scale(17, 1, 24);
-    m.add(roof, [0, 18.9, s * 22], "#986b57");
-  }
+  // The dome rises from a stepped, square attic above two flat-roofed wings.
+  m.box(0, 17.75, 0, 23.4, 1.15, 24.8, stone);
+  m.box(0, 18.36, 0, 24.0, 0.21, 25.4, trim);
+  m.box(0, 18.97, 0, 20.7, 1.03, 21.7, stone);
+  m.box(0, 19.55, 0, 21.4, 0.2, 22.45, trim);
   m.cyl(0, 19.1, 0, 9.2, 9.5, 4.3, stone, 32);
   m.cyl(0, 21.2, 0, 10.1, 10.0, 0.75, trim, 32);
   m.cyl(0, 22.6, 0, 8.5, 8.6, 2.8, "#697a77", 40);
@@ -496,9 +495,7 @@ function academic(scene, ground) {
       );
     }
   }
-  m.cyl(0, 34.0, 0, 1.65, 1.8, 2, copper);
-  m.cyl(0, 35.7, 0, 0.2, 1.9, 1.6, copper);
-  m.cyl(0, 37.0, 0, 0.07, 0.12, 1.5, metal);
+  m.cyl(0, 33.22, 0, 1.22, 1.52, 0.28, copper, 24);
   m.box(-13.9, 1.3, 0, 7.5, 2.6, 19, stone);
   for (let i = 0; i < risers; i++) {
     const x = firstStep + (i + 0.5) * tread,
@@ -538,6 +535,10 @@ function academic(scene, ground) {
       m.cyl(-15.8, yy, z, ra, rb, h, stone, 32);
     m.cutStone(-15.8, 2.8, z, 2, 0.65, 2, trim);
     m.cutStone(-15.8, 14.2, z, 2.15, 0.85, 2.15, trim);
+    for (const side of [-1, 1]) {
+      const spiral = new T.TorusGeometry(0.31, 0.09, 6, 16);
+      m.add(spiral, [-16.84, 14.13, z + side * 0.73], "#cab797", [0, -Math.PI / 2, 0]);
+    }
   }
   m.cutStone(-13.4, 15.0, 0, 7.4, 1.4, 19.8, stone);
   m.cutStone(-13.4, 15.75, 0, 8.1, 0.45, 20.8, trim);
@@ -556,6 +557,8 @@ function academic(scene, ground) {
   );
   pediment.computeVertexNormals();
   m.add(pediment, [0, 0, 0], "#cabc9e");
+  m.add(new T.CircleGeometry(0.47, 24), [-17.64, 17.66, 0], "#474740", [0,-Math.PI/2,0]);
+  m.add(new T.TorusGeometry(0.5, 0.105, 8, 24), [-17.69, 17.66, 0], trim, [0,-Math.PI/2,0]);
   for (let side of [-1, 1]) {
     const slope = side * Math.atan2(3.3, 10.5);
     for (const [x, y, depth, height] of [

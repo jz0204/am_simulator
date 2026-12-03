@@ -114,6 +114,7 @@ export function campusExteriors(scene, data, ground) {
     if (
       b.soffit !== undefined ||
       b.customExterior ||
+      b.n === "Academic Building" ||
       b.n === "Kyle Field" ||
       b.n === "Reed Arena"
     )
@@ -230,9 +231,14 @@ export function campusExteriors(scene, data, ground) {
             (w.b.n && w.doors?.length)),
       ),
     );
-  for (const [kind, path] of data.detail.curbs)
+  for (const [kind, path] of data.detail.curbs) {
+    // The survey traced the flush Military Walk seal as a raised kerb.
+    if (kind === 2 && path.every(([x, z]) => (x - 31.4)**2 + (z + 159.5)**2 < 2.5**2)) continue;
+    // The signed pavement mask now borders the paired plantings at Sully.
+    if (kind === 2 && path.every(([x, z]) => x >= 81 && x <= 96 && z >= -215.3 && z <= -198.7)) continue;
     for (let i = 1; i < path.length; i++)
       line(kind === 5 ? "rim" : "curb", path[i - 1], path[i]);
+  }
   for (const [tag, paths] of [
     ["rail", data.detail.rails],
     ["paint", data.detail.lines],

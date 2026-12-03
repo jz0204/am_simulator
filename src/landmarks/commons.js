@@ -1,6 +1,6 @@
 import * as T from "three";
-import { asset } from "../assets.js";
-import { Model, shaded } from "./model.js";
+import { nearbyDetail } from "./nearby-detail.js";
+import { Model } from "./model.js";
 
 // Building 0440, street elevation. The OSM outline includes the open canopy.
 // The older survey mesh starts behind the front wing. Its roof and dining
@@ -243,57 +243,12 @@ function furnishings(parent, ground, grade, texture) {
 export function commonsDining(parent, ground, loader, invalidate, anisotropy) {
   const grade = (u, v) => ground(...world(u, v));
   shell(parent, grade);
-  let detail,
-    pending,
-    wanted = false,
-    retryAt = 0;
-  function release() {
-    for (const mesh of detail.children) {
-      mesh.geometry.dispose();
-      if (mesh.material !== shaded) {
-        mesh.material.map.dispose();
-        mesh.material.dispose();
-      }
-    }
-    detail.removeFromParent();
-    detail = null;
-  }
-  return (eye, quality) => {
-    const range =
-      quality === "mobile"
-        ? 125
-        : quality === "balanced"
-          ? 165
-          : quality === "ultra"
-            ? 315
-            : 230;
-    const distance = (eye.x - 573) ** 2 + (eye.y - 5) ** 2 + (eye.z + 203) ** 2;
-    // A wider exit radius keeps circling the block from churning GPU buffers.
-    wanted = distance < (range + (wanted ? 55 : 0)) ** 2;
-    if (!wanted) {
-      if (detail) release();
-      return;
-    }
-    if (!detail && !pending && performance.now() >= retryAt) {
-      pending = loader
-        .loadAsync(asset("/data/materials/commons-lobby.webp"))
-        .then((texture) => {
-          if (!wanted) {
-            texture.dispose();
-            return;
-          }
-          texture.colorSpace = T.SRGBColorSpace;
-          texture.anisotropy = Math.min(4, anisotropy);
-          detail = furnishings(parent, ground, grade, texture);
-          invalidate();
-        })
-        .catch(() => {
-          retryAt = performance.now() + 15000;
-        })
-        .finally(() => {
-          pending = null;
-        });
-    }
-    return pending;
-  };
+  return nearbyDetail(
+    new T.Vector3(573, 5, -203),
+    "/data/materials/commons-lobby.webp",
+    loader,
+    invalidate,
+    anisotropy,
+    (texture) => furnishings(parent, ground, grade, texture),
+  );
 }

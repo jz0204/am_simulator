@@ -26,6 +26,7 @@ import drive from "./university-drive.json" with { type: "json" };
 import { addUniversityDrive } from "./landmarks/university-drive.js";
 import { addNorthgate, northgateBlocked, northgateCars } from "./landmarks/northgate.js";
 import { commonsDining, commonsFurnitureBlocked, prepareCommons } from "./landmarks/commons.js";
+import { academicApproach, plazaObstacle } from "./landmarks/academic-plaza.js";
 import { addCushing } from "./landmarks/cushing.js";
 import { addRudder } from "./landmarks/rudder.js";
 import { addOmTower } from "./landmarks/om-tower.js";
@@ -90,6 +91,7 @@ export async function fetchMap() {
   ]);
   const omShells = new Set(["Eller Oceanography and Meteorology Building", "Teague Building", "Animal Industries Building"]);
   for (const building of data.buildings) {
+    if (building.n === "Academic Building") building.s = "stone";
     if (building.n === "Commons") prepareCommons(building);
     if (omShells.has(building.n)) building.replacementShell = true;
     if (building.replacementShell || detailedExteriors.has(building.n)) building.customExterior = true;
@@ -97,7 +99,8 @@ export async function fetchMap() {
   const indoorCars = new Set(drive.interiorCars);
   const indoorTrees = new Set(drive.interiorTrees);
   data.cars = data.cars.filter((_, i) => !indoorCars.has(i));
-  data.trees = data.trees.filter((_, i) => !indoorTrees.has(i));
+  // The plaza model supplies both of the trees flanking the Sully monument.
+  data.trees = data.trees.filter(([x, z], i) => !indoorTrees.has(i) && !(x === 91 && z === -201));
   data.cars.push(...northgateCars, ...omParkedCars);
   data.detail = detail;
   data.fixtures = detail.fixtures;
@@ -947,6 +950,7 @@ export async function createCampus(
   addNorthgate(landmarks, data, ground);
   addUniversityDrive(landmarks, data.buildings.filter((b) => b.frontage), ground);
   addDixieChicken(landmarks, ground);
+  const updateAcademic = academicApproach(scene, data.buildings.find(b => b.n === "Academic Building"), ground, loader, invalidate, aniso);
   const updateCommons = commonsDining(scene, ground, loader, invalidate, aniso);
   const museum = new T.Group();
   scene.add(museum);
@@ -990,11 +994,13 @@ export async function createCampus(
         );
   const blocked = (x, z) =>
     !onField(x, z) &&
-    (commonsFurnitureBlocked(x, z) || omFurnitureBlocked(x, z) || northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) ||
+    (plazaObstacle(x, z) || commonsFurnitureBlocked(x, z) || omFurnitureBlocked(x, z) || northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) ||
       bushPlazaBlocked(x, z) || wallMonumentBlocked(x, z) || buildingBlocked(x, z));
   const updateSignals = roadsideFixtures(scene, ground, graph.controls, roadsidePosts, blocked);
+  let academicReady, commonsReady;
   const updateView = (p, focus, walking, quality, clock = 0) => {
-    const commonsReady = updateCommons(p, quality);
+    academicReady = updateAcademic(p, quality);
+    commonsReady = updateCommons(p, quality);
     museum.visible = nearMuseum(p) || nearMuseum(focus);
     if (museum.visible) {
       if (!museum.children.length) {
@@ -1028,7 +1034,6 @@ export async function createCampus(
       updatePaint(p, quality);
       updatePlaza(p, focus, walking, quality, photography.photo.value !== null);
     }
-    return commonsReady;
   };
   return {
     ground,
@@ -1039,8 +1044,8 @@ export async function createCampus(
     cameraArm,
     updateView,
     async prepareView(eye, focus, quality) {
-      const commonsReady = updateView(eye, focus, false, quality);
-      await Promise.all([tiles.prepare(), photography.ready, regionReady(), commonsReady]);
+      updateView(eye, focus, false, quality);
+      await Promise.all([tiles.prepare(), photography.ready, regionReady(), commonsReady, academicReady]);
       await texturesReady;
     },
     onField,
