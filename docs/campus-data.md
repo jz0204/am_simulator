@@ -14,6 +14,8 @@ The landmark guide includes the Taco Bell Dumpster behind 731 University Drive. 
 
 Farther along University Drive, the timber porch of the Dixie Chicken and the brick wall of the Dry Bean frame Bottle Cap Alley. Both ends of the alley are open. The storefront and bottle-cap textures are drawn for the simulator. [Dixie Chicken exterior photograph](https://www.dixiechicken.com/wp-content/uploads/2025/12/Dixie-Chicken-2026.jpg) · [Bottle Cap Alley photographs](https://www.atlasobscura.com/places/bottle-cap-alley)
 
+The Southside Commons exterior follows the canopy, square columns, recessed lobby and sheltered benches in AggieMap’s building 0440 photograph. The glazing and dining terrace are reconstructed from the survey and terrain. [AggieMap exterior](https://aggiemap.tamu.edu/images/compressed_test/0440.jpg) · [Commons building outline](https://www.openstreetmap.org/way/155052765)
+
 On West Campus, the George H. W. Bush Presidential Library and Museum has a modeled limestone entrance, glazed rotunda frontage, and flag-lined fountain plaza. A short walk north leads to a stylized interpretation of Veryl Goodnight’s five-horse sculpture, *The Day the Wall Came Down*. The library and sculpture have their own guide entries, map pins and street-level starting points. [Library exterior photograph](https://commons.wikimedia.org/wiki/File:George_Bush_Presidential_Library.jpg) · [Sculptor’s reference photographs](https://verylgoodnight.com/the-day-the-wall-came-down/)
 
 Cars, scooter riders and pedestrians follow a network of 6,824 mapped road and path sections. Cars follow one-way rules and respond to signals and queues. The simulator runs 38 buses on 18 regular AggieSpirit routes, including the seven on-campus routes in the source dataset. Route identities and stops draw on a Texas A&M GIS project and OpenStreetMap transit records. Buses follow the mapped streets, slow for stops and dwell at platforms. Roadside STOP and YIELD signs face the approaches they control. The signal heads, cars and buses share a local green, amber and all-red cycle. Parallel pedestrian crossings follow the same cycle. Stop lines mark where to wait during a class run. Signal timing, vehicle positions, traffic density and departure intervals are simulated. Commuter buses continue their circuits beyond the explorable area.
@@ -34,6 +36,7 @@ python scripts/prepare-district-uses.py OSM_WAYS_DIRECTORY
 python scripts/prepare-traffic-controls.py OSM_WAYS_DIRECTORY  # requires GDAL Python bindings
 node scripts/prepare-roadside.mjs CACHE/surfaces/Streets.json
 python scripts/prepare-photography.py
+python scripts/prepare-compact-photography.py
 python scripts/prepare-landscape.py CACHE/surfaces
 ```
 

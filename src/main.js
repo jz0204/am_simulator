@@ -172,7 +172,7 @@ function guide(query = "") {
     b.className = "guide-row" + (index === i ? " current" : "");
     b.dataset.index = i;
     b.innerHTML =
-      '<img class="guide-thumb" alt="" src="' +
+      '<img class="guide-thumb" alt="" loading="lazy" decoding="async" src="' +
       asset("/places/" + p.id + ".webp") +
       '"><span class="info"><small>' +
       numberFor(i) +

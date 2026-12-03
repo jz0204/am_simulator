@@ -68,8 +68,11 @@ export function districtTerrain(scene, ground, overview, materials) {
   geom.index.setUsage(T.DynamicDrawUsage);
   const mesh = new T.Mesh(geom, new T.MeshLambertMaterial({ map: overview }));
   scene.add(mesh);
-  let previous = "";
+  let previous = "", lastWanted;
   return (wanted) => {
+    // groundTiles reuses the array until movement or quality changes its selection.
+    if (lastWanted === wanted) return;
+    lastWanted = wanted;
     const local = wanted.filter((i) => i >= 16).sort((a, b) => a - b),
       key = local.join(",");
     if (key === previous) return;

@@ -1,5 +1,8 @@
 import * as T from "three";
 import { asset } from "./assets.js";
+import compactTiles from "./compact-photography.json" with { type: "json" };
+
+const compact = new Set(compactTiles);
 
 // Four adjacent orthophotos share a sliding atlas. Render the previous patch
 // until all four replacements are ready so crossing a tile edge stays seamless.
@@ -17,11 +20,14 @@ export function campusPhotography(invalidate, anisotropy) {
     ready = Promise.resolve();
   function get(tile, size) {
     const id = tile + "|" + size;
+    // The standalone edition already holds every original in memory.
+    const small = size === 1024 && compact.has(tile) && !globalThis.__AGGIELAND_FILES__;
+    const photoPath = "photography/" + (small ? "compact/" : "") + tile + ".webp";
     if (!cache.has(id))
       cache.set(
         id,
         Promise.all(
-          ["photography/" + tile + ".webp", "surface/" + tile + ".png"].map(
+          [photoPath, "surface/" + tile + ".png"].map(
             async (path) => {
               const image = await loader.loadAsync(asset("/data/" + path));
               if (image.width <= size) return image;

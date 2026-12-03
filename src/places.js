@@ -279,6 +279,17 @@ export const places = [
     lat: 30.617727, lon: -96.336704,
     description: "Look up from the lawn for the white weather-radar dome on the Eller O&M tower. Follow the walk around the building to reach Animal Industries and the Teague Building.",
   },
+  {
+    id: "commons-dining-hall",
+    name: "Commons Dining Hall",
+    area: "Southside · Student life",
+    icon: "pin",
+    x: 548, z: -236.2, height: 2.7,
+    orbit: [76, 323, 14],
+    walk: [537, -250], look: [548, -236.2],
+    lat: 30.6155193, lon: -96.3361609,
+    description: "Follow the covered walk to the Southside Commons lobby. The dining hall sits one level below the lobby between the four Commons residence halls.",
+  },
 ];
 
 export const numberFor = (i) => String(i + 1).padStart(2, "0");

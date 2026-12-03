@@ -1,6 +1,7 @@
 import * as T from "three";
 import { facadePlanes } from "./facade-planes.js";
 import { buildingFacade, facadeStyle } from "./materials.js";
+import { commonsCameraWalls } from "./landmarks/commons.js";
 import { isWilliamsFront } from "./landmarks/williams.js";
 import { tiles, wallFoot } from "./world.js";
 
@@ -124,6 +125,7 @@ function findElevationPanel(
 // Apply masonry to its elevations and the corresponding aerial tile to roof faces.
 export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
   const obstructions = cameraObstructions();
+  commonsCameraWalls(obstructions.add);
   const points = new Int16Array(raw),
     groups = new Map(),
     styles = new Map();

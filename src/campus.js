@@ -25,6 +25,7 @@ import { updateLandmarkDetail } from "./landmarks/model.js";
 import drive from "./university-drive.json" with { type: "json" };
 import { addUniversityDrive } from "./landmarks/university-drive.js";
 import { addNorthgate, northgateBlocked, northgateCars } from "./landmarks/northgate.js";
+import { commonsDining, commonsFurnitureBlocked, prepareCommons } from "./landmarks/commons.js";
 import { addCushing } from "./landmarks/cushing.js";
 import { addRudder } from "./landmarks/rudder.js";
 import { addOmTower } from "./landmarks/om-tower.js";
@@ -83,11 +84,13 @@ export async function fetchMap() {
     "Taco Bell",
     "McDonald's",
     "Cushing Memorial Library",
+    "Commons",
     "Rudder Tower",
     "Jack K. Williams Administration Building",
   ]);
   const omShells = new Set(["Eller Oceanography and Meteorology Building", "Teague Building", "Animal Industries Building"]);
   for (const building of data.buildings) {
+    if (building.n === "Commons") prepareCommons(building);
     if (omShells.has(building.n)) building.replacementShell = true;
     if (building.replacementShell || detailedExteriors.has(building.n)) building.customExterior = true;
   }
@@ -472,7 +475,13 @@ function architecture(scene, data, ground) {
     g.computeBoundingSphere();
     copingMeshes.push(addSurface(scene, g, copingMaterial));
   }
+  const lastCopingEye = new T.Vector3(Infinity, Infinity, Infinity);
+  let lastCopingQuality;
   function updateCoping(eye, quality) {
+    if (lastCopingQuality === quality &&
+        (quality === "ultra" || eye.distanceToSquared(lastCopingEye) < 4 ** 2)) return;
+    lastCopingQuality = quality;
+    lastCopingEye.copy(eye);
     const range = quality === "mobile" ? 180 : 420;
     for (const mesh of copingMeshes) {
       const { center, radius } = mesh.geometry.boundingSphere;
@@ -938,6 +947,7 @@ export async function createCampus(
   addNorthgate(landmarks, data, ground);
   addUniversityDrive(landmarks, data.buildings.filter((b) => b.frontage), ground);
   addDixieChicken(landmarks, ground);
+  const updateCommons = commonsDining(scene, ground, loader, invalidate, aniso);
   const museum = new T.Group();
   scene.add(museum);
   const monumentSite = wallMonumentSite(ground);
@@ -980,10 +990,11 @@ export async function createCampus(
         );
   const blocked = (x, z) =>
     !onField(x, z) &&
-    (omFurnitureBlocked(x, z) || northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) ||
+    (commonsFurnitureBlocked(x, z) || omFurnitureBlocked(x, z) || northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) ||
       bushPlazaBlocked(x, z) || wallMonumentBlocked(x, z) || buildingBlocked(x, z));
   const updateSignals = roadsideFixtures(scene, ground, graph.controls, roadsidePosts, blocked);
   const updateView = (p, focus, walking, quality, clock = 0) => {
+    const commonsReady = updateCommons(p, quality);
     museum.visible = nearMuseum(p) || nearMuseum(focus);
     if (museum.visible) {
       if (!museum.children.length) {
@@ -1017,6 +1028,7 @@ export async function createCampus(
       updatePaint(p, quality);
       updatePlaza(p, focus, walking, quality, photography.photo.value !== null);
     }
+    return commonsReady;
   };
   return {
     ground,
@@ -1027,8 +1039,8 @@ export async function createCampus(
     cameraArm,
     updateView,
     async prepareView(eye, focus, quality) {
-      updateView(eye, focus, false, quality);
-      await Promise.all([tiles.prepare(), photography.ready, regionReady()]);
+      const commonsReady = updateView(eye, focus, false, quality);
+      await Promise.all([tiles.prepare(), photography.ready, regionReady(), commonsReady]);
       await texturesReady;
     },
     onField,

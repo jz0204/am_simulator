@@ -22,7 +22,7 @@ async function collect(dir) {
   })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (path !== "assets") await collect(path);
+      if (path !== "assets" && path !== "data/photography/compact") await collect(path);
     } else if (types[extname(path)]) {
       const bytes = await readFile(new URL(path, dist));
       if (path.endsWith("-license.txt") || path.endsWith("sources.txt"))
