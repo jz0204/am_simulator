@@ -821,7 +821,7 @@ export async function createCampus(
       groundSampler(new Int16Array(heightmap)),
     ),
   );
-  const lighting = sceneLighting(scene, ground, data.buildings);
+  const lighting = sceneLighting(scene, ground, data.buildings, data.cars);
   const water = campusWater(world, renderer, ground, data.land);
   const photography = campusPhotography(invalidate, aniso);
   const tiles = groundTiles(

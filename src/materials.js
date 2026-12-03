@@ -20,6 +20,7 @@ export function painted(width, height, draw, repeat = false) {
 }
 const surfaces = new Map();
 const wallReliefs = new Map();
+export const lowFootprint = { value: 0 };
 const nightRooms = { value: 0 };
 function facadeRelief(style) {
   if (!wallReliefs.has(style))
@@ -67,6 +68,7 @@ function applyRelief(entry) {
   entry.material.needsUpdate = true;
 }
 export function setSurfaceQuality(quality) {
+  lowFootprint.value = quality === "mobile" ? 1 : 0;
   const detail = quality === "high" || quality === "ultra";
   if (detail === useRelief) return;
   useRelief = detail;
@@ -163,6 +165,8 @@ function surfaceMaterial(style, street) {
     };
     // Red holds displacement, green holds the glazing and polished-metal mask.
     material.onBeforeCompile = (shader) => {
+      shader.uniforms.lowFootprint = lowFootprint;
+      shader.fragmentShader = "uniform float lowFootprint;\n" + shader.fragmentShader;
       if (street) {
         // Street maps have a ground floor below the typical upper floor. Keep
         // the original per-storey UVs for the relief, room lighting and glass.
@@ -178,7 +182,7 @@ function surfaceMaterial(style, street) {
           );
         const mapSample = `
           vec2 storeyUv = vec2(vMapUv.x, .5 * (fract(max(0., vMapUv.y)) + step(1., vMapUv.y)));
-          vec2 scale = vec2(1., .5);
+          vec2 scale = vec2(1. + lowFootprint * smoothstep(.04,.35,fwidth(vMapUv.x)*${bays || 4}.), .5);
           vec4 sampledDiffuseColor = textureGrad(map, storeyUv, dFdx(vMapUv) * scale, dFdy(vMapUv) * scale);
           sampledDiffuseColor.rgb *= mix(vec3(.89,.84,.79), vec3(1.08,1.09,1.12), elevationTone);
         `;
@@ -204,7 +208,11 @@ function surfaceMaterial(style, street) {
         // contain their own ground-floor cladding and shaded plinth.
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <map_fragment>",
-          `#include <map_fragment>
+          T.ShaderChunk.map_fragment.replace(
+            "vec4 sampledDiffuseColor = texture2D( map, vMapUv );",
+            `vec2 facadeFilter = vec2(1. + lowFootprint * smoothstep(.04,.35,fwidth(vMapUv.x)*${bays}.), 1.);
+             vec4 sampledDiffuseColor = textureGrad(map, vMapUv, dFdx(vMapUv)*facadeFilter, dFdy(vMapUv)*facadeFilter);`,
+          ) + `
            float footing = 1.0 - smoothstep(-0.12, 1.05, vMapUv.y);
            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.77, 0.81, 0.85), footing);`,
         );
@@ -229,11 +237,14 @@ function surfaceMaterial(style, street) {
           float seed=fract(sin(dot(room,vec2(41.73,19.17))${street ? "+elevationTone*7.21" : ""})*4387.917);
           // Average fine blind slats into a solid shade at street-view distances.
           float filterWidth=max(fwidth(bay.y),.001);
+          float unresolved=lowFootprint*smoothstep(.06,.42,max(fwidth(bay.x),filterWidth));
           float shadeLevel=.83-.42*fract(seed*11.27);
           float blind=step(.57,seed)*smoothstep(shadeLevel-filterWidth,shadeLevel+filterWidth,pane.y);
+          blind=mix(blind,.16,unresolved);
           if(nightRooms>.01 && glazing>.01){
             vec3 warm=mix(vec3(.89,.44,.135),vec3(.99,.78,.48),fract(seed*19.3));
-            totalEmissiveRadiance+=warm*glazing*smoothstep(.48,.53,seed)*(.47+.68*seed)*nightRooms*(1.-.54*blind);
+            vec3 emission=warm*smoothstep(.48,.53,seed)*(.47+.68*seed);
+            totalEmissiveRadiance+=mix(emission,vec3(.45,.29,.15),unresolved)*glazing*nightRooms*(1.-.54*blind);
           }
         `,
             )
@@ -269,7 +280,8 @@ function surfaceMaterial(style, street) {
             vec3 roomLight=mix(wall*mix(.63,.95,interior.y),wall*(.64+.46*interior.y),endWall);
             roomLight=mix(roomLight,vec3(.195,.189,.161),smoothstep(.96,1.,interior.y)*(1.-endWall)*.72);
             float roomDivider=1.-smoothstep(.012,.035,abs(interior.x-(.28+.48*fract(seed*8.1))));
-            roomLight*=1.-.40*roomDivider*endWall;
+            roomLight*=1.-.40*roomDivider*endWall*(1.-unresolved);
+            reveal=mix(reveal,.68,unresolved);
             outgoingLight=mix(outgoingLight,roomLight,glazing*.64*(1.-.86*nightRooms));
             outgoingLight*=mix(1.,.67+.33*reveal,glazing);
             float slats=cos(pane.y*169.)*(1.-smoothstep(.009,.038,filterWidth));

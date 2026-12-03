@@ -48,8 +48,9 @@ function groundStamp(channel, falloff) {
   c.fillRect(0, 0, 96, 96);
   return surface;
 }
-export function sceneLighting(scene, ground, buildings) {
+export function sceneLighting(scene, ground, buildings, parkedCars = []) {
   const trees = new Map(),
+    cars = new Map(),
     lamps = new Map(),
     stamps = [17, 31, 67, 107].map(crownStamp),
     pool = groundStamp("0,255,0", [
@@ -74,6 +75,7 @@ export function sceneLighting(scene, ground, buildings) {
   texture.minFilter = T.LinearFilter;
   const origin = { value: new T.Vector2(1e6, 1e6) },
     strength = { value: 0 },
+    contact = { value: new T.Vector3(0.37, 0.37, 0.37) },
     night = { value: 0 },
     solar = new T.Vector3(-0.9, 0.45, 0.42);
   let lastQuality,
@@ -100,6 +102,7 @@ export function sceneLighting(scene, ground, buildings) {
   }
   // Cache wall segments by location. The same ground-light texture can carry
   // foundation contact shade and Low's approximate building shadows.
+  for (const car of parkedCars) insert(cars, car);
   const walls = new Map();
   for (const building of buildings) {
     if (building.water || building.soffit !== undefined) continue;
@@ -156,14 +159,16 @@ export function sceneLighting(scene, ground, buildings) {
     );
     if (low) {
       c.fillStyle = "rgba(210,0,0,.78)";
+      c.save();
+      c.filter = "blur(" + (1.4 + (1 - solar.y) * 1.9) + "px)";
       c.fill(cast);
+      c.restore();
     }
     c.lineCap = "round";
-    for (const [width, alpha] of [
-      [3.6, 0.13],
-      [1.65, 0.23],
-      [0.64, 0.34],
-    ]) {
+    const bands = low
+      ? [[5.2, 0.06], [3.1, 0.10], [1.6, 0.19], [0.68, 0.27]]
+      : [[3.6, 0.13], [1.65, 0.23], [0.64, 0.34]];
+    for (const [width, alpha] of bands) {
       c.lineWidth = width;
       c.strokeStyle = "rgba(0,0,255," + alpha + ")";
       c.stroke(foot);
@@ -270,7 +275,12 @@ export function sceneLighting(scene, ground, buildings) {
     c.setTransform(scale, 0, 0, scale, -ox * scale, -oz * scale);
     const y = Math.max(0.22, solar.y),
       angle = Math.atan2(-solar.z, -solar.x);
-    strength.value = quality === "mobile" ? 0.57 : 0.35;
+    const low = quality === "mobile";
+    strength.value = low ? 0.57 : 0.35;
+    if (low) {
+      const light = (1 - night.value * 0.7) * (0.8 + 0.2 * y);
+      contact.value.set(0.41 * light, 0.36 * light, 0.29 * light);
+    } else contact.value.setScalar(.37);
     collect(trees, x, z, extent * 0.5 + 77, ([tx, tz, h, w, v]) => {
       const projection = (h * 0.64) / y,
         px = tx - projection * solar.x,
@@ -308,9 +318,31 @@ export function sceneLighting(scene, ground, buildings) {
     c.globalCompositeOperation = "lighter";
     wallShade(x, z, quality === "mobile");
     collect(trees, x, z, extent * 0.72, ([tx, tz, h, w]) => {
+      if (low) {
+        const canopy = w * 0.55;
+        c.globalAlpha = 0.24;
+        c.drawImage(rootShade, tx - canopy, tz - canopy, canopy * 2, canopy * 2);
+        c.globalAlpha = 1;
+      }
       const radius = Math.max(1, w * 0.29);
       c.drawImage(rootShade, tx - radius, tz - radius, radius * 2, radius * 2);
     });
+    if (low) {
+      collect(cars, x, z, extent * 0.5 + 8, ([cx, cz, yaw]) => {
+        c.save();
+        const reach = 0.65 / y;
+        c.translate(cx - solar.x * reach, cz - solar.z * reach);
+        c.rotate(-yaw);
+        c.globalAlpha = 0.7;
+        c.drawImage(rootShade, -1.75, -3.15, 3.5, 6.3);
+        c.restore();
+        c.save();
+        c.translate(cx, cz);
+        c.rotate(-yaw);
+        c.drawImage(rootShade, -1.48, -2.68, 2.96, 5.36);
+        c.restore();
+      });
+    }
     halos.count = 0;
     if (night.value) {
       collect(lamps, x, z, extent * 0.72, ([lx, lz]) => {
@@ -330,6 +362,7 @@ export function sceneLighting(scene, ground, buildings) {
     const original = mat.onBeforeCompile;
     mat.onBeforeCompile = function (shader, renderer) {
       original.call(this, shader, renderer);
+      shader.uniforms.contactShade = contact;
       shader.uniforms.lightPatch = { value: texture };
       shader.uniforms.patchOrigin = origin;
       shader.uniforms.canopyShade = strength;
@@ -341,7 +374,7 @@ export function sceneLighting(scene, ground, buildings) {
           "#include <begin_vertex>\n\nvec4 shadePosition=vec4(position,1.);\n#ifdef USE_INSTANCING\nshadePosition=instanceMatrix*shadePosition;\n#endif\npatchXZ=(modelMatrix*shadePosition).xz;",
         );
       shader.fragmentShader =
-        "varying vec2 patchXZ;uniform vec2 patchOrigin;uniform sampler2D lightPatch;uniform float canopyShade,lampPower;\n" +
+        "varying vec2 patchXZ;uniform vec2 patchOrigin;uniform sampler2D lightPatch;uniform vec3 contactShade;uniform float canopyShade,lampPower;\n" +
         shader.fragmentShader.replace(
           "#include <opaque_fragment>",
           `
@@ -349,7 +382,7 @@ export function sceneLighting(scene, ground, buildings) {
         float e=min(min(p.x,p.y),min(1.-p.x,1.-p.y));
         vec3 shade=texture2D(lightPatch,vec2(p.x,1.-p.y)).rgb*smoothstep(0.,.10,e);
         outgoingLight*=1.-vec3(1.,.87,.71)*shade.r*canopyShade*(1.-.75*lampPower);
-        outgoingLight*=1.-.37*shade.b;
+        outgoingLight*=1.-contactShade*shade.b;
         outgoingLight+=diffuseColor.rgb*vec3(1.10,.56,.18)*shade.g*lampPower;
         #include <opaque_fragment>
       `,

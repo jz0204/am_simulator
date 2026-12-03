@@ -2,7 +2,7 @@ import { crownShade, treeFade, treeTint } from "./tree-shading.js";
 import { uploadInstances } from "./instances.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { random, foliageTexture, facade } from "./materials.js";
+import { lowFootprint, random, foliageTexture, facade } from "./materials.js";
 
 export function closeCanopies(scene, ground, multisampled) {
   const bins = new Map(),
@@ -25,6 +25,14 @@ export function closeCanopies(scene, ground, multisampled) {
       T.ShaderChunk.normal_fragment_begin.replace(
         "normal *= faceDirection;",
         "",
+      ),
+    );
+    shader.uniforms.lowFootprint = lowFootprint;
+    shader.fragmentShader = "uniform float lowFootprint;\n" + shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      T.ShaderChunk.map_fragment.replace(
+        "texture2D( map, vMapUv )",
+        "texture2D(map,vMapUv,lowFootprint*.8*smoothstep(.012,.09,max(fwidth(vMapUv.x),fwidth(vMapUv.y))))",
       ),
     );
     crownShade(shader, "1.");

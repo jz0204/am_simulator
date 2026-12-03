@@ -1,4 +1,5 @@
 import { crownShade, treeFade, treeTint } from "./tree-shading.js";
+import { lowFootprint } from "./materials.js";
 import { closeCanopies } from "./canopies.js";
 import * as T from "three";
 
@@ -25,8 +26,9 @@ export function plantTrees(
     emissive: 0x111609,
   });
   material.onBeforeCompile = (s) => {
+    s.uniforms.lowFootprint = lowFootprint;
     s.fragmentShader =
-      "varying vec2 crownUV; varying vec3 crownRight,crownEye; varying vec4 crownFrame;\n" +
+      "uniform float lowFootprint; varying vec2 crownUV; varying vec3 crownRight,crownEye; varying vec4 crownFrame;\n" +
       s.fragmentShader.replace(
         "#include <normal_fragment_begin>",
         `
@@ -40,16 +42,22 @@ export function plantTrees(
       "#include <map_fragment>",
       `
       float overhead=smoothstep(.64,.91,crownEye.y);
-      vec2 cellSize=vec2(.125,.25), uvInTile=clamp(vMapUv,.003,.997);
+      vec2 cellSize=vec2(.125,.25);
+      vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
+      float spread=1.+lowFootprint*smoothstep(.006,.05,max(length(dx),length(dy)));
+      vec2 pad=clamp(lowFootprint*(abs(dx)+abs(dy))*.5*spread,.003,.20);
+      vec2 uvInTile=clamp(vMapUv,pad,1.-pad);
+      dx*=spread;dy*=spread;
       float column=floor(crownFrame.x);
       vec2 sideBase=vec2(column,3.-crownFrame.y);
-      vec4 first=texture2D(map,(sideBase+uvInTile)*cellSize);
-      vec4 second=texture2D(map,(vec2(mod(column+1.,8.),sideBase.y)+uvInTile)*cellSize);
+      vec4 first=textureGrad(map,(sideBase+uvInTile)*cellSize,dx*cellSize,dy*cellSize);
+      vec4 second=textureGrad(map,(vec2(mod(column+1.,8.),sideBase.y)+uvInTile)*cellSize,dx*cellSize,dy*cellSize);
       float angleMix=smoothstep(.18,.82,fract(crownFrame.x));
       vec4 premul=mix(vec4(first.rgb*first.a,first.a),vec4(second.rgb*second.a,second.a),angleMix);
       if(overhead>0.) {
-        vec2 topUV=mat2(crownFrame.z,crownFrame.w,-crownFrame.w,crownFrame.z)*(uvInTile-.5)+.5;
-        vec4 topView=texture2D(map,(vec2(crownFrame.y,0.)+clamp(topUV,.003,.997))*cellSize);
+        mat2 rotation=mat2(crownFrame.z,crownFrame.w,-crownFrame.w,crownFrame.z);
+        vec2 topUV=rotation*(uvInTile-.5)+.5;
+        vec4 topView=textureGrad(map,(vec2(crownFrame.y,0.)+clamp(topUV,pad,1.-pad))*cellSize,(rotation*dx)*cellSize,(rotation*dy)*cellSize);
         premul=mix(premul,vec4(topView.rgb*topView.a,topView.a),overhead);
       }
       vec4 sideView=vec4(premul.rgb/max(.001,premul.a),premul.a);

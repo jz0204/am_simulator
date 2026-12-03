@@ -1,7 +1,7 @@
 import { crownShade } from "./tree-shading.js";
 import * as T from "three";
 import { pavingFunctions } from "./pavement.js";
-import { facade, foliageTexture, painted, random } from "./materials.js";
+import { lowFootprint, facade, foliageTexture, painted, random } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Spreading live oak with curving scaffold limbs, flared roots and leaf sprays.
@@ -208,6 +208,7 @@ export function groundMaterial(
   const m = new T.MeshPhongMaterial({ map, shininess: 19, specular: terrain ? 0x11160f : 0x303437 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, water);
+    s.uniforms.lowFootprint = lowFootprint;
     s.uniforms.planMap = { value: landscape };
     s.uniforms.waterSun = sky.solar;
     s.uniforms.waterSky = sky.zenith;
@@ -226,7 +227,7 @@ export function groundMaterial(
         "#include <begin_vertex>\ngroundXZ=(modelMatrix*vec4(position,1.)).xz;",
       );
     s.fragmentShader =
-      "varying vec2 groundXZ; uniform sampler2D pondImage;uniform mat4 pondProjection;uniform vec4 pondBounds;uniform float pondLevel,pondReflection; uniform sampler2D planMap; uniform vec3 waterSun,waterSky,waterHorizon; uniform float waterTime,waterDusk; uniform vec2 photoOrigin; uniform sampler2D nearPhoto, landCover, fineGround; uniform bool terrainSurface;\n" +
+      "varying vec2 groundXZ; uniform float lowFootprint; uniform sampler2D pondImage;uniform mat4 pondProjection;uniform vec4 pondBounds;uniform float pondLevel,pondReflection; uniform sampler2D planMap; uniform vec3 waterSun,waterSky,waterHorizon; uniform float waterTime,waterDusk; uniform vec2 photoOrigin; uniform sampler2D nearPhoto, landCover, fineGround; uniform bool terrainSurface;\n" +
       pavingFunctions +
       s.fragmentShader
         .replace(
@@ -269,8 +270,10 @@ export function groundMaterial(
             vec2 tuft=fract(blades)-.5;
             float blade=(1.-smoothstep(.035,.16,abs(tuft.x+.38*tuft.y)))*
               (1.-smoothstep(.08,.43,abs(tuft.y)))*stoneHash(floor(blades));
-            vec3 lawn=grass*(.978+.044*stripe)*(1.+turf*.23+grains.r*.12);
-            lawn+=vec3(.054,.052,.018)*blade*(1.-smoothstep(.018,.14,footprint));
+            float fine=1.-lowFootprint*smoothstep(.025,.22,footprint);
+            stripe=mix(stripe,.5,lowFootprint*smoothstep(.4,3.,footprint));
+            vec3 lawn=grass*(.978+.044*stripe)*(1.+(turf*.23+grains.r*.12)*fine);
+            lawn+=vec3(.054,.052,.018)*blade*fine*(1.-smoothstep(.018,.14,footprint));
             vec3 mineral=vec3(.313,.280,.202)*(1.+grains.r*.26+broad*.09);
             vec3 surface=mix(mineral,lawn,grassWeight);
             surface=mix(surface,streetFinish(groundXZ,align,border,grains.r,broad,footprint),road);

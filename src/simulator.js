@@ -1,3 +1,4 @@
+import { LowResolutionFinish } from "./low-resolution-finish.js";
 import { fieldExit, plazaExit } from "./kyle-gate.js";
 import { touchesBuilding } from "./collisions.js";
 import { createArrival } from "./arrival.js";
@@ -181,6 +182,10 @@ export class Simulator {
       return;
     this.quality = quality;
     const shadows = this.profile !== "mobile";
+    if (shadows && this.lowFinish) {
+      this.lowFinish.dispose();
+      this.lowFinish = null;
+    }
     if (this.renderer.shadowMap.enabled !== shadows) {
       this.renderer.shadowMap.enabled = shadows;
       // Shadow receivers use a different shader/sampler layout. Refresh cached
@@ -1308,6 +1313,10 @@ export class Simulator {
         this.campus.updateWater(this.camera, this.profile, time);
         this.arrival.update(this.reduced ? 0 : time * 0.001);
         this.renderer.render(this.scene, this.camera);
+        if (this.profile === "mobile") {
+          this.lowFinish ??= new LowResolutionFinish();
+          this.lowFinish.render(this.renderer);
+        }
       }
       this.onState({
         x: street ? t.x : cp.x,
