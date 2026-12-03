@@ -62,6 +62,7 @@ export function setupPlay(sim, openDialog, updateMode) {
     sim.refreshTraffic();
   };
   const nameField = $("player-name");
+  $("pages-multiplayer").hidden = !location.hostname.endsWith(".github.io");
   const welcomeName = $("welcome-name");
   const pick = (words) => words[Math.floor(Math.random() * words.length)];
   const nickname = pick(["Howdy", "Maroon", "Sleepy", "Zippy", "Midnight", "Disco", "Spicy", "Turbo", "Cosmic", "Lucky", "Sunny", "Sneaky"])
@@ -72,7 +73,7 @@ export function setupPlay(sim, openDialog, updateMode) {
   const room = (sim.room = new CampusRoom(sim, (r) => {
     const active = r.role === "host" || r.role === "guest";
     $("room-status").textContent = active
-      ? "Exploring the public campus"
+      ? (r.members.size ? "Connected to the public campus." : "Connected. You’re the only Aggie here.")
       : r.status;
     $("room-open").classList.toggle("is-live", active);
     $("room-nav-label").textContent = active

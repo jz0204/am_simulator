@@ -1554,6 +1554,20 @@ body:not(.arrived) #world {
 .room-body ul {
   padding-left: 20px;
 }
+#pages-multiplayer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #dbd2c6;
+}
+#pages-multiplayer a {
+  display: inline-block;
+  padding: 7px 0;
+  color: var(--wine);
+  font-weight: 600;
+}
+#pages-multiplayer p {
+  margin: 0;
+}
 #room-code,
 #active-code {
   text-transform: uppercase;
