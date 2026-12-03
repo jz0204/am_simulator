@@ -253,7 +253,9 @@ export function groundMaterial(
             float footprint=max(deriv.x,deriv.y);
             vec3 grains=texture2D(fineGround,groundXZ*.43).rgb-.5;
             float broad=texture2D(fineGround,groundXZ*.071).g-.5;
-            float turf=texture2D(fineGround,align*.27).b-.5;
+            // Slightly bend the nap so the one-metre blade repeat breaks up across a bed.
+            vec2 nap=align+vec2(.36*sin(align.y*.64),.31*sin(align.x*.49));
+            float turf=texture2D(fineGround,nap*.86).b-.5;
             float border=(cover.a*255.-182.)/24.;
             float aa=max(.045,min(.48,footprint));
             float inside=smoothstep(-aa,aa,border);
@@ -263,18 +265,15 @@ export function groundMaterial(
             float grassWeight=max(cover.g,clamp((landscape.a*255.-128.)/127.,0.,1.));
             float stripe=.5+.5*cos(align.x*.91+.22*sin(align.y*.032));
             float variation=.5+.25*sin(align.x*.063+sin(align.y*.052))+.25*broad;
-            vec3 grass=mix(vec3(.127,.221,.084),vec3(.154,.251,.098),variation);
-            // Short blade strokes stay anchored to the turf and fade below pixel size.
-            vec2 blades=align*vec2(10.,17.);
-            blades.x+=.43*sin(blades.y*.81);
-            vec2 tuft=fract(blades)-.5;
-            float blade=(1.-smoothstep(.035,.16,abs(tuft.x+.38*tuft.y)))*
-              (1.-smoothstep(.08,.43,abs(tuft.y)))*stoneHash(floor(blades));
-            float fine=1.-lowFootprint*smoothstep(.025,.22,footprint);
+            vec3 grass=mix(vec3(.099,.184,.062),vec3(.166,.263,.090),variation);
+            float fine=1.-lowFootprint*smoothstep(.035,.23,footprint);
             stripe=mix(stripe,.5,lowFootprint*smoothstep(.4,3.,footprint));
-            vec3 lawn=grass*(.978+.044*stripe)*(1.+(turf*.23+grains.r*.12)*fine);
-            lawn+=vec3(.054,.052,.018)*blade*fine*(1.-smoothstep(.018,.14,footprint));
-            vec3 mineral=vec3(.313,.280,.202)*(1.+grains.r*.26+broad*.09);
+            vec3 lawn=grass*(.955+.09*stripe)*(1.+broad*.14+fine*(grains.b*.31+turf*.73));
+            lawn+=vec3(.029,.023,.006)*max(turf,0.)*fine;
+            // Loose stone and darker soil between it share the scanned aggregate.
+            float stone=smoothstep(.115,.33,grains.r)*(1.-smoothstep(.015,.085,footprint));
+            vec3 mineral=mix(vec3(.251,.202,.133),vec3(.42,.358,.252),stone);
+            mineral*=1.+grains.g*.48+broad*.25;
             vec3 surface=mix(mineral,lawn,grassWeight);
             surface=mix(surface,streetFinish(groundXZ,align,border,grains.r,broad,footprint),road);
             surface=mix(surface,sidewalkFinish(align,groundXZ,border,grains.g,footprint),walk);

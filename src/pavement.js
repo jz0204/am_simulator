@@ -28,8 +28,10 @@ vec3 sidewalkFinish(vec2 p,vec2 world,float border,float grit,float footprint){
   stone*=.985+.032*stoneHash(floor(p/vec2(2.5,2.12)+.5));
   float pitch=min(slab.x,slab.y);
   float bevel=(1.-smoothstep(.014,.033,pitch))*(1.-joint)*(1.-smoothstep(.018,.065,footprint));
-  float brush=sin(p.y*380.+1.8*sin(p.x*3.))*(1.-smoothstep(.004,.015,footprint));
-  stone*=1.-joint*.39+bevel*.17+brush*.024;
+  vec2 panel=floor(p/vec2(2.5,2.12)+.5);
+  vec2 rake=stoneHash(panel+3.)>.5 ? p.xy : p.yx;
+  float brush=sin(rake.y*360.+2.6*sin(rake.x*2.4)+grit*4.)*(1.-smoothstep(.004,.015,footprint));
+  stone*=1.-joint*.39+bevel*.17+brush*.036;
   float plaza=1.-smoothstep(83.,97.,length((world-vec2(73.,-221.))*vec2(.87,1.02)));
   float corps=1.-smoothstep(98.,115.,length((world-vec2(565.,-43.))*vec2(.9,1.04)));
   float edge=(1.-smoothstep(.35,.44,border))*max(plaza,corps);
@@ -39,6 +41,8 @@ vec3 streetFinish(vec2 world,vec2 p,float border,float fine,float broad,float fo
   // Salt-and-pepper aggregate, joint sealant, and the lighter cast-concrete
   // drainage apron all use world-space scales and continue through junctions.
   vec3 road=vec3(.083,.091,.095)*(1.+fine*.86+broad*.23);
+  float chips=smoothstep(.12,.31,fine)*(1.-smoothstep(.018,.09,footprint));
+  road+=vec3(.047,.044,.035)*chips;
   float wave=.21*sin(p.y*.27)+.067*sin(p.y*1.33);
   float crack=abs(fract((p.x+wave)/11.7+.5)-.5)*11.7;
   float sealant=thinJoint(crack,.014,footprint)*smoothstep(.20,.62,stoneHash(floor((p+vec2(0.,3.))/vec2(11.7,13.))));

@@ -101,13 +101,17 @@ export function closeCanopies(scene, ground, multisampled) {
       );
     }
     for (let j = 0; j < 12; j++) {
-      const theta = (j + 0.3 * rng()) * 2.4,
-        r = (0.16 + rng() * 0.19) * [1.15, 0.88, 1.02][variant],
-        rise = [0.54, 0.65, 0.58][variant] + 0.045 * Math.sin(theta + variant);
+      const theta = (j + 0.3 * rng()) * 2.4;
+      // A central leader and lower scaffold limbs make a layered crown.
+      // The low, spreading oak carries its longest limbs nearly horizontally.
+      const leader = j % 5 === 0;
+      const r = leader ? .075 + .07 * rng() : (.19 + rng() * .18) * [1.17, .88, 1.02][variant];
+      const rise = (leader ? .70 : [.48, .61, .54][variant])
+        + .055 * Math.sin(theta * 2. + variant);
       const joint = new T.Vector3(
-        Math.cos(theta) * r * 0.66,
-        0.39 + rng() * 0.13,
-        Math.sin(theta) * r * 0.66,
+        Math.cos(theta) * r * 0.63,
+        rise - .16 + rng() * .09,
+        Math.sin(theta) * r * 0.63,
       );
       const origin = base.clone().lerp(fork, 0.55 + rng() * 0.45);
       const crook = origin.clone().lerp(joint, 0.43);
@@ -121,7 +125,12 @@ export function closeCanopies(scene, ground, multisampled) {
           rise + rng() * 0.18 + 0.24 * (0.3 - r),
           Math.sin(angle) * r,
         );
-        limb(joint, end, 0.013, 0.005);
+        const elbow = joint.clone().lerp(end, .61);
+        elbow.x -= Math.sin(theta) * .017;
+        elbow.z += Math.cos(theta) * .017;
+        elbow.y += .026;
+        limb(joint, elbow, .012, .007);
+        limb(elbow, end, .0072, .0025);
         for (let h = 0; h < 5; h++) {
           const leaf = new T.PlaneGeometry(
             0.22 + rng() * 0.13,
@@ -139,7 +148,7 @@ export function closeCanopies(scene, ground, multisampled) {
           }
           // Outer sprays follow the branch. Interior sprays rise toward the light.
           leaf.rotateZ((rng() - 0.5) * 0.7);
-          leaf.rotateX(0.3 + (h % 2 ? 0.57 : 0.19) + rng() * 0.72);
+          leaf.rotateX((h === 0 ? 1.28 : h % 2 ? .76 : .36) + rng() * .64);
           leaf.rotateY(Math.PI * 0.5 - angle + (rng() - 0.5) * 1.9);
           leaf.translate(
             end.x + (rng() - 0.5) * 0.13,
@@ -159,8 +168,8 @@ export function closeCanopies(scene, ground, multisampled) {
           const colors = new Float32Array(pos.count * 3);
           for (let i = 0; i < pos.count; i++) {
             const light =
-              0.57 +
-              0.35 * pos.getY(i) +
+              0.41 +
+              0.53 * pos.getY(i) +
               0.17 * Math.min(1, Math.hypot(pos.getX(i), pos.getZ(i)) * 2.4) +
               rng() * 0.05;
             const sun = T.MathUtils.smoothstep(pos.getY(i), 0.42, 0.87);

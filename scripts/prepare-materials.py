@@ -288,6 +288,59 @@ def library_facade():
     relief.save(OUT / "library-relief.webp", lossless=True, method=6)
 
 
+def cut_grass(scan_grain):
+    """A metre-wide repeat of clipped blade tips over the photographed thatch."""
+    size = scan_grain.width
+    # Wrapping strokes across the tile edges keeps
+    # the pattern seamless under the renderer's anisotropic mip filtering.
+    field = Image.fromarray((89 + np.asarray(scan_grain) * .31).astype("uint8"))
+    draw = ImageDraw.Draw(field)
+    rng = random.Random(10612)
+    for _ in range(3200):
+        x, y = rng.uniform(0, size), rng.uniform(0, size)
+        grain = .6 * math.sin(x * math.tau / size) + .8 * math.cos(y * math.tau / size)
+        for _ in range(4):
+            angle = grain + rng.uniform(-1.9, 1.9)
+            length = rng.uniform(7, 32)
+            dx, dy = length * math.cos(angle), length * math.sin(angle)
+            midx, midy = .58 * dx - .085 * dy, .58 * dy + .085 * dx
+            shade = rng.randrange(68, 202)
+            # Only generate a second copy of a blade if it crosses the seam.
+            for ox in ([0, size] if x < 35 else [0, -size] if x > size-35 else [0]):
+                for oy in ([0, size] if y < 35 else [0, -size] if y > size-35 else [0]):
+                    u, v = x + ox, y + oy
+                    draw.polygon([(u, v), (u + midx + 1.4, v + midy - .8),
+                                  (u + dx, v + dy), (u + midx - 1.1, v + midy + .7)], fill=shade)
+    return field
+
+
+def turf_sprays():
+    """Two cutout strips of overlapping, tapered leaves for near-field turf."""
+    rng = random.Random(78412)
+    size = 256
+    sheet = Image.new("RGBA", (2 * size, size))
+    for variant in range(2):
+        tile = Image.new("RGBA", (size, size))
+        draw = ImageDraw.Draw(tile)
+        for _ in range(74):
+            root = rng.uniform(23, size - 23)
+            tip_y = size * rng.uniform(.07, .74)
+            # Edge leaves lean outwards, inner leaves also cross each other.
+            bend = (root - size / 2) * .15 + rng.uniform(-36, 36)
+            tip = max(3, min(size - 3, root + bend))
+            knee = root + (tip - root) * .32
+            knee_y = size * .44 + tip_y * .56
+            w = rng.uniform(1.8, 4.5)
+            tone = rng.randrange(178, 250)
+            draw.polygon([(root-w, size), (knee-.68*w, knee_y), (tip, tip_y),
+                          (knee+.68*w, knee_y), (root+w, size)],
+                         fill=(tone, min(255, tone+6), tone-8, 255))
+        sheet.paste(tile, (variant * size, 0))
+    sheet.resize((256, 128), Image.Resampling.LANCZOS).save(
+        OUT / "turf-sprays.webp", quality=90, method=6
+    )
+
+
 def paving():
     channels = []
     for material in ["asphalt_02", "concrete_floor_02", "grass_ground"]:
@@ -301,6 +354,7 @@ def paving():
         channels.append(
             Image.fromarray((np.rint(a / 5) * 5).clip(0, 255).astype("uint8"))
         )
+    channels[2] = cut_grass(channels[2])
     Image.merge("RGB", channels).save(
         OUT / "ground-grain.webp", lossless=True, method=6
     )
@@ -387,6 +441,7 @@ if __name__ == "__main__":
     foliage()
     masonry()
     paving()
+    turf_sprays()
     library_facade()
     for style in ("brick", "stone", "glass", "garage", "small"):
         facade(style)

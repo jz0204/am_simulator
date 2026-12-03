@@ -78,6 +78,9 @@ let leaves;
 export function groundGrain() {
   return textureFor("ground-grain", false);
 }
+export function turfTexture() {
+  return textureFor("turf-sprays", true);
+}
 export function foliageTexture() {
   return (leaves ??= textureFor("foliage", true));
 }

@@ -1,10 +1,56 @@
 import { uploadInstances } from "./instances.js";
 import * as T from "three";
-import { random } from "./materials.js";
+import { random, turfTexture } from "./materials.js";
+
+const turfLevels = {
+  mobile: { radius: 7, spacing: 0.88, sprays: 5 },
+  balanced: { radius: 10, spacing: 0.80, sprays: 8 },
+  high: { radius: 15, spacing: 0.68, sprays: 12 },
+  ultra: { radius: 19, spacing: 0.64, sprays: 16 },
+};
+
+// Each pair of curved cutouts crosses at a different angle. The first rank
+// spans the whole patch so the mobile draw range still covers its footprint.
+function turfGeometry() {
+  const rng = random(19076);
+  const positions = [], colors = [], normals = [], uvs = [], indices = [];
+  const roots = Array.from({ length: 8 }, (_, i) => {
+    const angle = i * 2.40;
+    const spread = .33 * Math.sqrt((i + .4) / 8);
+    return [Math.cos(angle) * spread, Math.sin(angle) * spread, rng() * Math.PI];
+  });
+  for (let i = 0; i < 16; i++) {
+    const [x, z, azimuth] = roots[i % roots.length];
+    const angle = azimuth + (i < roots.length ? 0 : Math.PI / 2);
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    const width = .13 + rng() * .055, height = .077 + rng() * .056;
+    const lean = height * (.24 + rng() * .43);
+    const variant = i % 2;
+    const first = positions.length / 3;
+    for (const [y, reach] of [[0, 0], [.60, .21], [1, 1]]) {
+      for (const side of [-1, 1]) {
+        positions.push(x + dx * reach * lean - dz * side * width, height * y,
+          z + dz * reach * lean + dx * side * width);
+        normals.push(dx * .17, .985, dz * .17);
+        colors.push(.142 + y * .14, .225 + y * .15, .075 + y * .067);
+        uvs.push((variant + (side === 1 ? .998 : .002)) * .5, .004 + y * .992);
+      }
+    }
+    indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3,
+      first + 2, first + 3, first + 4, first + 4, first + 3, first + 5);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
 
 // A small survey-mask readback supplies the turf fraction near the camera.
 // World-aligned seeds keep individual grass tufts fixed while the player moves.
-export function lawn(scene, photography, ground, lighting, landscape) {
+export function lawn(scene, photography, ground, lighting, landscape, multisampled) {
   // Sample the same campus-wide base as the shader, including previously
   // unmarked planting beds. Fine survey pixels still exclude paths and roads.
   const atlas = document.createElement("canvas");
@@ -16,37 +62,24 @@ export function lawn(scene, photography, ground, lighting, landscape) {
   const base = new Uint8Array(atlas.width * atlas.height);
   for (let i = 0; i < base.length; i++) base[i] = basePixels[i * 4 + 3];
   atlas.width = atlas.height = 1;
-  const geometry = new T.BufferGeometry(),
-    pos = [],
-    colors = [];
-  for (let i = 0; i < 6; i++) {
-    const a = i * 2.399,
-      x = Math.cos(a) * 0.07,
-      z = Math.sin(a) * 0.07;
-    pos.push(
-      x - 0.012,
-      0,
-      z,
-      x + 0.012,
-      0,
-      z,
-      x * 1.55,
-      0.055 + (i % 3) * 0.016,
-      z * 1.55 + 0.02,
-    );
-    colors.push(0.37, 0.56, 0.34, 0.37, 0.56, 0.34, 0.61, 0.76, 0.42);
-  }
-  geometry.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-  geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-  // Upward normals keep the slender blades lit as part of the ground cover.
-  const normals = new Float32Array(pos.length);
-  for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
-  geometry.setAttribute("normal", new T.BufferAttribute(normals, 3));
+  const geometry = turfGeometry();
+  const range = { value: 0 }, altitudeFade = { value: 1 };
   const material = new T.MeshLambertMaterial({
+    map: turfTexture(),
+    alphaTest: .34,
+    alphaToCoverage: multisampled,
     vertexColors: true,
     side: T.DoubleSide,
   });
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.turfRange = range;
+    shader.uniforms.altitudeFade = altitudeFade;
+    shader.vertexShader = "uniform float turfRange, altitudeFade;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+       float eyeDistance = distance(instanceMatrix[3].xyz, cameraPosition);
+       transformed.y *= altitudeFade * (1. - smoothstep(turfRange * .62, turfRange, eyeDistance));`,
+    );
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_begin>",
       T.ShaderChunk.normal_fragment_begin.replace(
@@ -56,7 +89,9 @@ export function lawn(scene, photography, ground, lighting, landscape) {
     );
   };
   lighting.shadeMaterial(material);
-  const mesh = new T.InstancedMesh(geometry, material, 6000);
+  const mesh = new T.InstancedMesh(geometry, material, 3600);
+  mesh.name = "Mown turf";
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.receiveShadow = true;
   mesh.count = 0;
   mesh.frustumCulled = false;
@@ -72,26 +107,23 @@ export function lawn(scene, photography, ground, lighting, landscape) {
   };
   return (p, quality) => {
     const texture = photography.cover.value;
-    mesh.visible = texture && p.y - ground(p.x, p.z) < 12;
+    const height = p.y - ground(p.x, p.z);
+    altitudeFade.value = 1 - T.MathUtils.smoothstep(height, 6, 12);
+    mesh.visible = !!texture && altitudeFade.value > 0;
     if (!mesh.visible) return;
-    const cx = Math.floor(p.x / 3) * 3,
-      cz = Math.floor(p.z / 3) * 3,
+    const cx = Math.round(p.x / 3) * 3,
+      cz = Math.round(p.z / 3) * 3,
       k = cx + "," + cz + "," + quality;
     if (k === prev && texture === source) return;
     prev = k;
     source = texture;
     const img = texture.image,
-      scale = img.width / 800,
-      r =
-        quality === "mobile"
-          ? 9
-          : quality === "balanced"
-            ? 12
-            : quality === "ultra"
-              ? 24
-              : 18,
-      spacing =
-        quality === "mobile" ? 0.92 : quality === "balanced" ? 0.75 : 0.55;
+      scale = img.width / 800;
+    const { radius, spacing, sprays } = turfLevels[quality] || turfLevels.high;
+    // The outer guard band covers a full camera-cell step during the fade.
+    const r = radius + 2.2;
+    range.value = radius;
+    geometry.setDrawRange(0, sprays * 12);
     const ox = photography.origin.value.x,
       oz = photography.origin.value.y;
     const left = Math.floor((cx - r - ox) * scale),
@@ -101,11 +133,12 @@ export function lawn(scene, photography, ground, lighting, landscape) {
       .getContext("2d")
       .getImageData(left, top, width, width).data;
     mesh.count = 0;
+    const slopes = new Map();
     for (let i = Math.ceil((cx - r) / spacing); i < (cx + r) / spacing; i++)
       for (let j = Math.ceil((cz - r) / spacing); j < (cz + r) / spacing; j++) {
         const n = rand(i, j),
-          x = (i + n) * spacing,
-          z = (j + rand(j, i + 9)) * spacing;
+          x = (i + .18 + n * .64) * spacing,
+          z = (j + .18 + rand(j, i + 9) * .64) * spacing;
         if ((x - cx) ** 2 + (z - cz) ** 2 > r * r) continue;
         const idx =
           4 *
@@ -122,14 +155,32 @@ export function lawn(scene, photography, ground, lighting, landscape) {
             base[row * 1280 + col] < 230
           ) continue;
         }
-        dummy.position.set(x, ground(x, z) - 0.014, z);
+        // Alpha is the signed distance to paving (24 units/metre).
+        // Leave room for the whole fan where a walkway cuts through a lawn.
+        if (pixels[idx + 3] > 170 || mesh.count >= mesh.instanceMatrix.count) continue;
+        // The terrain uses two planes per 16 m cell. Follow that plane across
+        // the entire spray so its outer leaves stay planted on a slope.
+        const bx = Math.floor(x / 16) * 16, bz = Math.floor(z / 16) * 16;
+        const upper = x - bx + z - bz >= 16;
+        const key = bx + "," + bz + "," + upper;
+        let slope = slopes.get(key);
+        if (!slope) {
+          const atX = bx + (upper ? 16 : 0), atZ = bz + (upper ? 16 : 0);
+          const step = upper ? -16 : 16, y = ground(atX, atZ);
+          slope = [(ground(atX + step, atZ) - y) / step, (ground(atX, atZ + step) - y) / step];
+          slopes.set(key, slope);
+        }
+        dummy.position.set(x, ground(x, z) - .009, z);
         dummy.rotation.y = n * 6.283;
-        dummy.scale.setScalar(0.48 + n * 0.55);
+        dummy.scale.setScalar(0.79 + rand(i + 83, j) * 0.34);
         dummy.updateMatrix();
+        const e = dummy.matrix.elements;
+        e[1] = slope[0] * e[0] + slope[1] * e[2];
+        e[9] = slope[0] * e[8] + slope[1] * e[10];
         mesh.setMatrixAt(mesh.count, dummy.matrix);
         mesh.setColorAt(
           mesh.count++,
-          color.setRGB(0.27 + n * 0.14, 0.32 + n * 0.15, 0.2 + n * 0.05),
+          color.setRGB(0.82 + n * 0.24, 0.91 + n * 0.12, 1.02 - n * 0.12),
         );
       }
     uploadInstances(mesh);

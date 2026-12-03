@@ -29,15 +29,15 @@ export function crownShade(shader, foliage) {
     `
     #if NUM_DIR_LIGHTS > 0
       float facing=dot(normal,directionalLights[0].direction);
-      float sun=smoothstep(.05,.32,facing);
-      float halfTone=smoothstep(-.56,-.22,facing);
-      vec3 tone=mix(vec3(.66,.78,.90),vec3(.90,.96,.94),halfTone);
-      tone=mix(tone,vec3(1.11,1.06,.91),sun);
+      float sun=smoothstep(-.18,.72,facing);
+      float halfTone=smoothstep(-.80,.05,facing);
+      vec3 tone=mix(vec3(.59,.79,.93),vec3(.89,.99,.98),halfTone);
+      tone=mix(tone,vec3(1.08,1.08,.96),sun);
       float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
       float through=smoothstep(.15,.9,dot(-directionalLights[0].direction,normalize(vViewPosition)));
       float leaf=${foliage};
       outgoingLight=mix(outgoingLight,outgoingLight*tone + diffuseColor.rgb*
-        directionalLights[0].color*vec3(.39,.43,.17)*rim*through,leaf);
+        directionalLights[0].color*vec3(.27,.41,.13)*(.18+.82*rim)*through,leaf);
     #endif
     #include <opaque_fragment>`,
   );
@@ -46,5 +46,5 @@ export function crownShade(shader, foliage) {
 export function treeTint(x, z, color = new T.Color()) {
   const n = Math.sin(x * 1.31 + z * 0.79) * 4375.3;
   const t = n - Math.floor(n);
-  return color.setRGB(0.91 + 0.17 * t, 0.96 + 0.06 * t, 0.99 - 0.13 * t);
+  return color.setRGB(0.77 + 0.27 * t, 0.97 + 0.07 * t, 1.13 - 0.24 * t);
 }

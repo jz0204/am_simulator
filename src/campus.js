@@ -903,6 +903,7 @@ export async function createCampus(
     ground,
     tiles.roofs,
   );
+  const multisampled = renderer.getContext().getContextAttributes().antialias;
   const { treeMaterial, updateTrees, regionReady } = plantTrees(
     scene,
     data.trees,
@@ -911,7 +912,7 @@ export async function createCampus(
     () => fetchAsset("area-trees.bin", "arrayBuffer"),
     invalidate,
     lighting,
-    renderer.getContext().getContextAttributes().antialias,
+    multisampled,
     new Set(drive.interiorRegionalTrees),
   );
   let revision = 0;
@@ -943,7 +944,7 @@ export async function createCampus(
         });
     }
   }
-  const grass = lawn(scene, photography, ground, lighting, landscape);
+  const grass = lawn(scene, photography, ground, lighting, landscape, multisampled);
   const reeds = pondPlantings(scene, data.land, ground, lighting);
   const landmarks = new T.Group();
   scene.add(landmarks);
