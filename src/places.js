@@ -268,6 +268,17 @@ export const places = [
     lat: 30.597068, lon: -96.353453,
     description: "Five bronze horses break through pieces of the Berlin Wall in Veryl Goodnight’s sculpture. Circle the monument on the library grounds to see the horses and the painted wall fragments from both sides.",
   },
+  {
+    id: "om-building",
+    name: "Oceanography & Meteorology Building",
+    area: "Atmospheric sciences",
+    icon: "layers",
+    x: 507.55, z: -461.2, height: 27,
+    orbit: [132, 307, 18],
+    walk: [459.5, -456.6], look: [497.4, -473.4],
+    lat: 30.617727, lon: -96.336704,
+    description: "Look up from the lawn for the white weather-radar dome on the Eller O&M tower. Follow the walk around the building to reach Animal Industries and the Teague Building.",
+  },
 ];
 
 export const numberFor = (i) => String(i + 1).padStart(2, "0");

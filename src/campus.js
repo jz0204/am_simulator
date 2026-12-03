@@ -27,6 +27,9 @@ import { addUniversityDrive } from "./landmarks/university-drive.js";
 import { addNorthgate, northgateBlocked, northgateCars } from "./landmarks/northgate.js";
 import { addCushing } from "./landmarks/cushing.js";
 import { addRudder } from "./landmarks/rudder.js";
+import { addOmTower } from "./landmarks/om-tower.js";
+import { addOmNeighbors } from "./landmarks/om-neighbors.js";
+import { addOmSite, omFurnitureBlocked, omParkedCars } from "./landmarks/om-site.js";
 import { addWilliams } from "./landmarks/williams.js";
 import { addBushLibrary } from "./landmarks/bush-library.js";
 import { addBushPlaza, bushPlazaBlocked } from "./landmarks/bush-plaza.js";
@@ -83,13 +86,16 @@ export async function fetchMap() {
     "Rudder Tower",
     "Jack K. Williams Administration Building",
   ]);
-  for (const building of data.buildings)
-    if (detailedExteriors.has(building.n)) building.customExterior = true;
+  const omShells = new Set(["Eller Oceanography and Meteorology Building", "Teague Building", "Animal Industries Building"]);
+  for (const building of data.buildings) {
+    if (omShells.has(building.n)) building.replacementShell = true;
+    if (building.replacementShell || detailedExteriors.has(building.n)) building.customExterior = true;
+  }
   const indoorCars = new Set(drive.interiorCars);
   const indoorTrees = new Set(drive.interiorTrees);
   data.cars = data.cars.filter((_, i) => !indoorCars.has(i));
   data.trees = data.trees.filter((_, i) => !indoorTrees.has(i));
-  data.cars.push(...northgateCars);
+  data.cars.push(...northgateCars, ...omParkedCars);
   data.detail = detail;
   data.fixtures = detail.fixtures;
   for (const [i, h] of Object.entries(detail.heights)) area.buildings[i][2] = h;
@@ -257,7 +263,9 @@ function terrain(scene, ground, tiles, horizon, indices) {
   };
 }
 function roofs(scene, verts, indices, materials, buildings, drop) {
-  // Walk both sets of retired roof faces in triangle order.
+  // Surveyed shells have retired atlas spans. Teague and other replacement
+  // shells with a baked roof use the face centroid and their current footprint.
+  const replacements = buildings.filter(b => b.replacementShell && !b.surveyModel);
   drop = [...drop, ...drive.replacedRoofs].sort((a, b) => a[0] - b[0]);
   let span = 0;
   const batches = Array.from({ length: 16 }, () => ({ p: [], uv: [] }));
@@ -273,6 +281,8 @@ function roofs(scene, verts, indices, materials, buildings, drop) {
     const col = T.MathUtils.clamp(Math.floor((cx + HALF) / TILE), 0, 3),
       row = T.MathUtils.clamp(Math.floor((cz + HALF) / TILE), 0, 3),
       batch = batches[row * 4 + col];
+    if (replacements.some(b => ringContains(b.r[0], cx, cz) &&
+        !b.r.slice(1).some(hole => ringContains(hole, cx, cz)))) continue;
     for (const s of [a, b, c]) {
       const x = verts[s] * 0.1,
         z = verts[s + 2] * 0.1;
@@ -281,7 +291,7 @@ function roofs(scene, verts, indices, materials, buildings, drop) {
     }
   }
   for (const b of buildings)
-    for (const [ring, top] of (b.surveyModel || b.frontage ? [] : b.t) || []) {
+    for (const [ring, top] of (b.surveyModel || b.frontage || b.replacementShell ? [] : b.t) || []) {
       const [[x, z]] = ring,
         col = T.MathUtils.clamp(Math.floor((x + HALF) / TILE), 0, 3),
         row = T.MathUtils.clamp(Math.floor((z + HALF) / TILE), 0, 3),
@@ -936,6 +946,9 @@ export async function createCampus(
   const nearMuseum = p => (p.x + 1052) ** 2 + (p.z - 1921) ** 2 < 900 ** 2;
   const cushing = addCushing(landmarks, data, ground);
   addRudder(landmarks, data, ground);
+  addOmTower(landmarks, data, ground);
+  addOmNeighbors(landmarks, data, ground);
+  addOmSite(landmarks, ground, lighting);
   const williams = addWilliams(landmarks, data, ground);
   const updateExteriors = campusExteriors(scene, data, ground);
   const updateFixtures = streetDetails(scene, data, ground, lighting, graph);
@@ -967,7 +980,7 @@ export async function createCampus(
         );
   const blocked = (x, z) =>
     !onField(x, z) &&
-    (northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) ||
+    (omFurnitureBlocked(x, z) || northgateBlocked(x, z) || portico.blocked(x, z) || williams.blocked(x, z) ||
       bushPlazaBlocked(x, z) || wallMonumentBlocked(x, z) || buildingBlocked(x, z));
   const updateSignals = roadsideFixtures(scene, ground, graph.controls, roadsidePosts, blocked);
   const updateView = (p, focus, walking, quality, clock = 0) => {

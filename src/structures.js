@@ -167,10 +167,25 @@ export function surveyedStructures(scene, data, raw, roofMaterials, ground) {
       else g.uv.push(0, 0);
     }
   }
+  // Use the new exterior footprints for near-ground camera contacts. The
+  // archived shells include offset faces that would block the remodeled doors.
+  for (const building of data.buildings) {
+    if (!building.replacementShell) continue;
+    for (const ring of building.r) {
+      for (let i = 0; i < ring.length; i++) {
+        const [x, z, roof] = ring[i], [xx, zz] = ring[(i + 1) % ring.length];
+        const low = Math.min(ground(x, z), ground(xx, zz)) - 1;
+        a.set(x, low, z); b.set(xx, low, zz); c.set(xx, roof, zz);
+        obstructions.add(a, b, c);
+        b.copy(c); c.set(x, roof, z);
+        obstructions.add(a, b, c);
+      }
+    }
+  }
   for (const [index, x, z, start, count] of data.structureIndex.objects) {
     const building = data.buildings[index],
       id = tileFor(x, z);
-    if (id < 0) continue;
+    if (id < 0 || building.replacementShell) continue;
     const floor = ground(x, z),
       style = facadeStyle(building),
       theatre = building.n === "Rudder Theatre Complex",
