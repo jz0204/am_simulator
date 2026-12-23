@@ -12,7 +12,7 @@ import { places, numberFor } from "./places.js";
 import { icon, mountIcons } from "./icons.js";
 import { CampusMap } from "./map.js";
 import { fetchMap } from "./campus.js";
-import { Simulator, lightingNames } from "./simulator.js";
+import { Simulator, lightingNames, weatherNames, weatherIcon } from "./simulator.js";
 import { AerialMap } from "./aerial.js";
 import { inWorld } from "./world.js";
 
@@ -43,6 +43,7 @@ const hashIndex = () =>
   );
 let index = hashIndex(),
   usingLight = "Afternoon",
+  usingWeather = "Clear",
   sim,
   map,
   state,
@@ -89,6 +90,7 @@ const hudBindings = [
   ["credits", "I", "credits-dialog"],
   ["fullscreen", "F"],
   ["time-button", "L"],
+  ["weather-button", "O"],
   ["north", "N"],
   ["recenter", "R"],
   ["previous", "["],
@@ -128,8 +130,10 @@ function toast(text) {
   toastTimer = setTimeout(() => ($("toast").textContent = ""), 3200);
 }
 function dismissTime() {
-  $("time-menu").hidden = true;
-  $("time-button").setAttribute("aria-expanded", "false");
+  for (const kind of ["time", "weather"]) {
+    $(kind + "-menu").hidden = true;
+    $(kind + "-button").setAttribute("aria-expanded", "false");
+  }
 }
 function closeDialogs() {
   dialogs.forEach((d) => {
@@ -642,58 +646,85 @@ document.addEventListener("fullscreenchange", () =>
   ),
 );
 const lightIcons = ["sun", "sunset", "moon"];
-lightingNames.forEach((name, i) => {
-  const b = document.createElement("button");
-  b.dataset.hudKey = String(i + 1);
-  b.setAttribute("aria-keyshortcuts", b.dataset.hudKey);
-  b.setAttribute("role", "menuitemradio");
-  b.setAttribute("aria-checked", String(name === usingLight));
-  b.innerHTML = icon(lightIcons[i]) + name;
-  b.onclick = () => {
-    usingLight = name;
-    sim?.setLight(name);
-    $("time-button").innerHTML =
-      icon(lightIcons[i]) + "<span>" + name + "</span>" + icon("chevron-down");
-    Array.from($("time-menu").children).forEach((el, j) =>
-      el.setAttribute("aria-checked", String(i === j)),
+// The time of day and the weather share one kind of menu.
+function skyMenu(kind, names, iconFor, using, choose) {
+  const button = $(kind + "-button"),
+    menu = $(kind + "-menu");
+  function show(name) {
+    button.innerHTML =
+      icon(iconFor(name)) + "<span>" + name + "</span>" + icon("chevron-down");
+    button.title = name;
+    [...menu.children].forEach((el, i) =>
+      el.setAttribute("aria-checked", String(names[i] === name)),
     );
+  }
+  names.forEach((name, i) => {
+    const b = document.createElement("button");
+    b.dataset.hudKey = String(i + 1);
+    b.setAttribute("aria-keyshortcuts", b.dataset.hudKey);
+    b.setAttribute("role", "menuitemradio");
+    b.innerHTML = icon(iconFor(name)) + name;
+    b.onclick = () => {
+      choose(name);
+      dismissTime();
+      (locked() ? sim.canvas : button).focus({ preventScroll: true });
+    };
+    menu.append(b);
+  });
+  button.onclick = () => {
+    const open = menu.hidden;
     dismissTime();
-    (locked() ? sim.canvas : $("time-button")).focus({ preventScroll: true });
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector('[aria-checked="true"]').focus();
   };
-  $("time-menu").append(b);
-});
-$("time-button").onclick = () => {
-  const open = $("time-menu").hidden;
-  $("time-menu").hidden = !open;
-  $("time-button").setAttribute("aria-expanded", String(open));
-  if (open) $("time-menu").querySelector('[aria-checked="true"]').focus();
-};
+  menu.onkeydown = (e) => {
+    const opts = [...menu.children],
+      i = opts.indexOf(document.activeElement);
+    const byKey = opts.find((option) => option.dataset.hudKey === e.key);
+    if (byKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      byKey.click();
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      opts[
+        (i + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length
+      ].focus();
+    }
+    if (
+      e.key === "Escape" ||
+      e.key.toLowerCase() === button.dataset.hudKey.toLowerCase()
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      dismissTime();
+      (locked() ? sim.canvas : button).focus({ preventScroll: true });
+    }
+  };
+  show(using);
+  return show;
+}
+const showLight = skyMenu("time", lightingNames, (name) => lightIcons[lightingNames.indexOf(name)],
+  usingLight, (name) => {
+    usingLight = name;
+    showLight(name);
+    sim?.setLight(name);
+  });
+function chooseWeather(name) {
+  usingWeather = name;
+  showWeather(name);
+  $("weather-setting").value = name;
+  sim?.setWeather?.(name);
+}
+const showWeather = skyMenu("weather", weatherNames, weatherIcon, usingWeather, chooseWeather);
+for (const name of weatherNames) $("weather-setting").append(new Option(name, name));
+$("weather-setting").onchange = (e) => chooseWeather(e.target.value);
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest(".time-control")) dismissTime();
 });
-$("time-menu").onkeydown = (e) => {
-  const opts = [...$("time-menu").children],
-    i = opts.indexOf(document.activeElement);
-  const byKey = opts.find((option) => option.dataset.hudKey === e.key);
-  if (byKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault();
-    e.stopPropagation();
-    byKey.click();
-    return;
-  }
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    e.preventDefault();
-    opts[
-      (i + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length
-    ].focus();
-  }
-  if (e.key === "Escape" || e.key.toLowerCase() === "l") {
-    e.preventDefault();
-    e.stopPropagation();
-    dismissTime();
-    (locked() ? sim.canvas : $("time-button")).focus({ preventScroll: true });
-  }
-};
 const moves = [
   "w",
   "a",
@@ -728,7 +759,7 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (editing || !$("time-menu").hidden) return;
+  if (editing || !$("time-menu").hidden || !$("weather-menu").hidden) return;
   if (!sim) return;
   if (k === "escape" && document.pointerLockElement === sim.canvas) {
     sim.releaseMouse();
@@ -836,7 +867,10 @@ async function init() {
         else map.riders($("atlas-players"), sim.room?.members);
       }
     };
+    // Scene checks drive the camera from the console on the dev server only.
+    if (import.meta.env.DEV) globalThis.__sim = sim;
     sim.setLight(usingLight);
+    sim.setWeather(usingWeather);
     const quality = $("render-quality").value;
     if (quality !== sim.quality) sim.setQuality(quality);
   } catch (error) {
@@ -845,7 +879,7 @@ async function init() {
     modeButton.hidden = true;
     $("activity-row").hidden = true;
     $("quality-row").hidden = true;
-    $("time-button").hidden = true;
+    $("time-button").hidden = $("weather-button").hidden = true;
     $("north").hidden = true;
     toast("3D is unavailable. Explore the aerial map instead.");
   }

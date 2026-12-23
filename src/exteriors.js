@@ -119,7 +119,7 @@ export function campusExteriors(scene, data, ground) {
       b.n === "Reed Arena"
     )
       continue;
-    if (b.surveyModel) {
+    if (b.surveyModel || b.detailed) {
       for (const panel of b.elevations || []) {
         line("elevation", panel.a, panel.b, {
           side: panel.side,

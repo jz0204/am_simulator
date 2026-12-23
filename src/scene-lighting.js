@@ -79,6 +79,7 @@ export function sceneLighting(scene, ground, buildings, parkedCars = []) {
     night = { value: 0 },
     solar = new T.Vector3(-0.9, 0.45, 0.42);
   let lastQuality,
+    diffuse = 0,
     changed = true;
   function insert(grid, item) {
     const key =
@@ -198,7 +199,7 @@ export function sceneLighting(scene, ground, buildings, parkedCars = []) {
   // Fixture locations are in the landmark models' local coordinate systems.
   // Reuse two lamps for the nearest entrance; their targets follow the facade.
   const entrances = [
-    [120.8, -233.8, 0.69, [-21, 0.5, 6.3], [-16, 16, 5.0], 1000],
+    [120.8, -233.8, 0.69, [-22, 0.15, 14.5], [-15, 13, 4.0], 1250],
     [-243.45, 68.7, 0.69, [-7, 0.5, 2.7], [-2, 24, 2.3], 1150],
     [-366.1, 893.4, 0.69, [6, 0.5, 78], [4, 8.3, 71.5], 670],
     [175.4, 416.9, 0.694, [-126, 1.4, 16], [-118, 24, 14], 1650],
@@ -219,9 +220,10 @@ export function sceneLighting(scene, ground, buildings, parkedCars = []) {
   const washes = [0, 1].map(
     () => new T.SpotLight(0xffd4a0, 0, 62, 0.55, 0.9, 2),
   );
-  function setLight(dir, dusk) {
+  function setLight(dir, dusk, overcast = 0) {
     solar.copy(dir);
     night.value = dusk;
+    diffuse = overcast;
     changed = true;
   }
   function lightEntrance(focus) {
@@ -276,7 +278,9 @@ export function sceneLighting(scene, ground, buildings, parkedCars = []) {
     const y = Math.max(0.22, solar.y),
       angle = Math.atan2(-solar.z, -solar.x);
     const low = quality === "mobile";
-    strength.value = low ? 0.57 : 0.35;
+    // Real tree shadows cover the other settings; the patch only adds the
+    // softer loss of skylight under a crown. Overcast light has no direction.
+    strength.value = (low ? 0.57 : 0.15) * (1 - diffuse * 0.62);
     if (low) {
       const light = (1 - night.value * 0.7) * (0.8 + 0.2 * y);
       contact.value.set(0.41 * light, 0.36 * light, 0.29 * light);

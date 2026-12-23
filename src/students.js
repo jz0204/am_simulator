@@ -2,6 +2,16 @@ import * as T from "three";
 import { loft, model, rod } from "./model-geometry.js";
 
 import { hairColors, skinTones } from "./wardrobe.js";
+import {
+  ankleHeight,
+  calfLength,
+  flight,
+  hipHeight,
+  legCycle,
+  soleDrop,
+  solveLeg,
+  thighLength,
+} from "./gait.js";
 
 const outfits = [
   {
@@ -682,8 +692,16 @@ export function studentParts(
   return parts;
 }
 // Bake the silhouette and outfit together so a distant shirt tint never reaches exposed skin.
-export function distantStudent(variant, riding) {
+export function distantStudent(variant, riding, step) {
   const { shirt, denim, skin, hair, bag } = outfits[variant];
+  let joint;
+  if (step !== undefined) {
+    // Bake one moment of the shared walk so distant crowds still take steps.
+    const rig = studentRig();
+    studentPose(rig, step * 2 * Math.PI, 1, false);
+    joint = (key, i, y = 0) =>
+      rig.bones[key][i].localToWorld(new T.Vector3(0, y, 0)).toArray();
+  }
   return model((box, cylinder, part) => {
     const section = (rings, color) => part(loft(rings, 7), color, 0, 0, 0);
     const limb = (start, end, r1, r2, color) => {
@@ -734,16 +752,35 @@ export function distantStudent(variant, riding) {
     for (const side of [-1, 1]) {
       const z = riding ? side * 0.13 : side * 0.054,
         x = side * (riding ? 0.052 : 0.093);
-      const knee = [x, 0.405, z * 0.66],
-        ankle = [x, 0.065, z];
+      const i = (side + 1) / 2;
+      const knee = joint?.("shin", i) ?? [x, 0.405, z * 0.66],
+        ankle = joint?.("foot", i) ?? [x, 0.065, z];
       limb([side * 0.089, 0.89, 0], knee, 0.093, 0.066, denim);
       limb(knee, ankle, 0.067, 0.045, denim);
-      box(x, 0.041, z + 0.035, 0.111, 0.082, 0.226, "#c5c2b8");
+      if (joint) {
+        const heel = joint("foot", i, -0.04),
+          tilt = Math.atan2(ankle[2] - heel[2], ankle[1] - heel[1]);
+        box(
+          heel[0],
+          heel[1] - 0.035 * Math.sin(tilt),
+          heel[2] + 0.035 * Math.cos(tilt),
+          0.111,
+          0.082,
+          0.226,
+          "#c5c2b8",
+          tilt,
+        );
+      } else box(x, 0.041, z + 0.035, 0.111, 0.082, 0.226, "#c5c2b8");
       const shoulder = [side * 0.186, 1.351, 0],
-        elbow = [side * 0.219, 1.096, riding ? -0.021 : side * 0.032];
+        elbow = joint?.("forearm", i) ?? [
+          side * 0.219,
+          1.096,
+          riding ? -0.021 : side * 0.032,
+        ];
       const hand = riding
         ? [side * 0.183, 0.99, 0.245]
-        : [side * 0.236, 0.837, side * 0.051 + 0.026];
+        : joint?.("forearm", i, -0.25) ??
+          [side * 0.236, 0.837, side * 0.051 + 0.026];
       const cuff = shoulder.map((v, i) => v + (elbow[i] - v) * 0.63);
       limb(shoulder, cuff, 0.067, 0.064, shirt);
       limb(cuff, elbow, 0.048, 0.042, skin);
@@ -799,7 +836,8 @@ const reach = new T.Vector3(),
   upper = new T.Vector3(),
   lower = new T.Vector3();
 const unrotate = new T.Quaternion(),
-  localTorso = new T.Matrix4();
+  localTorso = new T.Matrix4(),
+  localChest = new T.Matrix4();
 export function grip(
   arm,
   elbow,
@@ -839,51 +877,154 @@ export function grip(
   lower.applyQuaternion(unrotate.copy(arm.quaternion).invert());
   elbow.quaternion.setFromUnitVectors(palm, lower);
 }
-// Sagittal joint angles retargeted from Quaternius' CC0 Walk_Loop, sampled at
-// equal intervals through one stride. Channels are hip, knee, upper arm,
-// elbow and shoe pitch relative to a flat sole.
-// https://quaternius.com/packs/universalanimationlibrary.html
-const walkCycle = [
-  [-0.458, 0.243, 0.386, -0.567, -0.46],
-  [-0.506, 0.606, 0.408, -0.56, -0.13],
-  [-0.319, 0.535, 0.375, -0.575, 0],
-  [-0.049, 0.283, 0.27, -0.604, 0.04],
-  [0.002, 0.415, 0.112, -0.627, 0.26],
-  [0.014, 0.617, -0.047, -0.637, 0.5],
-  [0.177, 0.556, -0.154, -0.639, 0.63],
-  [0.252, 0.52, -0.134, -0.646, 0.69],
-  [-0.079, 1.114, 0.042, -0.656, 0.86],
-  [-0.548, 1.523, 0.222, -0.65, 0.95],
-  [-0.814, 1.368, 0.313, -0.621, 0.7],
-  [-0.704, 0.814, 0.357, -0.589, -0.13],
-];
-const ankleTarget = new T.Vector3();
+const ankleTarget = new T.Vector3(),
+  leg = {},
+  rest = {};
 function deckStance(hip, knee, foot, side, pitch) {
   // Solve to two staggered shoe positions on the deck. The ankle is 65 mm above the sole.
   ankleTarget
-    .set(side * 0.047, 0.278, side * 0.148 - 0.04)
+    .set(side * 0.047, 0.213 + ankleHeight, side * 0.148 - 0.04)
     .applyMatrix4(localTorso);
   const forward = ankleTarget.z - hip.position.z,
     down = hip.position.y - ankleTarget.y;
-  const thighLength = 0.443,
-    calfLength = 0.356;
-  const bend = Math.acos(
-    T.MathUtils.clamp(
-      (down * down + forward * forward - thighLength ** 2 - calfLength ** 2) /
-        (2 * thighLength * calfLength),
-      -1,
-      1,
-    ),
-  );
-  knee.rotation.x = bend;
-  hip.rotation.x =
-    -Math.atan2(forward, down) -
-    Math.atan2(
-      calfLength * Math.sin(bend),
-      thighLength + calfLength * Math.cos(bend),
-    );
-  foot.rotation.x = -pitch - hip.rotation.x - knee.rotation.x;
+  solveLeg(down, forward, leg);
+  hip.rotation.set(leg.thigh, 0, 0);
+  knee.rotation.set(leg.knee, 0, 0);
+  foot.rotation.set(-pitch - leg.thigh - leg.knee, 0, 0);
 }
+const pelvis = new T.Vector3(),
+  hipOffset = [new T.Vector3(), new T.Vector3()],
+  level = new T.Quaternion(),
+  limb = new T.Quaternion(),
+  shoeAngle = new T.Quaternion(),
+  euler = new T.Euler();
+const calm = { time: 0, seed: 0 };
+// A repeatable value between -1 and 1 that gives each person their own habits.
+const habit = (seed, n) =>
+  seed ? (((Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453) % 1) + 1) % 1 * 2 - 1 : 0;
+
+// Both legs are posed against the ground, then expressed in the moving pelvis,
+// so hip sway and rotation never drag a planted shoe sideways.
+function stand(rig, phase, amount, run, life) {
+  const { bones } = rig,
+    t = bones.torso[0],
+    chest = bones.chest?.[0],
+    head = bones.head?.[0];
+  const cycle = phase / (2 * Math.PI),
+    idle = 1 - amount;
+  // The right leg leads at zero and carries the body through the next half turn.
+  const lead = Math.cos(phase) * amount,
+    bear = Math.sin(phase) * amount;
+  // At rest the weight settles over one hip and the other knee relaxes.
+  const settle = (0.45 + 0.55 * habit(life.seed, 1)) * idle;
+  const pitch = 0.015 * amount + 0.075 * run,
+    yaw = (0.075 + 0.05 * run) * lead,
+    roll = -0.042 * bear + 0.038 * settle;
+  t.rotation.set(pitch, yaw, roll);
+  level.copy(t.quaternion).invert();
+  pelvis.set(
+    (-0.021 + 0.01 * run) * bear + 0.021 * settle,
+    0,
+    0,
+  );
+  let highest = -Infinity;
+  for (let i = 0; i < 2; i++) {
+    const hip = bones.thigh[i];
+    hip.position.x = (i * 2 - 1) * 0.094;
+    hipOffset[i].set(hip.position.x, 0, 0).applyQuaternion(t.quaternion);
+    highest = Math.max(highest, hipOffset[i].y);
+  }
+  let sole = Infinity;
+  for (let i = 0; i < 2; i++) {
+    const side = i * 2 - 1,
+      offset = hipOffset[i];
+    const track = side * T.MathUtils.lerp(0.098, 0.062 - 0.036 * run, amount);
+    const splay = Math.asin((track - pelvis.x - offset.x) / 0.8);
+    legCycle(cycle + i * 0.5, run, leg);
+    if (idle > 0) {
+      const free = Math.max(0, -side * settle);
+      solveLeg(
+        (0.797 + offset.y - highest) / Math.cos(splay),
+        0.012 * side * (1 - Math.abs(settle)) + 0.055 * free - offset.z,
+        rest,
+      );
+      leg.thigh = T.MathUtils.lerp(rest.thigh, leg.thigh, amount);
+      leg.knee = T.MathUtils.lerp(rest.knee, leg.knee, amount);
+      leg.shoe *= amount;
+    }
+    const shin = leg.thigh + leg.knee;
+    limb.setFromEuler(euler.set(leg.thigh, 0, splay, "ZXY"));
+    bones.thigh[i].quaternion.copy(level).multiply(limb);
+    bones.shin[i].rotation.set(leg.knee, 0, 0);
+    limb.setFromEuler(euler.set(shin, 0, splay, "ZXY")).invert();
+    shoeAngle.setFromEuler(
+      euler.set(leg.shoe, side * (0.11 - 0.07 * run), 0, "YXZ"),
+    );
+    bones.foot[i].quaternion.copy(limb).multiply(shoeAngle);
+    sole = Math.min(
+      sole,
+      offset.y -
+        (thighLength * Math.cos(leg.thigh) + calfLength * Math.cos(shin)) *
+          Math.cos(splay) -
+        soleDrop(leg.shoe),
+    );
+  }
+  // The lower shoe always carries the weight, which gives the hips their rise and fall.
+  pelvis.y = -sole + run * amount * flight(cycle);
+  t.position
+    .set(0, -hipHeight, 0)
+    .applyQuaternion(t.quaternion)
+    .add(pelvis);
+
+  const breath = Math.sin(life.time * 1.65 + life.seed);
+  let slope = pitch;
+  if (chest) {
+    chest.rotation.set(
+      0.02 * amount + 0.085 * run + 0.011 * breath + 0.02 * habit(life.seed, 2),
+      -yaw - (0.095 + 0.12 * run) * lead,
+      -roll * 1.15,
+    );
+    slope += chest.rotation.x;
+    // Eyes stay on the path, with an occasional look around.
+    const glance =
+      life.seed &&
+      Math.sin(life.time * 0.31 + life.seed * 2.1) *
+        Math.sin(life.time * 0.173 + life.seed) *
+        (0.2 + 0.45 * idle);
+    head.rotation.set(
+      -0.8 * slope + 0.045 * habit(life.seed, 3) + 0.05 * Math.abs(glance),
+      -0.9 * (yaw + chest.rotation.y) + glance,
+      -0.8 * (roll + chest.rotation.z),
+    );
+  }
+  const vigour = 1 + 0.28 * habit(life.seed, 4);
+  for (let i = 0; i < 2; i++) {
+    const side = i * 2 - 1;
+    // Each arm swings with the opposite leg and trails it slightly.
+    const back = Math.cos(phase - 0.2 + i * Math.PI) * amount;
+    const swing = T.MathUtils.lerp(
+      (0.03 + 0.31 * back) * vigour,
+      0.16 + 0.66 * back,
+      run,
+    );
+    const ahead = amount ? (amount - back) * 0.5 : 0;
+    bones.upperArm[i].rotation.set(
+      swing + (0.03 - 0.03 * side) * idle - slope,
+      -side * 0.3 * run * ahead,
+      side * (0.085 + 0.006 * breath + 0.05 * run),
+    );
+    bones.forearm[i].rotation.set(
+      T.MathUtils.lerp(
+        -0.2 - 0.04 * side * idle - 0.27 * ahead * vigour,
+        -1.42 - 0.3 * ahead,
+        run * amount,
+      ),
+      0,
+      0,
+    );
+  }
+}
+
 // All street-level players and students share this rig and distance-driven phase.
 export function studentPose(
   rig,
@@ -894,96 +1035,61 @@ export function studentPose(
   bump = 0,
   tuck = 0,
   run = 0,
+  life = calm,
 ) {
   const { bones } = rig,
-    t = bones.torso[0];
-  const stride =
-    T.MathUtils.euclideanModulo(phase / (2 * Math.PI), 1) * walkCycle.length;
-  const weight = Math.sin(phase) * amount;
-  t.position.set(
-    riding ? 0 : weight * 0.018,
-    riding ? 0.14 : -0.035,
-    riding ? -0.05 : 0,
-  );
-  t.rotation.set(
-    riding ? 0.049 : tuck * 0.29,
-    riding ? 0 : weight * 0.045,
-    riding ? lean * 0.055 + bump * 0.085 : tuck * 0.09,
-  );
-  if (riding) {
-    t.updateMatrix();
-    localTorso.copy(t.matrix).invert();
-  }
-  let sole = Infinity;
-  for (let i = 0; i < 2; i++) {
-    const side = i * 2 - 1,
-      hip = bones.thigh[i],
-      knee = bones.shin[i],
-      foot = bones.foot[i];
-    const arm = bones.upperArm[i],
-      elbow = bones.forearm[i];
-    hip.position.x = side * (riding ? 0.051 : 0.094);
-    if (tuck > 0) {
-      hip.rotation.x = -tuck * (0.72 + 0.34 * side);
-      knee.rotation.x = 0.07 + tuck * (1.1 - 0.22 * side);
-      foot.rotation.x = -0.23 * tuck;
-      arm.rotation.set(
-        (-1.08 + side * 0.28) * tuck,
-        side * tuck * 0.25,
-        side * (0.07 + 0.91 * tuck),
-      );
-      elbow.rotation.set(-0.16 - 0.82 * tuck, 0, 0);
-    } else if (riding) {
-      deckStance(hip, knee, foot, side, t.rotation.x);
-      grip(arm, elbow, side);
-    } else {
-      const frame = (stride + i * walkCycle.length * 0.5) % walkCycle.length;
-      const row = Math.floor(frame),
-        f = frame - row;
-      const a = walkCycle[row],
-        b = walkCycle[(row + 1) % walkCycle.length];
-      // Hermite interpolation preserves angular velocity through captured keys.
-      const sample = (ch) => {
-        if (!rig.bones.chest) return T.MathUtils.lerp(a[ch], b[ch], f);
-        const prev =
-          walkCycle[(row + walkCycle.length - 1) % walkCycle.length][ch];
-        const next = walkCycle[(row + 2) % walkCycle.length][ch];
-        const d = b[ch] - a[ch],
-          v0 = 0.5 * (b[ch] - prev),
-          v1 = 0.5 * (next - a[ch]);
-        return (
-          a[ch] + f * (v0 + f * (3 * d - 2 * v0 - v1 + f * (v0 + v1 - 2 * d)))
+    t = bones.torso[0],
+    chest = bones.chest?.[0],
+    head = bones.head?.[0];
+  if (!riding && tuck <= 0) stand(rig, phase, amount, run, life);
+  else {
+    t.position.set(0, riding ? 0.14 : -0.035, riding ? -0.05 : 0);
+    t.rotation.set(
+      riding ? 0.049 : tuck * 0.29,
+      0,
+      riding ? lean * 0.055 + bump * 0.085 : tuck * 0.09,
+    );
+    chest?.rotation.set(riding ? 0.12 + 0.05 * bump : 0, 0, 0);
+    head?.rotation.set(
+      riding ? -0.11 : 0,
+      riding && life.seed
+        ? 0.24 * Math.sin(life.time * 0.43 + life.seed) * Math.sin(life.time * 0.19)
+        : 0,
+      0,
+    );
+    if (riding) {
+      t.updateMatrix();
+      localTorso.copy(t.matrix).invert();
+      if (chest) {
+        chest.updateMatrix();
+        localChest.multiplyMatrices(t.matrix, chest.matrix).invert();
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      const side = i * 2 - 1,
+        hip = bones.thigh[i],
+        knee = bones.shin[i],
+        foot = bones.foot[i];
+      const arm = bones.upperArm[i],
+        elbow = bones.forearm[i];
+      hip.position.x = side * (riding ? 0.051 : 0.094);
+      if (riding) {
+        deckStance(hip, knee, foot, side, t.rotation.x);
+        grip(arm, elbow, side, chest ? localChest : localTorso);
+      } else {
+        hip.rotation.set(-tuck * (0.72 + 0.34 * side), 0, 0);
+        knee.rotation.set(0.07 + tuck * (1.1 - 0.22 * side), 0, 0);
+        foot.rotation.set(-0.23 * tuck, 0, 0);
+        arm.rotation.set(
+          (-1.08 + side * 0.28) * tuck,
+          side * tuck * 0.25,
+          side * (0.07 + 0.91 * tuck),
         );
-      };
-      const angle = (channel, rest) =>
-        T.MathUtils.lerp(rest, sample(channel), amount);
-      hip.rotation.x = angle(0, -0.04 + 0.034 * side);
-      knee.rotation.x = angle(1, 0.08 - 0.049 * side);
-      const drive = amount * run;
-      if (drive) hip.rotation.x += drive * (0.48 * sample(0) - 0.1);
-      if (drive)
-        knee.rotation.x += drive * Math.max(0, sample(1) - 0.38) * 0.56;
-      const shoePitch = angle(4, 0),
-        shinPitch = hip.rotation.x + knee.rotation.x;
-      foot.rotation.x = shoePitch - shinPitch;
-      arm.rotation.set(angle(2, 0.06 - 0.04 * side), 0, side * 0.088);
-      elbow.rotation.set(angle(3, -0.21 - 0.04 * side), 0, 0);
-      if (drive) arm.rotation.x += drive * sample(2) * 1.05;
-      elbow.rotation.x -= drive * 0.72;
-      // The stance foot bears the player's weight as the other foot passes it.
-      const ankleY =
-        hip.position.y -
-        0.443 * Math.cos(hip.rotation.x) -
-        0.356 * Math.cos(shinPitch);
-      const soleY =
-        ankleY -
-        0.065 * Math.cos(shoePitch) -
-        Math.max(0.177 * Math.sin(shoePitch), -0.087 * Math.sin(shoePitch));
-      sole = Math.min(sole, soleY);
+        elbow.rotation.set(-0.16 - 0.82 * tuck, 0, 0);
+      }
     }
   }
-  if (Number.isFinite(sole)) t.position.y = -sole;
-  if (!rig.bones.chest) rig.root.updateMatrixWorld(true);
+  rig.root.updateMatrixWorld(true);
 }
 export function addStudentMeshes(rig, parts, material) {
   for (const key of Object.keys(rig.bones))

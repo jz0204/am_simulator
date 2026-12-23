@@ -5,7 +5,11 @@ import { createArrival } from "./arrival.js";
 import { classroomView } from "./classroom.js";
 import { classes, failTrip } from "./class-change.js";
 import { resolveImpact, launch, stepFall, fallPose } from "./impact.js";
-import { skies as lighting, campusSky } from "./daylight.js";
+import { toneMapping } from "./atmosphere.js";
+import { skies as lighting, weathers, atmosphere, blendAtmosphere, campusSky } from "./daylight.js";
+import { precipitation, lightning } from "./weather.js";
+import { CinematicFinish } from "./cinematic-finish.js";
+import { breeze } from "./foliage.js";
 import { bounds, inWorld } from "./world.js";
 import { CampusActivity, StreetNetwork, Transit, clamp } from "./mobility.js";
 import { makeTrafficModels } from "./traffic-models.js";
@@ -76,8 +80,7 @@ export class Simulator {
       powerPreference: "high-performance",
     });
     this.renderer.outputColorSpace = T.SRGBColorSpace;
-    this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.03;
+    this.renderer.toneMapping = toneMapping;
     this.renderer.shadowMap.enabled = this.profile !== "mobile";
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -91,18 +94,24 @@ export class Simulator {
     this.scene.add(this.hemi);
     this.sun = new T.DirectionalLight(0xfff3e1, 2);
     this.sun.castShadow = true;
+    this.sun.shadow.autoUpdate = false;
     this.scene.add(this.sun, this.sun.target);
-    Object.assign(this.sun.shadow.camera, {
-      near: 1,
-      far: 1800,
-      left: -365,
-      right: 365,
-      top: 365,
-      bottom: -365,
-    });
+    Object.assign(this.sun.shadow.camera, { near: 1, far: 1800 });
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.normalBias = 0.05;
     this.sun.shadow.bias = -0.00012;
+    // This light only supplies the outer shadow cascade and the weather
+    // values that atmosphere.js reads from its colour. It must follow the sun.
+    this.outer = new T.DirectionalLight(0x000000, 1);
+    this.outer.shadow.autoUpdate = false;
+    this.outer.castShadow = this.profile === "high" || this.profile === "ultra";
+    this.scene.add(this.outer, this.outer.target);
+    Object.assign(this.outer.shadow.camera, { near: 1, far: 4600 });
+    this.outer.shadow.mapSize.set(2048, 2048);
+    this.outer.shadow.normalBias = 0.42;
+    this.outer.shadow.bias = -0.00016;
+    this.precipitation = precipitation(this.scene, this.sky.material.uniforms);
+    this.lightning = lightning((strike) => this.hearThunder?.(strike));
     this.camera = new T.PerspectiveCamera(47, 1, 0.24, 16500);
     this.camera.rotation.order = "YXZ";
     this.controls = new OrbitControls(this.camera, canvas);
@@ -152,7 +161,10 @@ export class Simulator {
     this.point = new T.Vector3();
     this.direction = new T.Vector3();
     this.shadowCenter = new T.Vector2(Infinity, Infinity);
+    this.sunlight = new T.Color();
+    this.outerCenter = new T.Vector2(Infinity, Infinity);
     this.lightDir = new T.Vector3();
+    this.weatherName = "Clear";
     this.setLight("Afternoon");
     this.reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
     this.resize = new ResizeObserver(() => this.resizeCanvas());
@@ -203,11 +215,24 @@ export class Simulator {
       this.renderer.capabilities.maxTextureSize,
     );
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
-    if (this.sun.shadow.map) {
-      this.sun.shadow.map.dispose();
-      this.sun.shadow.map = null;
+    const cinematic = this.profile === "high" || this.profile === "ultra";
+    this.outer.castShadow = cinematic;
+    const clouds = this.sky.material, layers = cinematic ? 14 : 7;
+    if (clouds.defines.CLOUD_STEPS !== layers) {
+      clouds.defines.CLOUD_STEPS = layers;
+      clouds.needsUpdate = true;
     }
-    this.shadowCenter.x = Infinity;
+    this.outer.shadow.mapSize.set(shadowSize, shadowSize);
+    for (const { shadow } of [this.sun, this.outer])
+      if (shadow.map) {
+        shadow.map.dispose();
+        shadow.map = null;
+      }
+    if (!cinematic && this.finish) {
+      this.finish.dispose();
+      this.finish = null;
+    }
+    this.shadowCenter.x = this.outerCenter.x = Infinity;
     this.resizeCanvas();
   }
   resizeCanvas() {
@@ -354,27 +379,86 @@ export class Simulator {
     this.stick.x = this.stick.z = 0;
   }
   setLight(name) {
-    const l = lighting[name];
-    if (!l) return;
+    const air = atmosphere(name, this.weatherName);
+    if (!air) return;
     this.lightName = name;
-    this.sky.material.uniforms.dusk.value = l.twilight;
-    this.sky.material.uniforms.haze.value = l.haze;
-    this.renderer.toneMappingExposure = l.exposure;
-    this.sky.material.uniforms.zenith.value.set(l.sky);
-    this.sky.material.uniforms.horizon.value.set(l.horizon);
-    this.lightDir.set(...l.dir).normalize();
-    this.sky.material.uniforms.solar.value.copy(this.lightDir);
-    this.sun.color.set(l.sun);
-    this.sun.intensity = l.strength;
-    this.sun.shadow.intensity = l.twilight ? 0.58 : 0.77;
-    this.hemi.color.set(l.skyLight);
-    this.hemi.groundColor.set(l.ground);
-    this.hemi.intensity = l.ambient;
-    this.scene.fog.color.set(l.fog);
-    this.scene.fog.density = l.twilight ? 0.00064 : 0.00050;
-    this.campus?.setLighting(this.lightDir, l.twilight);
-    this.shadowCenter.x = Infinity;
+    this.airChange = null;
+    this.applyAir(air, true);
+  }
+  setWeather(name) {
+    const air = atmosphere(this.lightName, name);
+    if (!air || name === this.weatherName) return;
+    this.weatherName = name;
+    if (this.reduced || this.portal) {
+      this.airChange = null;
+      this.applyAir(air, true);
+      return;
+    }
+    // Let the front move in over a few seconds. Lamps and ground shade are
+    // redrawn once, half way through.
+    this.airChange = { from: blendAtmosphere(this.air, this.air, 1), to: air, start: 0, lamps: false };
     this.invalidate();
+  }
+  changeAir(time) {
+    const change = this.airChange;
+    if (!change) return false;
+    change.start ||= time;
+    const p = Math.min(1, (time - change.start) / 3200),
+      f = p * p * (3 - 2 * p);
+    const lamps = p >= 0.5 && !change.lamps;
+    change.lamps ||= lamps;
+    this.mixedAir = blendAtmosphere(change.from, change.to, f, this.mixedAir);
+    if (p >= 1) this.airChange = null;
+    this.applyAir(p >= 1 ? change.to : this.mixedAir, false, lamps && change.to);
+    return p < 1;
+  }
+  applyAir(air, moveSun, lamps = moveSun && air) {
+    this.air = air;
+    const sky = this.sky.material.uniforms;
+    sky.dusk.value = air.twilight;
+    for (const key of ["haze", "cover", "veil", "wet", "rain", "settled"])
+      sky[key].value = air[key];
+    for (const key of ["zenith", "horizon", "cloudLit", "cloudShade"])
+      sky[key].value.copy(air[key]);
+    sky.sunColour.value.copy(air.sun);
+    sky.fogTone.value.copy(air.fog);
+    sky.fogDensity.value = air.fogDensity;
+    this.renderer.toneMappingExposure = air.exposure;
+    this.sun.color.copy(air.sun);
+    this.sun.intensity = air.strength;
+    this.sun.shadow.intensity = this.outer.shadow.intensity = air.shadow;
+    this.outer.color.setRGB(air.wet, air.settled, air.glow);
+    this.hemi.color.copy(air.skyLight);
+    this.hemi.groundColor.copy(air.ground);
+    this.hemi.intensity = air.ambient;
+    this.scene.fog.color.copy(air.fog);
+    this.scene.fog.density = air.fogDensity;
+    if (moveSun) {
+      this.lightDir.copy(air.dir);
+      sky.solar.value.copy(this.lightDir);
+      this.shadowCenter.x = this.outerCenter.x = Infinity;
+    }
+    if (lamps) this.campus?.setLighting(this.lightDir, lamps.lamps, lamps.veil);
+    this.hearWeather?.(air);
+    this.invalidate();
+  }
+  // Snap the shadow volume to its own texel grid so edges stay still while
+  // the player moves through it.
+  placeShadow(light, focus, span, reach, blur) {
+    const texel = (2 * span) / light.shadow.mapSize.x,
+      z = this.lightDir,
+      x = (this.lightRight ??= new T.Vector3()).crossVectors(up, z).normalize(),
+      y = (this.lightUp ??= new T.Vector3()).crossVectors(z, x),
+      at = light.target.position.set(focus.x, this.campus.ground(focus.x, focus.z), focus.z);
+    const u = at.dot(x), v = at.dot(y);
+    at.addScaledVector(x, Math.round(u / texel) * texel - u);
+    at.addScaledVector(y, Math.round(v / texel) * texel - v);
+    light.position.copy(at).addScaledVector(z, reach);
+    light.shadow.radius = clamp(blur / texel, 1.15, 5.6);
+    Object.assign(light.shadow.camera, { left: -span, right: span, top: span, bottom: -span });
+    light.shadow.camera.updateProjectionMatrix();
+    light.shadow.needsUpdate = true;
+    this.renderer.shadowMap.needsUpdate = true;
   }
   setPortal(enabled) {
     this.portal = enabled;
@@ -1259,6 +1343,8 @@ export class Simulator {
       }
       this.lastDraw = time;
       this.dirty = false;
+      const changing = this.changeAir(time);
+      let falling = false, stormy = false;
       const street = this.walking && !this.flyover, cp = this.camera.position,
         t = this.flyover?.focus ?? (street ? this.player : this.controls.target);
       this.camera.getWorldDirection(this.direction);
@@ -1284,9 +1370,12 @@ export class Simulator {
         );
         // Reuse the last projection between updates. On a slow renderer
         // drawing the whole campus shadow map on every frame compounds stalls.
+        // Fast machines keep walkers' shadows attached to their steps.
+        const lively =
+          (this.profile === "high" || this.profile === "ultra") && elapsed < 28;
         const interval = clamp(
           elapsed * 2.1,
-          this.profile === "balanced" ? 240 : 140,
+          lively ? 30 : this.profile === "balanced" ? 240 : 140,
           1800,
         );
         const movingShadow =
@@ -1300,36 +1389,37 @@ export class Simulator {
           (street &&
             this.activityEnabled &&
             this.profile !== "mobile" &&
-            time - (this.lastShadowDraw || 0) > Math.max(350, interval))
+            time - (this.lastShadowDraw || 0) > Math.max(lively ? 60 : 350, interval))
         ) {
           this.shadowSpan = span;
           this.lastShadowDraw = time;
           this.shadowCenter.set(t.x, t.z);
-          const texel = (2 * span) / this.sun.shadow.mapSize.x;
-          this.sun.shadow.radius = clamp(
-            (this.lightName === "Golden hour" ? 0.37 : 0.23) / texel,
-            1.35,
-            5.6,
-          );
-          this.sun.target.position.set(
-            Math.round(t.x / texel) * texel,
-            this.campus.ground(t.x, t.z),
-            Math.round(t.z / texel) * texel,
-          );
-          this.sun.position
-            .copy(this.sun.target.position)
-            .addScaledVector(this.lightDir, 750);
-          Object.assign(this.sun.shadow.camera, {
-            left: -span,
-            right: span,
-            top: span,
-            bottom: -span,
-          });
-          this.sun.shadow.camera.updateProjectionMatrix();
-          this.renderer.shadowMap.needsUpdate = true;
+          this.placeShadow(this.sun, t, span, 750, this.air.twilight || this.lightName === "Golden hour" ? 0.27 : 0.15);
+        }
+        // The outer cascade carries building and tree shadows to the middle
+        // distance. It has no moving casters worth redrawing for.
+        if (this.outer.castShadow) {
+          const wide = Math.min(1500, span * (street ? 5 : 3.2));
+          if (
+            Math.hypot(t.x - this.outerCenter.x, t.z - this.outerCenter.y) > wide * 0.12 ||
+            Math.abs(wide - (this.outerSpan || 0)) > wide * 0.12
+          ) {
+            this.outerSpan = wide;
+            this.outerCenter.set(t.x, t.z);
+            this.placeShadow(this.outer, t, wide, 2300, 0.4);
+          }
         }
         this.sky.position.copy(cp);
-        if (!this.reduced) this.sky.material.uniforms.time.value = time * 0.001;
+        const seconds = time * 0.001, sky = this.sky.material.uniforms;
+        if (!this.reduced) {
+          sky.time.value = seconds;
+          breeze.value.set(seconds % 3600, this.air.wind);
+          sky.drift.value += Math.min(0.2, elapsed * 0.001) * this.air.wind * 0.0042;
+          const flash = this.lightning(seconds, this.air.storm);
+          sky.flash.value = flash;
+          this.hemi.intensity = this.air.ambient * (1 + flash * 3.4);
+          stormy = flash > 0.01;
+        }
         this.campus.updateView(cp, t, street, this.profile, this.activity.clock);
         this.activity.update(
           street ? this.player : cp,
@@ -1341,7 +1431,23 @@ export class Simulator {
         );
         this.campus.updateWater(this.camera, this.profile, time);
         this.arrival.update(this.reduced ? 0 : time * 0.001);
-        this.renderer.render(this.scene, this.camera);
+        falling = this.precipitation.update(cp, this.air, {
+          quality: this.profile,
+          time: seconds,
+          ground: this.campus.ground(cp.x, cp.z),
+          height: this.campus.walkHeight,
+          still: this.reduced,
+        });
+        if (this.outer.castShadow && CinematicFinish.supported(this.renderer)) {
+          this.finish ??= new CinematicFinish();
+          this.finish.render(this.renderer, this.scene, this.camera, {
+            sky,
+            quality: this.profile,
+            time: this.reduced ? 0 : seconds % 1000,
+            sunlight: this.sunlight.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.16),
+            shafts: this.air.glow * (1 - this.air.veil),
+          });
+        } else this.renderer.render(this.scene, this.camera);
         if (this.profile === "mobile") {
           this.lowFinish ??= new LowResolutionFinish();
           this.lowFinish.render(this.renderer);
@@ -1361,6 +1467,7 @@ export class Simulator {
         bus: this.following,
       });
       this.inFrame = false;
+      if (falling || stormy || changing) this.dirty = true;
       if (continuous || this.dirty) this.schedule();
       else {
         this.last = 0;
@@ -1411,3 +1518,5 @@ export class Simulator {
   }
 }
 export const lightingNames = Object.keys(lighting);
+export const weatherNames = Object.keys(weathers);
+export const weatherIcon = (name) => weathers[name].icon;

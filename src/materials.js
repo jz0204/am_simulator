@@ -18,6 +18,15 @@ export function painted(width, height, draw, repeat = false) {
   if (repeat) texture.wrapS = texture.wrapT = T.RepeatWrapping;
   return texture;
 }
+// Soft cutout edges write a partial alpha, which the finishing pass would read
+// as standing water. Adding it to the opaque background keeps the sum at one.
+export function solidEdges(material) {
+  material.blending = T.CustomBlending;
+  material.blendSrc = T.OneFactor;
+  material.blendDst = T.ZeroFactor;
+  material.blendSrcAlpha = material.blendDstAlpha = T.OneFactor;
+  return material;
+}
 const surfaces = new Map();
 const wallReliefs = new Map();
 export const lowFootprint = { value: 0 };
@@ -48,6 +57,7 @@ export function configureSurfaces(
   surfaceLoader = loader;
   surfaceAnisotropy = anisotropy;
   surfaceChanged = invalidate;
+  compactLeaves = quality === "mobile" || quality === "balanced";
   setSurfaceQuality(quality);
 }
 function textureFor(name, isColor) {
@@ -70,11 +80,24 @@ function applyRelief(entry) {
 export function setSurfaceQuality(quality) {
   lowFootprint.value = quality === "mobile" ? 1 : 0;
   const detail = quality === "high" || quality === "ultra";
+  if (detail && compactLeaves && leaves) {
+    // Swap in the full leaf sheet once, when a compact start moves up.
+    const sharp = textureFor("foliage", true);
+    const wait = () => {
+      if (!sharp.image) return setTimeout(wait, 100);
+      leaves.dispose();
+      leaves.source = sharp.source;
+      leaves.needsUpdate = true;
+      surfaceChanged();
+    };
+    wait();
+  }
+  if (detail) compactLeaves = false;
   if (detail === useRelief) return;
   useRelief = detail;
   surfaces.forEach(applyRelief);
 }
-let leaves;
+let leaves, compactLeaves;
 export function groundGrain() {
   return textureFor("ground-grain", false);
 }
@@ -82,7 +105,7 @@ export function turfTexture() {
   return textureFor("turf-sprays", true);
 }
 export function foliageTexture() {
-  return (leaves ??= textureFor("foliage", true));
+  return (leaves ??= textureFor(compactLeaves ? "foliage-small" : "foliage", true));
 }
 export function facadeStyle(building) {
   if (building.n === "Blocker Building") return "precast";
@@ -304,6 +327,135 @@ function surfaceMaterial(style, street) {
     applyRelief(entry);
   }
   return surfaces.get(key).material;
+}
+// Shared by the photo-based building models: what a pane shows of the sky
+// and of the room behind it.
+const paneShading = `
+  uniform float nightRooms;
+  uniform vec3 glassSky, glassHorizon, glassSun;
+  float hash1(float p){return fract(sin(p*91.345+1.7)*4387.917);}
+  vec3 litRoom(float seed){
+    vec3 warm=mix(vec3(.89,.44,.135),vec3(.99,.78,.48),fract(seed*19.3));
+    return warm*smoothstep(.50,.55,seed)*(.42+.62*seed);
+  }
+  vec3 windowPane(vec3 lit, vec3 tint, vec2 at, float seed, vec3 view, vec3 n, float unresolved){
+    vec3 reflected=inverseTransformDirection(reflect(-view,n),viewMatrix);
+    vec3 sky=mix(glassHorizon,glassSky,sqrt(clamp(reflected.y,0.,1.)));
+    float treeline=.055+.029*sin(reflected.x*14.+reflected.z*8.)+.012*sin(reflected.z*29.);
+    sky+=vec3(.93,.65,.34)*pow(max(dot(glassSun,reflected),0.),48.)*(1.-nightRooms);
+    vec3 outdoors=mix(vec3(.066,.092,.080),sky*.74,smoothstep(treeline-.085,treeline+.105,reflected.y));
+    vec3 face=inverseTransformDirection(n,viewMatrix), eye=inverseTransformDirection(view,viewMatrix);
+    float facing=clamp(dot(eye,face),.16,1.);
+    vec2 ray=-vec2(dot(eye,vec3(face.z,0.,-face.x)),eye.y*.82)/facing;
+    vec2 reach=(step(0.,ray)-at)/(mix(vec2(-1.),vec2(1.),step(0.,ray))*max(abs(ray),vec2(.0001)));
+    float depth=min(min(reach.x,reach.y),1.);
+    vec2 interior=clamp(at+depth*ray,0.,1.);
+    vec3 wall=mix(vec3(.060,.064,.056),vec3(.135,.113,.088),seed);
+    float endWall=smoothstep(.94,1.,depth);
+    vec3 room=mix(wall*mix(.6,.95,interior.y),wall*(.62+.46*interior.y),endWall);
+    room=mix(room,vec3(.175,.170,.145),smoothstep(.96,1.,interior.y)*(1.-endWall)*.7);
+    room=mix(room*(1.+.5*tint),litRoom(seed)*(.55+.45*interior.y)+room*.2,nightRooms);
+    float shadeLevel=.86-.5*hash1(seed*37.);
+    float slats=.93+.07*cos(at.y*190.)*(1.-smoothstep(.1,.5,unresolved));
+    float blind=step(.56,hash1(seed*11.+3.))*smoothstep(shadeLevel-.012,shadeLevel+.012,at.y);
+    vec3 fabric=(.35+.65*dot(lit,vec3(.33)))*mix(vec3(.30,.28,.235),vec3(.46,.43,.37),seed)*slats;
+    room=mix(room,mix(fabric,litRoom(seed)*.62+.01,nightRooms),blind*.82);
+    float fresnel=pow(1.-clamp(dot(view,n),0.,1.),3.);
+    return mix(room,outdoors,(.22+.62*fresnel)*(1.-nightRooms*.9));
+  }
+`;
+function paneUniforms(shader) {
+  shader.uniforms.nightRooms = nightRooms;
+  shader.uniforms.glassSky = skyUniforms.zenith;
+  shader.uniforms.glassHorizon = skyUniforms.horizon;
+  shader.uniforms.glassSun = skyUniforms.solar;
+}
+let modelGlass, modelWall;
+export function modeledGlass() {
+  if (modelGlass) return modelGlass;
+  modelGlass = new T.MeshPhongMaterial({ vertexColors: true, specular: "#7d8683", shininess: 90, side: T.DoubleSide });
+  modelGlass.onBeforeCompile = (shader) => {
+    paneUniforms(shader);
+    shader.vertexShader = "varying vec2 pane;\n" + shader.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\npane=uv;");
+    shader.fragmentShader = "varying vec2 pane;\n" + shader.fragmentShader
+      .replace("#include <common>", "#include <common>\n" + paneShading)
+      .replace("#include <opaque_fragment>", `
+        float unresolved=smoothstep(.04,.4,max(fwidth(pane.x),fwidth(pane.y)));
+        vec2 at=vec2(fract(pane.x),clamp(pane.y,0.,1.));
+        vec3 glassColour=windowPane(outgoingLight,diffuseColor.rgb,at,hash1(floor(pane.x)),normalize(vViewPosition),normal,unresolved);
+        glassColour+=reflectedLight.directSpecular*.5;
+        // Aluminium frame, a meeting rail and the shadow under the head.
+        vec2 w=fwidth(pane)*1.1;
+        float edge=min(at.x,1.-at.x), side=1.-smoothstep(.028,.028+w.x,edge);
+        float bars=max(side,1.-smoothstep(.02,.02+w.y,min(min(at.y,1.-at.y),abs(at.y-.56)+.006)));
+        glassColour*=mix(1.,.62,smoothstep(.80,1.,at.y));
+        outgoingLight=mix(glassColour,outgoingLight*2.1+.012,bars*mix(1.,.34,unresolved));
+        #include <opaque_fragment>`);
+  };
+  modelGlass.customProgramCacheKey = () => "modeled-glass";
+  return modelGlass;
+}
+export function modeledWall() {
+  if (modelWall) return modelWall;
+  // Photographed wall colours recolour one scanned brick course. Walls that
+  // no photograph covers draw their window grid at the recorded bay width.
+  modelWall = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  const brick = textureFor("masonry", true);
+  modelWall.onBeforeCompile = (shader) => {
+    paneUniforms(shader);
+    shader.uniforms.brick = { value: brick };
+    shader.vertexShader = "attribute vec4 cell;varying vec4 vCell;varying vec2 course;\n" +
+      shader.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\nvCell=cell;course=uv;");
+    shader.fragmentShader = "uniform sampler2D brick;varying vec4 vCell;varying vec2 course;float opening=0.;vec2 paneAt;\n" + shader.fragmentShader
+      .replace("#include <common>", "#include <common>\n" + paneShading)
+      .replace("#include <color_fragment>", `
+        #include <color_fragment>
+        vec3 scan=texture2D(brick,course/2.35).rgb;
+        float relief=dot(scan,vec3(.36,.5,.14));
+        float far=smoothstep(.10,.9,max(fwidth(course.x),fwidth(course.y)));
+        // Mean luminance of the scan is .135 in linear light.
+        float tone=mix(clamp(relief/.135,.42,1.75),1.,far*.85);
+        diffuseColor.rgb*=pow(tone,.62)*mix(vec3(1.),scan/max(relief,.01)*vec3(.45,1.12,1.6),.07);
+        // Splash zone and slow weathering streaks below the coping.
+        float streak=sin(course.x*1.9+sin(course.x*.63)*2.1)*.5+.5;
+        diffuseColor.rgb*=mix(1.,.80,(1.-smoothstep(.0,.9,course.y))*.8)*(1.-.05*streak);
+        if(vCell.z>0.){
+          vec2 bay=fract(vCell.xy), metres=bay*vCell.zw;
+          float wide=clamp(vCell.z*.5,1.0,2.3), sill=.92, head=min(vCell.w-.42,2.62);
+          float ground0=step(vCell.y,1.);
+          vec2 low=vec2((vCell.z-wide)*.5,sill), high=vec2((vCell.z+wide)*.5,head);
+          vec2 aa=max(fwidth(metres),vec2(.002));
+          if(aa.x>vCell.z*.6) aa.x=fwidth(vCell.x)*vCell.z;
+          aa.y=max(fwidth(vCell.y)*vCell.w,.002); aa.x=max(fwidth(vCell.x)*vCell.z,.002);
+          vec2 inside=smoothstep(low-aa*.5,low+aa*.5,metres)*(1.-smoothstep(high-aa*.5,high+aa*.5,metres));
+          opening=inside.x*inside.y;
+          paneAt=clamp((metres-low)/(high-low),0.,1.);
+          vec2 trimIn=smoothstep(low-vec2(.09,.13)-aa*.5,low-vec2(.09,.13)+aa*.5,metres)*(1.-smoothstep(high+vec2(.09,.19)-aa*.5,high+vec2(.09,.19)+aa*.5,metres));
+          float surround=trimIn.x*trimIn.y*(1.-opening)*max(step(metres.y,sill),step(head,metres.y));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.50,.40),surround*.72);
+          float under=(1.-smoothstep(.0,.28,sill-.13-metres.y))*step(metres.y,sill-.13)*step(low.x-.09,metres.x)*step(metres.x,high.x+.09);
+          diffuseColor.rgb*=1.-.22*under;
+        }`)
+      .replace("#include <opaque_fragment>", `
+        if(opening>.001){
+          float unresolved=smoothstep(.04,.4,max(fwidth(vCell.x),fwidth(vCell.y)));
+          float seed=hash1(dot(floor(vCell.xy),vec2(1.,17.31))+vCell.z*3.);
+          float half2=step(.5,paneAt.x);
+          vec3 view=normalize(vViewPosition);
+          vec3 pane=windowPane(outgoingLight,vec3(.06),paneAt,seed,view,normal,unresolved);
+          // Jambs and head shade the recessed glazing.
+          vec3 eye=inverseTransformDirection(view,viewMatrix);
+          pane*=mix(.5,1.,smoothstep(0.,.13,1.-paneAt.y+eye.y*.03));
+          vec2 w=fwidth(paneAt)*1.1;
+          float bars=max(1.-smoothstep(.03,.03+w.x,min(min(paneAt.x,1.-paneAt.x),abs(paneAt.x-.5)+.012)),
+                         1.-smoothstep(.022,.022+w.y,min(min(paneAt.y,1.-paneAt.y),abs(paneAt.y-.62)+.008)));
+          pane=mix(pane,vec3(.10,.095,.085)*(.35+dot(outgoingLight,vec3(.6))),bars*mix(1.,.3,unresolved));
+          outgoingLight=mix(outgoingLight,pane,opening);
+        }
+        #include <opaque_fragment>`);
+  };
+  modelWall.customProgramCacheKey = () => "modeled-wall";
+  return modelWall;
 }
 export function signage(
   text,

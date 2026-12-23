@@ -1,6 +1,7 @@
 import { uploadInstances } from "./instances.js";
 import { fallPose } from "./impact.js";
 import * as T from "three";
+import { gaitPerMetre, walkStride } from "./gait.js";
 import { model, loft, rod } from "./model-geometry.js";
 import {
   distantStudent,
@@ -14,6 +15,7 @@ import { painted, signage } from "./materials.js";
 const material = new T.MeshLambertMaterial({ vertexColors: true });
 const temp = new T.Object3D(),
   identity = new T.Color(0xffffff);
+const distantSteps = 6;
 const pavement = "#383b39",
   silver = "#a8b0ad",
   glass = "#526a71";
@@ -234,17 +236,25 @@ export function makeTrafficModels(scene) {
     };
   });
   const distantPeople = Array.from({ length: 4 }, (_, variant) =>
-    [false, true].map((riding) => pool(distantStudent(variant, riding), 275)),
+    [
+      ...Array.from({ length: distantSteps }, (_, i) =>
+        pool(distantStudent(variant, false, i / distantSteps), 275),
+      ),
+      pool(distantStudent(variant, false), 275),
+      pool(distantStudent(variant, true), 275),
+    ],
   );
   const distantScooter = pool(scooterGeometry(false), 193);
   const distantCar = pool(distantCarGeometry(), 92);
-  const rig = studentRig();
+  const rig = studentRig(true);
   const students = Array.from({ length: 4 }, (_, variant) =>
     Object.fromEntries(
-      Object.entries(studentParts(variant)).map(([key, geometry]) => [
+      Object.entries(studentParts(variant, undefined, {}, true)).map(
+        ([key, geometry]) => [
         key,
-        pool(geometry, key === "torso" ? 260 : 520),
-      ]),
+          pool(geometry, rig.bones[key].length * 260),
+        ],
+      ),
     ),
   );
   const scooters = pool(scooterGeometry(), 190);
@@ -445,6 +455,8 @@ export function makeTrafficModels(scene) {
     }),
   );
   const signs = new Map();
+  const life = { time: 0, seed: 0 };
+  let elapsed = 0;
   const paint = [
     "#d4cdc0",
     "#a6aaab",
@@ -454,7 +466,9 @@ export function makeTrafficModels(scene) {
     "#625f5b",
   ].map((c) => new T.Color(c));
   return {
-    begin() {
+    begin(clock = life.time) {
+      elapsed = Math.max(0, clock - life.time);
+      life.time = clock;
       for (const m of layers) m.count = 0;
     },
     car(a, h, far) {
@@ -474,12 +488,25 @@ export function makeTrafficModels(scene) {
       const variant = a.shade % students.length,
         layers = students[variant];
       const size = 0.94 + (a.shade % 9) * 0.014;
+      // Steps match the ground covered. Starting and stopping take a moment.
+      const step = a.gait / (gaitPerMetre * walkStride * size),
+        pace = Math.min(1, a.speed * 1.6);
+      a.pace =
+        a.pace === undefined
+          ? pace
+          : pace + (a.pace - pace) * Math.exp(-9 * elapsed);
       if (
         far ||
         layers.torso.count >= layers.torso.instanceMatrix.count ||
         (riding && scooters.count >= scooters.instanceMatrix.count)
       ) {
-        const distantWalk = distantPeople[variant][Number(riding)];
+        const distantWalk = distantPeople[variant][
+          riding
+            ? distantSteps + 1
+            : a.pace < 0.4
+              ? distantSteps
+              : Math.floor((((step % 1) + 1) % 1) * distantSteps)
+        ];
         if (
           distantWalk.count >= distantWalk.instanceMatrix.count ||
           (riding &&
@@ -507,14 +534,17 @@ export function makeTrafficModels(scene) {
       rig.root.rotation.set(fall?.pitch || 0, a.yaw, fall?.roll || 0, "YXZ");
       rig.root.scale.setScalar(size);
 
+      life.seed = 1 + ((a.id ?? a.shade) % 977);
       studentPose(
         rig,
-        a.gait,
-        Math.min(1, a.speed),
+        step * 2 * Math.PI,
+        a.pace,
         riding,
         0,
         a.bump || 0,
         fall?.tuck || 0,
+        0,
+        life,
       );
       for (const [key, pool] of Object.entries(layers))
         for (const bone of rig.bones[key]) {

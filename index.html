@@ -218,17 +218,32 @@
         </div>
       </div>
       <div class="time-control">
-        <button id="time-button" aria-haspopup="menu" aria-expanded="false">
-          <i data-icon="sun"></i><span id="time-label">Afternoon</span
-          ><i data-icon="chevron-down"></i>
-        </button>
-        <div
-          id="time-menu"
-          class="popover"
-          role="menu"
-          aria-label="Scene lighting"
-          hidden
-        ></div>
+        <div class="sky-choice">
+          <button id="weather-button" aria-haspopup="menu" aria-expanded="false">
+            <i data-icon="sun"></i><span>Clear</span
+            ><i data-icon="chevron-down"></i>
+          </button>
+          <div
+            id="weather-menu"
+            class="popover"
+            role="menu"
+            aria-label="Weather"
+            hidden
+          ></div>
+        </div>
+        <div class="sky-choice">
+          <button id="time-button" aria-haspopup="menu" aria-expanded="false">
+            <i data-icon="sun"></i><span>Afternoon</span
+            ><i data-icon="chevron-down"></i>
+          </button>
+          <div
+            id="time-menu"
+            class="popover"
+            role="menu"
+            aria-label="Scene lighting"
+            hidden
+          ></div>
+        </div>
       </div>
       <div class="camera-tools" aria-label="Camera controls">
         <button
@@ -559,7 +574,7 @@
         <button data-level="normal" data-shortcut="1" aria-keyshortcuts="1"><span><strong>Normal</strong><small>Everyday campus traffic<span class="run-copy"> · relaxed target time</span></small></span><kbd>1</kbd></button>
         <button data-level="busy" data-shortcut="2" aria-keyshortcuts="2"><span><strong>Busy</strong><small>Crowded crossings<span class="run-copy"> · brisk target time</span></small></span><kbd>2</kbd></button>
         <button data-level="madness" data-shortcut="3" aria-keyshortcuts="3"><span><strong>Scooter Madness</strong><small>Fast, weaving riders<span class="run-copy"> · fastest target time</span></small></span><kbd>3</kbd></button>
-        <button data-level="quiet" data-shortcut="4" aria-keyshortcuts="4"><span><strong>Quiet</strong><small>Light traffic, fewer riders</small></span><kbd>4</kbd></button>
+        <button data-level="quiet" data-shortcut="4" aria-keyshortcuts="4"><span><strong>Quiet</strong><small>Light traffic, no scooter riders</small></span><kbd>4</kbd></button>
       </div>
     </dialog>
     <dialog
@@ -575,7 +590,7 @@
       </div>
       <div class="controls-body sim-body">
         <fieldset><legend>Sound</legend>
-          <label><input id="crash-sound" type="checkbox" checked> Traffic, voices and scooter bell</label>
+          <label><input id="crash-sound" type="checkbox" checked> Traffic, weather, voices and scooter bell</label>
           <label><input id="campus-music" type="checkbox" checked> Acoustic guitar music</label>
         </fieldset>
         <fieldset>
@@ -659,13 +674,13 @@
             >
           </div>
           <p class="setting-note" id="traffic-description">
-            Cars, buses, pedestrians and scooter riders follow campus routes.
+            Cars, buses and pedestrians follow campus routes.
           </p>
           <div class="switch-row">
             <label for="traffic-density">Traffic amount</label
             ><select id="traffic-density">
-              <option value="0.5">Quiet</option>
-              <option value="1" selected>Normal</option>
+              <option value="0.5" selected>Quiet</option>
+              <option value="1">Normal</option>
               <option value="1.5">Busy</option>
             </select>
           </div>
@@ -678,11 +693,19 @@
               <option value="2">2×</option>
             </select>
           </div>
+          <div class="switch-row">
+            <label for="scooter-riders">Scooter riders</label
+            ><input id="scooter-riders" type="checkbox" />
+          </div>
           <div class="switch-row" id="activity-row">
             <label for="campus-activity">Animate campus traffic</label
             ><input id="campus-activity" type="checkbox" checked />
           </div>
         </fieldset>
+        <div id="weather-row" class="switch-row">
+          <label for="weather-setting">Weather</label>
+          <select id="weather-setting"></select>
+        </div>
         <div id="quality-row" class="switch-row">
           <label for="render-quality"
             >Render quality <small id="render-size"></small

@@ -1,3 +1,4 @@
+import { gaitPerMetre } from "./gait.js";
 import { touchesBuilding } from "./collisions.js";
 
 function obstruction(world, actor, x, z, yaw, previous) {
@@ -123,7 +124,7 @@ export function followDetour(world, actor, dt) {
   actor.x = px;
   actor.z = pz;
   actor.speed = stride / dt;
-  actor.gait += stride * 3.7;
+  actor.gait += stride * gaitPerMetre;
   actor.yaw = nextYaw;
   if (stride >= d) {
     plan.points.shift();

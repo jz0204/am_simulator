@@ -103,6 +103,7 @@ export function campusAudio(sim, effects, music) {
           ...reactions.fall,
         ])
           sample(name);
+      refreshWeather();
       refreshScore();
     } catch {
       /* Audio availability does not affect movement. */
@@ -140,6 +141,84 @@ export function campusAudio(sim, effects, music) {
     if (musicPlayer.paused || document.hidden) startTrack();
     else fadeTimer = setTimeout(startTrack, 300);
   }
+  // Rain, wind and thunder are filtered noise, shaped as they play.
+  let noise, rainLevel, windLevel, air;
+  function weatherBus() {
+    if (!ctx || rainLevel) return Boolean(rainLevel);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+    const samples = noise.getChannelData(0);
+    let drift = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const white = Math.random() * 2 - 1;
+      drift = 0.97 * drift + 0.03 * white;
+      samples[i] = white * 0.42 + drift * 2.6;
+    }
+    // Overlap the two ends so the loop has no audible seam.
+    const seam = Math.floor(ctx.sampleRate * 0.25), end = samples.length - seam;
+    for (let i = 0; i < seam; i++) {
+      const t = i / seam;
+      samples[end + i] = samples[end + i] * (1 - t) + samples[i] * t;
+    }
+    const strand = (type, frequency, q, offset) => {
+      const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), level = ctx.createGain();
+      source.buffer = noise;
+      source.loop = true;
+      source.loopStart = 0.25;
+      filter.type = type;
+      filter.frequency.value = frequency;
+      filter.Q.value = q;
+      level.gain.value = 0;
+      source.connect(filter).connect(level).connect(effectsBus);
+      source.start(0, offset);
+      return { filter, level };
+    };
+    rainLevel = strand("highpass", 1500, 0.4, 0.4).level.gain;
+    const wind = strand("bandpass", 260, 0.8, 1.7);
+    windLevel = wind.level.gain;
+    const gust = ctx.createOscillator(), depth = ctx.createGain();
+    gust.frequency.value = 0.11;
+    depth.gain.value = 90;
+    gust.connect(depth).connect(wind.filter.frequency);
+    gust.start();
+    return true;
+  }
+  function refreshWeather() {
+    if (!air || (!rainLevel && !(air.rain > 0.01 || air.wind > 1.5)) || !weatherBus()) return;
+    const now = ctx.currentTime, outside = entered && !document.hidden ? 1 : 0;
+    rainLevel.setTargetAtTime(outside * air.rain * 0.13, now, 0.6);
+    windLevel.setTargetAtTime(outside * Math.max(0, air.wind - 1.2) * 0.10, now, 0.9);
+  }
+  function thunder({ power, delay }) {
+    if (!entered || !effects.checked || !ctx || ctx.state !== "running" || !weatherBus()) return;
+    const at = ctx.currentTime + delay, length = 3.2 + Math.random() * 2.4;
+    const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), level = ctx.createGain();
+    source.buffer = noise;
+    source.loop = true;
+    filter.type = "lowpass";
+    // A close strike cracks first. A distant one arrives as a low roll.
+    filter.frequency.setValueAtTime(140 + 1500 * power * power, at);
+    filter.frequency.exponentialRampToValueAtTime(75, at + length);
+    level.gain.setValueAtTime(0.0001, at);
+    level.gain.exponentialRampToValueAtTime(0.55 * power, at + 0.05 + 0.3 * (1 - power));
+    for (let t = 0.5; t < length - 0.6; t += 0.35 + Math.random() * 0.4)
+      level.gain.linearRampToValueAtTime(
+        0.5 * power * (1 - t / length) * (0.45 + Math.random() * 0.75), at + t);
+    level.gain.linearRampToValueAtTime(0.0001, at + length);
+    source.connect(filter).connect(level).connect(effectsBus);
+    source.start(at, Math.random() * 2);
+    source.stop(at + length + 0.05);
+    source.onended = () => {
+      source.disconnect();
+      filter.disconnect();
+      level.disconnect();
+    };
+  }
+  sim.hearWeather = (next) => {
+    air = { rain: sim.reduced ? next.rain * 0.7 : next.rain, wind: next.wind };
+    refreshWeather();
+  };
+  sim.hearThunder = thunder;
+  if (sim.air) sim.hearWeather(sim.air);
   async function sound(name, x, z, volume = 1) {
     if (!entered || !effects.checked || !ctx || document.hidden) return;
     const dx = x - sim.player.x,

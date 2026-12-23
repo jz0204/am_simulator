@@ -7,6 +7,7 @@ import {
   studentPose,
   studentRig,
 } from "../src/students.js";
+import { runStride, walkStride } from "../src/gait.js";
 
 test("both palms stay on the scooter grips while turning and crossing a bump", () => {
   const rig = studentRig();
@@ -53,9 +54,73 @@ test("walking transfers support between shoes and a mounted rider plants both fe
     });
     assert.ok(Math.abs(Math.min(...floor)) < 0.002);
   }
-  assert.ok(lift.every((height) => height > 0.06));
+  // A walker's toes pass a few centimetres above the ground.
+  assert.ok(lift.every((height) => height > 0.02 && height < 0.09));
   studentPose(rig, 0, 0, true);
   for (const foot of rig.bones.foot) {
     assert.ok(Math.abs(bounds.setFromObject(foot, true).min.y - 0.213) < 0.002);
   }
+});
+
+test("planted shoes stay put while the body walks or runs over them", () => {
+  for (const [run, stride, contact] of [
+    [0, walkStride, 0.5],
+    [1, runStride, 0.26],
+  ]) {
+    const rig = studentRig(true),
+      frames = 200;
+    for (let i = 0; i < 2; i++) {
+      const spots = [];
+      for (let f = 4; f < contact * frames; f++) {
+        const cycle = f / frames;
+        studentPose(rig, (cycle - i * 0.5) * 2 * Math.PI, 1, false, 0, 0, 0, run);
+        // The heel carries the landing, then the shoe rolls over its toe.
+        const shoe = rig.bones.foot[i];
+        const toe = shoe.localToWorld(new Vector3(0, -0.065, 0.177));
+        const heel = shoe.localToWorld(new Vector3(0, -0.065, -0.087));
+        if (Math.abs(toe.y) > 0.006 || cycle < 0.12) continue;
+        toe.z += cycle * stride;
+        spots.push(toe);
+        assert.ok(Math.min(toe.y, heel.y) > -0.004);
+      }
+      assert.ok(spots.length > 10);
+      for (const spot of spots) assert.ok(spot.distanceTo(spots[0]) < 0.02);
+    }
+  }
+});
+
+test("arms counter the legs and the head stays on the path", () => {
+  const rig = studentRig(true);
+  studentPose(rig, 0, 1, false);
+  const at = (bone, y) => rig.bones[bone].map((b) => b.localToWorld(new Vector3(0, y, 0)));
+  const feet = at("foot", 0),
+    hands = at("forearm", -0.25);
+  assert.ok(feet[0].z > feet[1].z + 0.3);
+  assert.ok(hands[1].z > hands[0].z + 0.2);
+  for (let i = 0; i < 12; i++) {
+    studentPose(rig, (i * Math.PI) / 6, 1, false);
+    const gaze = new Vector3(0, 0, 1).transformDirection(rig.bones.head[0].matrixWorld);
+    assert.ok(gaze.z > 0.995);
+  }
+});
+
+test("people waiting keep both shoes down while they breathe and look around", () => {
+  const rig = studentRig(true);
+  addStudentMeshes(rig, studentParts(1, undefined, {}, true), new MeshBasicMaterial());
+  const bounds = new Box3(),
+    looks = new Set();
+  for (const seed of [1, 40, 333]) {
+    const planted = [];
+    for (let time = 0; time < 24; time += 3) {
+      studentPose(rig, 1.3, 0, false, 0, 0, 0, 0, { time, seed });
+      rig.bones.foot.forEach((foot, i) => {
+        assert.ok(Math.abs(bounds.setFromObject(foot, true).min.y) < 0.003);
+        const spot = foot.getWorldPosition(new Vector3());
+        planted[i] ??= spot;
+        assert.ok(spot.distanceTo(planted[i]) < 1e-6);
+      });
+      looks.add(rig.bones.head[0].rotation.y.toFixed(3));
+    }
+  }
+  assert.ok(looks.size > 12);
 });

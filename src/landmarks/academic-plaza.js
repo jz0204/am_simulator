@@ -1,5 +1,7 @@
 import * as T from "three";
-import { random } from "../materials.js";
+import { foliageTexture, random } from "../materials.js";
+import { Crown } from "../foliage.js";
+import { leafMaterial } from "../tree-shading.js";
 import { Model } from "./model.js";
 import { nearbyDetail } from "./nearby-detail.js";
 
@@ -223,8 +225,10 @@ function sully(model, mat) {
   }
 }
 
-function myrtles(model, mat, grade) {
-  const rng = random(462);
+// Multiplies the green of the leaf sheet into a flower colour.
+const blossom = [3.2, 1.95, 6.6];
+function myrtles(model, grade) {
+  const rng = random(462), crown = new Crown(463);
   for (const x of [-7.5, 7.5]) {
     const z = -1.4,
       base = grade(x, z);
@@ -248,35 +252,17 @@ function myrtles(model, mat, grade) {
           z + 0.28 * Math.sin(a - 0.45),
         ],
         knee,
-        0.12,
-        "#79634e",
+        0.068,
+        "#8a7663",
         8,
       );
-      model.strut(knee, tip, 0.078, "#927760", 7);
-      for (let i = 0; i < 15; i++) {
-        const theta = rng() * 2 * Math.PI,
-          r = Math.sqrt(rng()) * 1.28;
-        const g = atlasUV(
-          new T.PlaneGeometry(1.6 + rng() * 0.5, 1 + rng() * 0.4),
-          850,
-          958,
-          1023,
-          1023,
-        );
-        model.add(
-          g,
-          [
-            tip[0] + r * Math.cos(theta),
-            tip[1] + rng() * 1.55,
-            tip[2] + r * Math.sin(theta),
-          ],
-          null,
-          [-0.3 - rng() * 0.8, theta, rng() * 0.4 - 0.2],
-          mat,
-        );
-      }
+      model.strut(knee, tip, 0.046, "#9a8570", 7);
+      // Leaves below, with panicles of pale pink flowers over them.
+      crown.lobe(new T.Vector3(tip[0], tip[1] + 0.42, tip[2]), 0.80 + rng() * 0.18, 15, 0.85, 0.80, blossom);
     }
+    crown.lobe(new T.Vector3(x, base + 4.35, z), 1.05, 16, 0.85, 0.75, blossom);
   }
+  return crown;
 }
 
 function circularPaving(model, mat, grade) {
@@ -348,10 +334,16 @@ export function academicApproach(
       const m = new Model();
       academicWalls(m, mat, building, grade, base);
       sully(m, mat);
-      myrtles(m, mat, grade);
+      const crown = myrtles(m, grade);
       circularPaving(m, mat, grade);
       const group = m.finish(scene, x0, base, z0, yaw);
       group.name = "Academic Plaza approach";
+      const flowers = new T.Mesh(
+        crown.build(new T.Vector3(0, grade(0, -1.4) + 3.9, -1.4), new T.Vector3(9, 1.7, 2.2)),
+        leafMaterial({ map: foliageTexture(), multisampled: true, vertexColors: true }),
+      );
+      flowers.castShadow = flowers.receiveShadow = true;
+      group.add(flowers);
       return group;
     },
   );

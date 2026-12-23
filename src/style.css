@@ -324,15 +324,21 @@ button:disabled {
   top: 22px;
   right: 28px;
   z-index: 4;
+  display: flex;
+  gap: 8px;
+}
+.sky-choice {
+  position: relative;
 }
 #time-button,
+#weather-button,
 .camera-tools button {
   border: 1px solid #fcf3de55;
   background: #252a27c9;
   color: #fff7e8;
   backdrop-filter: blur(10px);
 }
-#time-button {
+.sky-choice > button {
   height: 35px;
   display: flex;
   align-items: center;
@@ -342,11 +348,11 @@ button:disabled {
   font-size: 12px;
   font-weight: 550;
 }
-#time-button .ico:first-child {
+.sky-choice > button .ico:first-child {
   color: var(--gold);
   width: 17px;
 }
-#time-button .ico:last-child {
+.sky-choice > button .ico:last-child {
   width: 13px;
 }
 .popover {
@@ -1066,7 +1072,7 @@ dd {
     top: 15px;
     right: 13px;
   }
-  #time-button {
+  .sky-choice > button {
     height: 32px;
     font-size: 11px;
     gap: 5px;
@@ -2310,15 +2316,16 @@ body.booting #scene {
     font-size: 10px;
     box-shadow: 2px 2px #35222b;
   }
+  #weather-button span, .class-running #time-button span { display: none; }
   .class-running .time-control { right: max(10px, env(safe-area-inset-right)); }
   .class-running .time-control:has([aria-expanded="true"]) { z-index: 8; }
-  .class-running #time-button {
+  .class-running .sky-choice > button {
     max-width: 94px;
     gap: 4px;
     padding-inline: 7px;
     font-size: 11px;
   }
-  .class-running #time-button .ico:last-child { display: none; }
+  .class-running .sky-choice > button .ico:last-child { display: none; }
   #class-record strong { margin-left: 2px; padding: 1px 4px; }
   #class-session { display: block; text-align: right; font-size: 9px; }
   #class-session:not(:empty)::before { content: none; }

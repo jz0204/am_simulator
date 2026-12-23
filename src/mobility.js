@@ -1,8 +1,10 @@
+import { gaitPerMetre } from "./gait.js";
 import { TrafficControls, signalAspect } from "./traffic-controls.js";
 import { busPose } from "./bus-path.js";
 import { findShoulder, isBlocked } from "./bus-shoulder.js";
 import { findDetour, followDetour } from "./crowd-detour.js";
 import { resolveImpact, stepFall } from "./impact.js";
+import { trafficSettings } from "./traffic-levels.js";
 export { Transit } from "./transit.js";
 import { CollisionGrid, touchesBuilding, overlap } from "./collisions.js";
 const CELL = 180;
@@ -274,7 +276,7 @@ export class CampusActivity {
     this.grid = new CollisionGrid();
     this.nextId = 1;
     this.contacts = 0;
-    this.settings = { density: 1, speed: 1, madness: false };
+    this.settings = trafficSettings("quiet");
     this.centers = [];
     this.parked = new CollisionGrid();
     this.localBody = { playerControlled: true, x: 0, z: 0, yaw: 0, mode: FOOT };
@@ -310,7 +312,7 @@ export class CampusActivity {
   stock(x, z, radius, mobile, zone) {
     const graph = this.graph,
       candidates = graph.nearby(x, z, radius).sort((a, b) => a.d - b.d);
-    const { density, madness } = this.settings;
+    const { density, scooters, madness } = this.settings;
     const local = this.actors.filter((a) => a.zone === zone);
     // New arrivals should never materialize inside the front or tail sweep
     // of an approaching bus. Existing road users still cross and can collide.
@@ -328,7 +330,7 @@ export class CampusActivity {
     for (const [mode, cap, spacing] of [
       [CAR, madness ? Math.round(cars * .78) : cars, madness ? 70 : 55],
       [FOOT, madness ? Math.round(walkers * .79) : walkers, madness ? 35 : 28],
-      [SCOOTER, madness ? (mobile ? 65 : 108) : mobile ? 21 : 36, madness ? 8 : 80],
+      [SCOOTER, !(scooters || madness) ? 0 : madness ? (mobile ? 65 : 108) : mobile ? 21 : 36, madness ? 8 : 80],
     ]) {
       const edges = candidates.filter(({ e }) => Boolean(e.flags & mode));
       const target = Math.min(
@@ -630,7 +632,7 @@ export class CampusActivity {
         a.offset -=
           Math.sign(oldOffset) *
           Math.min(Math.abs(oldOffset) - 0.34, distance * 0.32);
-      a.gait += distance * 3.7;
+      a.gait += distance * gaitPerMetre;
       for (let hops = 0; hops < 12 && distance > 0; hops++) {
         const room = a.edge.len - a.s;
         if (
@@ -717,7 +719,10 @@ export class CampusActivity {
         a.z = oldZ;
         a.yaw = oldYaw;
         a.bump = clamp(a.speed * 0.16, 0.18, 1);
-        if (other) {
+        // Campus users who brush past each other only stop and step aside. Falls
+        // need a player, or the crowded riders of Scooter Madness.
+        const played = other && (other.playerControlled || other.proxy);
+        if (other && (this.settings.madness || played)) {
           const result = resolveImpact(a, other, vx, vz);
           this.onCollision?.(a, other, result);
           if (result.first && other === this.localBody && !result.fromFirst)
@@ -960,7 +965,7 @@ export class CampusActivity {
       actor.x = x;
       actor.z = z;
       actor.speed = (d * f) / dt;
-      actor.gait += d * f * 3.7;
+      actor.gait += d * f * gaitPerMetre;
       if (f === 1) plan.points.shift();
       this.grid.add(actor);
       return;
@@ -986,7 +991,7 @@ export class CampusActivity {
   }
   update(eye, focus, walking, quality, visible, direction) {
     const m = this.models;
-    m.begin();
+    m.begin(this.clock);
     if (!visible) {
       m.finish();
       return;

@@ -8,6 +8,7 @@ import {
   FOOT,
   SCOOTER,
 } from "../src/mobility.js";
+import { trafficSettings } from "../src/traffic-levels.js";
 
 test("oriented vehicle boxes span cells and let overlapping walkers step out", () => {
   const grid = new CollisionGrid(),
@@ -364,4 +365,30 @@ test("new riders keep the departure lane clear even while a bus is dwelling", ()
   for (const a of sim.actors)
     for (const pose of bus.preview)
       assert.ok(overlap(a.x, a.z, a.yaw, a.mode, pose) <= 0.002);
+});
+
+test("exploring starts calm, and the traffic levels bring scooter riders in", () => {
+  const graph = new StreetNetwork({
+    nodes: [
+      [0, 0],
+      [0, 90],
+      [15, 0],
+      [15, 90],
+    ],
+    ways: [
+      [0, 6, 0, 0, 1],
+      [0, 6, 0, 2, 3],
+    ],
+  });
+  const sim = new CampusActivity(graph, { buses: [] }, () => 0, () => false, null);
+  assert.equal(sim.settings.madness, false);
+  const riders = () => sim.actors.filter((a) => a.mode === SCOOTER && !a.gone).length;
+  sim.stock(30, 40, 100, false, 0);
+  assert.equal(riders(), 0);
+  sim.configure(trafficSettings("busy"));
+  sim.stock(30, 40, 100, false, 0);
+  assert.ok(riders() > 0);
+  sim.configure(trafficSettings("quiet"));
+  sim.stock(30, 40, 100, false, 0);
+  assert.equal(riders(), 0);
 });

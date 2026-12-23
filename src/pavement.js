@@ -1,5 +1,16 @@
 // All distances in the ground shader are metres in the campus coordinate system.
-export const pavingFunctions = `
+// The lawn's colour before its blades are drawn: lush and olive areas, and a
+// few drier patches. The turf near the camera reads the same function.
+export const lawnTone = `
+vec3 lawnTone(sampler2D grain,vec2 at,float blur){
+  float wide=textureLod(grain,at*.0173,blur).g,mid=textureLod(grain,at*.049+.31,blur).r,near=textureLod(grain,at*.137+.62,blur).g;
+  float olive=clamp(.46+(wide-.5)*1.9+(near-.5)*1.1,0.,1.);
+  float dry=smoothstep(.53,.70,mid*.62+near*.38);
+  vec3 tone=mix(vec3(.066,.104,.031),vec3(.113,.141,.050),olive);
+  return mix(tone,vec3(.200,.184,.092),dry*.52);
+}
+`;
+export const pavingFunctions = lawnTone + `
 float stoneHash(vec2 id){
   vec3 p=fract(vec3(id.xyx)*.1031);
   p+=dot(p,p.yzx+33.33);
@@ -24,8 +35,15 @@ vec3 sidewalkFinish(vec2 p,vec2 world,float border,float grit,float footprint){
   // Academic Plaza and the historic Corps quadrangles.
   vec2 slab=abs(fract(p/vec2(2.5,2.12)+.5)-.5)*vec2(2.5,2.12);
   float joint=thinJoint(min(slab.x,slab.y),.013,footprint);
-  vec3 stone=vec3(.438,.410,.356)*(1.+grit*.43);
-  stone*=.985+.032*stoneHash(floor(p/vec2(2.5,2.12)+.5));
+  vec3 stone=vec3(.372,.350,.308)*(1.+grit*.46);
+  // Every pour cured a little differently, and years of weather left marks.
+  float cure=stoneHash(floor(p/vec2(2.5,2.12)+.5));
+  stone*=mix(vec3(.90,.905,.92),vec3(1.07,1.06,1.035),cure);
+  float weathered=texture2D(fineGround,world*.083+.17).g*.6+texture2D(fineGround,world*.029).r*.4;
+  stone*=1.-.15*smoothstep(.46,.74,weathered);
+  float spots=smoothstep(.70,.80,texture2D(fineGround,world*.23+.4).g)*(1.-smoothstep(.02,.09,footprint));
+  stone*=1.-.09*spots;
+  stone*=1.-.17*(1.-smoothstep(.05,.42,border));
   float pitch=min(slab.x,slab.y);
   float bevel=(1.-smoothstep(.014,.033,pitch))*(1.-joint)*(1.-smoothstep(.018,.065,footprint));
   vec2 panel=floor(p/vec2(2.5,2.12)+.5);

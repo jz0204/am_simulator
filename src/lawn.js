@@ -1,12 +1,13 @@
 import { uploadInstances } from "./instances.js";
 import * as T from "three";
-import { random, turfTexture } from "./materials.js";
+import { random, solidEdges, turfTexture } from "./materials.js";
+import { lawnTone } from "./pavement.js";
 
 const turfLevels = {
-  mobile: { radius: 7, spacing: 0.88, sprays: 5 },
-  balanced: { radius: 10, spacing: 0.80, sprays: 8 },
-  high: { radius: 15, spacing: 0.68, sprays: 12 },
-  ultra: { radius: 19, spacing: 0.64, sprays: 16 },
+  mobile: { radius: 7, spacing: 0.80, sprays: 7 },
+  balanced: { radius: 10, spacing: 0.62, sprays: 10 },
+  high: { radius: 17, spacing: 0.44, sprays: 14 },
+  ultra: { radius: 25, spacing: 0.40, sprays: 16 },
 };
 
 // Each pair of curved cutouts crosses at a different angle. The first rank
@@ -23,16 +24,18 @@ function turfGeometry() {
     const [x, z, azimuth] = roots[i % roots.length];
     const angle = azimuth + (i < roots.length ? 0 : Math.PI / 2);
     const dx = Math.cos(angle), dz = Math.sin(angle);
-    const width = .13 + rng() * .055, height = .077 + rng() * .056;
-    const lean = height * (.24 + rng() * .43);
+    const width = .13 + rng() * .055, height = .046 + rng() * .040;
+    // Mown blades lie over, so the turf also closes when seen from above.
+    const lean = height * (1.15 + rng() * 1.35);
     const variant = i % 2;
     const first = positions.length / 3;
-    for (const [y, reach] of [[0, 0], [.60, .21], [1, 1]]) {
+    for (const [y, reach] of [[0, 0], [.66, .42], [1, 1]]) {
       for (const side of [-1, 1]) {
         positions.push(x + dx * reach * lean - dz * side * width, height * y,
           z + dz * reach * lean + dx * side * width);
         normals.push(dx * .17, .985, dz * .17);
-        colors.push(.142 + y * .14, .225 + y * .15, .075 + y * .067);
+        // The root takes the colour of the ground, so no edge shows there.
+        colors.push(1.10 + y * .72, 1.06 + y * .62, 1.04 + y * .60);
         uvs.push((variant + (side === 1 ? .998 : .002)) * .5, .004 + y * .992);
       }
     }
@@ -50,7 +53,7 @@ function turfGeometry() {
 
 // A small survey-mask readback supplies the turf fraction near the camera.
 // World-aligned seeds keep individual grass tufts fixed while the player moves.
-export function lawn(scene, photography, ground, lighting, landscape, multisampled) {
+export function lawn(scene, photography, ground, lighting, landscape, multisampled, grain) {
   // Sample the same campus-wide base as the shader, including previously
   // unmarked planting beds. Fine survey pixels still exclude paths and roads.
   const atlas = document.createElement("canvas");
@@ -71,10 +74,15 @@ export function lawn(scene, photography, ground, lighting, landscape, multisampl
     vertexColors: true,
     side: T.DoubleSide,
   });
+  solidEdges(material);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.turfRange = range;
     shader.uniforms.altitudeFade = altitudeFade;
-    shader.vertexShader = "uniform float turfRange, altitudeFade;\n" + shader.vertexShader.replace(
+    shader.uniforms.fineGround = { value: grain };
+    shader.vertexShader = "uniform float turfRange, altitudeFade;uniform sampler2D fineGround;\n" + lawnTone + shader.vertexShader.replace(
+      "#include <color_vertex>",
+      "#include <color_vertex>\nvColor.rgb*=lawnTone(fineGround,instanceMatrix[3].xz,3.);",
+    ).replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
        float eyeDistance = distance(instanceMatrix[3].xyz, cameraPosition);
@@ -89,7 +97,7 @@ export function lawn(scene, photography, ground, lighting, landscape, multisampl
     );
   };
   lighting.shadeMaterial(material);
-  const mesh = new T.InstancedMesh(geometry, material, 3600);
+  const mesh = new T.InstancedMesh(geometry, material, 14000);
   mesh.name = "Mown turf";
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.receiveShadow = true;
@@ -180,7 +188,7 @@ export function lawn(scene, photography, ground, lighting, landscape, multisampl
         mesh.setMatrixAt(mesh.count, dummy.matrix);
         mesh.setColorAt(
           mesh.count++,
-          color.setRGB(0.82 + n * 0.24, 0.91 + n * 0.12, 1.02 - n * 0.12),
+          color.setRGB(0.86 + n * 0.30, 0.90 + n * 0.20, 0.98 - n * 0.10),
         );
       }
     uploadInstances(mesh);

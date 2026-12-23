@@ -375,66 +375,98 @@ def masonry():
     )
 
 
+def bleed(image):
+    """Carry leaf colour under the transparent texels so mipmaps keep clean edges."""
+    rgba = np.asarray(image).astype(np.float32)
+    colour, weight = rgba[..., :3] * rgba[..., 3:] / 255, rgba[..., 3] / 255
+    filled = np.zeros_like(colour)
+    known = np.zeros_like(weight)
+    size = image.size
+    while min(size) >= 1:
+        shrink = lambda band: np.asarray(
+            Image.fromarray(band).resize(size, Image.Resampling.BOX).resize(image.size, Image.Resampling.BILINEAR)
+        )
+        w = shrink(weight)
+        fresh = (known < 0.5) & (w > 0.004)
+        for i in range(3):
+            c = shrink(colour[..., i])
+            filled[..., i][fresh] = (c / np.maximum(w, 1e-4))[fresh]
+        known[fresh] = 1
+        size = (size[0] // 2, size[1] // 2)
+    solid = rgba[..., 3] > 200
+    filled[solid] = rgba[..., :3][solid]
+    out = np.dstack([filled.clip(0, 255), rgba[..., 3]]).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
+
+
 def foliage():
-    # Individual photographed leaves are distributed along a branching oak-like spray.
-    albedo = scan("island_tree_01", "leaves_diff").convert("RGBA")
-    albedo.putalpha(scan("island_tree_01", "leaves_alpha").convert("L"))
-    w, h = albedo.size
-    leaves = []
-    for x1, y1, x2, y2 in [
-        (0, 0, 0.15, 0.515),
-        (0.153, 0, 0.343, 0.417),
-        (0.35, 0, 0.51, 0.404),
-        (0.51, 0, 0.675, 0.41),
-        (0.68, 0, 0.834, 0.433),
-    ]:
-        leaf = albedo.crop((round(x1 * w), round(y1 * h), round(x2 * w), round(y2 * h)))
-        leaf = leaf.crop(leaf.getchannel("A").getbbox())
-        leaves.append(leaf)
-    rng = random.Random(786)
-    canvas = Image.new("RGBA", (640, 640))
-    draw = ImageDraw.Draw(canvas)
+    """Draw four sprays of small live oak leaves. No photograph is used."""
+    cell, over = 1024, 2
+    rng = random.Random(1876)
+    sheet = Image.new("RGBA", (cell * 2, cell * 2))
+    for index in range(4):
+        side = cell * over
+        canvas = Image.new("RGBA", (side, side))
+        draw = ImageDraw.Draw(canvas)
+        middle = side / 2
 
-    def twig(x, y, angle, length, depth):
-        endx = x + math.sin(angle) * length
-        endy = y - math.cos(angle) * length
-        draw.line((x, y, endx, endy), fill=(103, 98, 70, 255), width=2 + depth)
-        if depth:
-            for t in (0.32, 0.53, 0.74, 0.93):
-                for side in [-1, 1]:
-                    twig(
-                        x + (endx - x) * t,
-                        y + (endy - y) * t,
-                        angle + side * (0.55 + rng.random() * 0.39),
-                        length * (0.35 + (1 - t) * 0.35),
-                        depth - 1,
-                    )
-        else:
-            for t in (0.24, 0.51, 0.80, 1):
-                for sign in [-1, 1]:
-                    L = rng.uniform(31, 55)
-                    im = rng.choice(leaves).resize(
-                        (int(L * 0.43), int(L)), Image.Resampling.LANCZOS
-                    )
-                    im = ImageEnhance.Brightness(im).enhance(rng.uniform(0.86, 1.21))
-                    a = angle + sign * rng.uniform(0.4, 1.03)
-                    px = x + (endx - x) * t + math.sin(a) * L * 0.40
-                    py = y + (endy - y) * t - math.cos(a) * L * 0.40
-                    im = im.rotate(
-                        -math.degrees(a), Image.Resampling.BICUBIC, expand=True
-                    )
-                    canvas.alpha_composite(
-                        im, (round(px - im.width / 2), round(py - im.height / 2))
-                    )
+        def leaf(x, y, angle, length, tone):
+            # A folded blade: the two halves meet the light at different angles.
+            width = length * rng.uniform(0.17, 0.235)
+            c, s = math.cos(angle), math.sin(angle)
+            bend = rng.uniform(-0.12, 0.12) * length
 
-    twig(320, 624, -0.06, 370, 2)
-    trimmed = canvas.crop(canvas.getchannel("A").getbbox())
-    trimmed.thumbnail((508, 508), Image.Resampling.LANCZOS)
-    result = Image.new("RGBA", (512, 512))
-    result.alpha_composite(
-        trimmed, ((512 - trimmed.width) // 2, (512 - trimmed.height) // 2)
+            def at(u, v):
+                v += bend * u * (1 - u) * 4
+                return (x + c * u * length - s * v, y + s * u * length + c * v)
+
+            outline = [(0.04, 0.10), (0.16, 0.56), (0.34, 0.93), (0.52, 1), (0.70, 0.84), (0.86, 0.48), (1, 0)]
+            pale = rng.random() < 0.10
+            old = rng.random() < 0.028
+            base = np.array([138, 146, 112] if pale else [132, 128, 62] if old else [90, 108, 52], float)
+            base *= np.array([rng.uniform(0.91, 1.09), rng.uniform(0.95, 1.05), rng.uniform(0.86, 1.14)])
+            lit = rng.uniform(0.05, 0.24) * rng.choice([-1, 1])
+            for sign in (-1, 1):
+                shade = base * tone * (1 + sign * lit)
+                fill = tuple(int(v) for v in shade.clip(0, 255)) + (255,)
+                draw.polygon([at(0, 0), *[at(u, sign * v * width) for u, v in outline]], fill=fill)
+            rib = tuple(int(v) for v in (base * tone * 1.26 + 9).clip(0, 255)) + (255,)
+            draw.line([at(0, 0), at(0.5, 0), at(0.93, 0)], fill=rib, width=max(1, round(length * 0.028)))
+
+        def twig(x, y, angle, length, tone):
+            steps = max(3, round(length / (17 * over)))
+            for i in range(steps + 1):
+                nx = x + math.cos(angle) * length / steps
+                ny = y + math.sin(angle) * length / steps
+                draw.line((x, y, nx, ny), fill=(int(96 * tone), int(84 * tone), int(64 * tone), 255), width=2 * over)
+                for sign in (-1, 1):
+                    if rng.random() < 0.88:
+                        leaf(x, y, angle + sign * rng.uniform(0.45, 1.15), rng.uniform(30, 47) * over, tone * rng.uniform(0.86, 1.14))
+                x, y = nx, ny
+                angle += rng.uniform(-0.17, 0.17)
+            for k in range(5):
+                leaf(x, y, angle + (k - 2) * 0.5 + rng.uniform(-0.2, 0.2), rng.uniform(31, 47) * over, tone * rng.uniform(0.94, 1.18))
+
+        # Shaded leaves first, then the ones that reach the light.
+        for tone, count, reach in ((0.46, 74, 0.36), (0.72, 84, 0.40), (0.98, 74, 0.415)):
+            for i in range(count):
+                heading = (i + rng.random()) / count * math.tau
+                lobe = 0.80 + 0.13 * math.sin(heading * 3 + index * 1.7) + 0.10 * math.sin(heading * 7 + index)
+                start = side * reach * math.sqrt(rng.random()) * lobe
+                twig(
+                    middle + math.cos(heading) * start,
+                    middle + math.sin(heading) * start,
+                    heading + rng.uniform(-0.85, 0.85),
+                    rng.uniform(46, 104) * over,
+                    tone,
+                )
+        canvas = canvas.resize((cell, cell), Image.Resampling.LANCZOS)
+        sheet.paste(canvas, ((index % 2) * cell, (index // 2) * cell))
+    sheet = bleed(sheet)
+    sheet.save(OUT / "foliage.webp", quality=78, alpha_quality=88, method=6, exact=True)
+    bleed(sheet.resize((1024, 1024), Image.Resampling.LANCZOS)).save(
+        OUT / "foliage-small.webp", quality=78, alpha_quality=88, method=6, exact=True
     )
-    result.save(OUT / "foliage.webp", quality=89, method=6)
 
 
 if __name__ == "__main__":

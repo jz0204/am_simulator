@@ -1,142 +1,61 @@
-import { crownShade } from "./tree-shading.js";
+import { leafMaterial } from "./tree-shading.js";
+import { Crown, limb } from "./foliage.js";
 import * as T from "three";
 import { pavingFunctions } from "./pavement.js";
 import { lowFootprint, facade, foliageTexture, painted, random } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// Spreading live oak with curving scaffold limbs, flared roots and leaf sprays.
+// Spreading live oak with long scaffold limbs that dip towards the ground,
+// flared roots, and leaf masses at the ends of its branches.
 function centuryOak(scene, ground) {
   const rng = random(1924),
     bark = [],
-    pos = [],
-    uv = [],
-    norm = [],
-    colors = [],
-    idx = [];
+    crown = new Crown(2207);
   const origin = new T.Vector3(67.1, ground(67.1, -246), -246),
     local = new T.Group();
-  function limb(points, radii) {
-    const curve = new T.CatmullRomCurve3(points);
-    const n = points.length * 4,
-      rings = 8;
-    const frame = curve.computeFrenetFrames(n, false),
-      p = [],
-      uvs = [],
-      ids = [];
-    for (let i = 0; i <= n; i++) {
-      const u = i / n,
-        pt = curve.getPointAt(u),
-        fr = u * (radii.length - 1),
-        k = Math.min(Math.floor(fr), radii.length - 2),
-        r = T.MathUtils.lerp(radii[k], radii[k + 1], fr - k);
-      for (let j = 0; j <= rings; j++) {
-        const a = (j / rings) * Math.PI * 2,
-          v = pt
-            .clone()
-            .addScaledVector(frame.normals[i], r * Math.cos(a))
-            .addScaledVector(frame.binormals[i], r * Math.sin(a));
-        p.push(v.x, v.y, v.z);
-        uvs.push((j / rings) * 2, u * 4);
-        if (i < n && j < rings) {
-          const a = i * (rings + 1) + j;
-          ids.push(
-            a,
-            a + 1,
-            a + rings + 1,
-            a + 1,
-            a + rings + 2,
-            a + rings + 1,
-          );
-        }
-      }
-    }
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
-    g.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
-    g.setIndex(ids);
-    g.computeVertexNormals();
-    bark.push(g);
-  }
-  function cluster(center, size) {
-    for (let i = 0; i < 32; i++) {
-      const a = rng() * Math.PI * 2,
-        h = rng() * 2 - 1,
-        r = Math.sqrt(1 - h * h),
-        v = new T.Vector3(r * Math.cos(a), h, r * Math.sin(a));
-      const p = center.clone().addScaledVector(v, size * (0.3 + rng() * 0.7));
-      const width = (1.3 + rng()) * size;
-      const side = new T.Vector3(
-        Math.cos(a + 0.7),
-        rng() * 0.31,
-        Math.sin(a + 0.7),
-      )
-        .normalize()
-        .multiplyScalar(width * 0.53);
-      const rise = new T.Vector3(
-        Math.cos(a) * 0.65,
-        rng() * 0.85 + 0.18,
-        Math.sin(a) * 0.65,
-      )
-        .normalize()
-        .multiplyScalar(width * 0.55);
-      const count = pos.length / 3;
-      const color = 0.79 + 0.22 * rng() + 0.055 * h;
-      for (const [s, t] of [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ]) {
-        const vert = p
-          .clone()
-          .addScaledVector(side, s)
-          .addScaledVector(rise, t);
-        pos.push(vert.x, vert.y, vert.z);
-        norm.push(v.x * 0.4, 0.8 + v.y * 0.1, v.z * 0.4);
-        uv.push((s + 1) / 2, (t + 1) / 2);
-        colors.push(color, color, color * 0.93);
-      }
-      idx.push(count, count + 1, count + 2, count, count + 2, count + 3);
-    }
-  }
   const vec = (x, y, z) => new T.Vector3(x, y, z);
-  limb(
+  const branch = (points, radii, sides = 8) =>
+    bark.push(limb(points, radii, sides, points.length * 4, Math.max(1, Math.round(radii[0] * 4)), 0.42));
+  const mass = (at, size) => crown.lobe(at, size, Math.round(9 + size * 6.5), 1.75, 0.72);
+  branch(
     [
       vec(0, -0.4, 0),
       vec(0.2, 1.1, 0.1),
       vec(0.55, 2.5, 0.12),
       vec(1.3, 4.3, 0),
     ],
-    [1.02, 0.78, 0.67, 0.43],
+    [0.98, 0.76, 0.66, 0.16],
+    14,
   );
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2,
       r = 11 + rng() * 5,
       dx = Math.cos(a),
       dz = Math.sin(a);
-    limb(
+    branch(
       [
-        vec(0.2, 0.45, 0),
-        vec(dx * 1.5, 0.22, dz * 1.6),
-        vec(dx * 3.1, 0.05, dz * 3.4),
+        vec(dx * 0.35, 0.75, dz * 0.35),
+        vec(dx * 1.05, 0.12, dz * 1.1),
+        vec(dx * (1.7 + rng() * 0.7), -0.16, dz * (1.7 + rng() * 0.7)),
       ],
-      [0.45, 0.25, 0.055],
+      [0.40, 0.25, 0.09],
     );
     const fork = vec(dx * r * 0.52, 3.8 + rng() * 2, dz * r * 0.52);
-    limb(
+    branch(
       [
         vec(0.5, 2.3, 0.2),
         vec(dx * r * 0.24, 3.5 + rng(), dz * r * 0.24),
         fork,
       ],
       [0.52, 0.38, 0.26],
+      10,
     );
     for (let j = 0; j < 4; j++) {
       const a2 = a + (j - 1.5) * 0.26,
         ex = Math.cos(a2) * r,
         ez = Math.sin(a2) * r;
       const end = vec(ex, 4 + (j % 2) * 2 + rng() * 2, ez);
-      limb(
+      branch(
         [
           fork,
           vec((ex + fork.x) * 0.52, 4 + rng() * 3, (ez + fork.z) * 0.52),
@@ -144,54 +63,36 @@ function centuryOak(scene, ground) {
         ],
         [0.26, 0.19, 0.085],
       );
-      cluster(end, 1.8);
+      mass(end, 1.7);
       for (let k = 0; k < 3; k++) {
         const leaf = end
           .clone()
           .add(vec(rng() * 5 - 2.5, 1 + rng() * 2.2, rng() * 5 - 2.5));
-        limb([end, leaf], [0.11, 0.025]);
-        cluster(leaf, 1.4);
+        branch([end, end.clone().lerp(leaf, 0.5).add(vec(0, 0.25, 0)), leaf], [0.10, 0.06, 0.02], 6);
+        mass(leaf, 1.45);
       }
       const mid = fork.clone().lerp(end, 0.24);
       mid.y += 2.4 + rng() * 3;
-      limb([fork, mid], [0.185, 0.06]);
-      cluster(mid, 2.3);
+      branch([fork, fork.clone().lerp(mid, 0.5).add(vec(0.2, 0.1, -0.2)), mid], [0.185, 0.12, 0.05], 6);
+      mass(mid, 2.3);
     }
   }
   for (let i = 0; i < 18; i++) {
     const a = i * 0.86,
       r = rng() * 7,
-      p = vec(Math.cos(a) * r, 10 + rng() * 2.7, Math.sin(a) * r);
-    cluster(p, 2.1);
+      p = vec(Math.cos(a) * r, 9.6 + rng() * 2.4, Math.sin(a) * r);
+    mass(p, 2.1);
   }
   const wood = new T.Mesh(mergeGeometries(bark), facade("oak"));
-  wood.castShadow = wood.receiveShadow = true;
-  local.add(wood);
-  const g = new T.BufferGeometry();
-  for (const [name, arr, n] of [
-    ["position", pos, 3],
-    ["uv", uv, 2],
-    ["normal", norm, 3],
-    ["color", colors, 3],
-  ])
-    g.setAttribute(name, new T.Float32BufferAttribute(arr, n));
-  g.setIndex(idx);
-  const mat = new T.MeshLambertMaterial({
-    map: foliageTexture(),
-    vertexColors: true,
-    side: T.DoubleSide,
-    alphaTest: 0.45,
-  });
-  mat.onBeforeCompile = (shader) => {
-    crownShade(shader, "1.");
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <normal_fragment_begin>",
-      "#include <normal_fragment_begin>\nnormal *= faceDirection;",
-    );
-  };
-  const canopy = new T.Mesh(g, mat);
-  canopy.castShadow = true;
-  local.add(canopy);
+  bark.forEach((part) => part.dispose());
+  const canopy = new T.Mesh(
+    crown.build(vec(0, 6.5, 0), vec(15, 6.5, 15)),
+    leafMaterial({ map: foliageTexture(), multisampled: true }),
+  );
+  for (const part of [wood, canopy]) {
+    part.castShadow = part.receiveShadow = true;
+    local.add(part);
+  }
   local.position.copy(origin);
   scene.add(local);
   return local;
@@ -215,6 +116,7 @@ export function groundMaterial(
     s.uniforms.waterHorizon = sky.horizon;
     s.uniforms.waterTime = sky.time;
     s.uniforms.waterDusk = sky.dusk;
+    s.uniforms.wetGround = sky.wet;
     s.uniforms.terrainSurface = { value: terrain };
     s.uniforms.fineGround = { value: detail };
     s.uniforms.photoOrigin = photography.origin;
@@ -227,7 +129,7 @@ export function groundMaterial(
         "#include <begin_vertex>\ngroundXZ=(modelMatrix*vec4(position,1.)).xz;",
       );
     s.fragmentShader =
-      "varying vec2 groundXZ; uniform float lowFootprint; uniform sampler2D pondImage;uniform mat4 pondProjection;uniform vec4 pondBounds;uniform float pondLevel,pondReflection; uniform sampler2D planMap; uniform vec3 waterSun,waterSky,waterHorizon; uniform float waterTime,waterDusk; uniform vec2 photoOrigin; uniform sampler2D nearPhoto, landCover, fineGround; uniform bool terrainSurface;\n" +
+      "#define SNOW_HOLD snowHold\nfloat snowHold=1.,standing=0.; uniform float wetGround; varying vec2 groundXZ; uniform float lowFootprint; uniform sampler2D pondImage;uniform mat4 pondProjection;uniform vec4 pondBounds;uniform float pondLevel,pondReflection; uniform sampler2D planMap; uniform vec3 waterSun,waterSky,waterHorizon; uniform float waterTime,waterDusk; uniform vec2 photoOrigin; uniform sampler2D nearPhoto, landCover, fineGround; uniform bool terrainSurface;\n" +
       pavingFunctions +
       s.fragmentShader
         .replace(
@@ -237,7 +139,15 @@ export function groundMaterial(
         vec2 campusUV=(groundXZ+vec2(4000.,2400.))/vec2(6400.,8800.);
         vec4 landscape=texture2D(planMap,vec2(campusUV.x,1.-campusUV.y));
         vec3 plan=landscape.rgb;
-        if(terrainSurface) diffuseColor.rgb=plan;
+        if(terrainSurface){
+          // The survey colours open country a uniform green. Bring it to the
+          // tone of the lawns, with fields and pasture of different dryness.
+          float green=smoothstep(.012,.075,plan.g-max(plan.r,plan.b));
+          float field=texture2D(fineGround,groundXZ*.0021).g*.6+texture2D(fineGround,groundXZ*.0093+.2).r*.4;
+          vec3 pasture=mix(vec3(.082,.106,.040),vec3(.168,.160,.082),smoothstep(.36,.66,field));
+          plan=mix(plan,pasture*(.55+.45*clamp(plan.g/.22,.4,1.7)),green*.80);
+          diffuseColor.rgb=plan;
+        }
         float waterWeight=0.;
         vec2 patchUV=(groundXZ-photoOrigin)/800.;
         float dist=length(cameraPosition.xz-groundXZ);
@@ -264,12 +174,14 @@ export function groundMaterial(
             // Base cover continues below tree crowns and across streamed tile edges.
             float grassWeight=max(cover.g,clamp((landscape.a*255.-128.)/127.,0.,1.));
             float stripe=.5+.5*cos(align.x*.91+.22*sin(align.y*.032));
-            float variation=.5+.25*sin(align.x*.063+sin(align.y*.052))+.25*broad;
-            vec3 grass=mix(vec3(.099,.184,.062),vec3(.166,.263,.090),variation);
+            vec3 grass=lawnTone(fineGround,groundXZ,3.);
             float fine=1.-lowFootprint*smoothstep(.035,.23,footprint);
             stripe=mix(stripe,.5,lowFootprint*smoothstep(.4,3.,footprint));
-            vec3 lawn=grass*(.955+.09*stripe)*(1.+broad*.14+fine*(grains.b*.31+turf*.73));
-            lawn+=vec3(.029,.023,.006)*max(turf,0.)*fine;
+            vec3 lawn=grass*(.95+.10*stripe)*(1.+broad*.20+fine*(grains.b*.42+turf*1.05));
+            lawn+=vec3(.026,.022,.006)*max(turf,0.)*fine;
+            // Nearby, shade gathers between the blades.
+            float thatch=texture2D(fineGround,nap*2.7).b-.5;
+            lawn*=1.+.9*thatch*(1.-smoothstep(.006,.05,footprint));
             // Loose stone and darker soil between it share the scanned aggregate.
             float stone=smoothstep(.115,.33,grains.r)*(1.-smoothstep(.015,.085,footprint));
             vec3 mineral=mix(vec3(.251,.202,.133),vec3(.42,.358,.252),stone);
@@ -278,6 +190,18 @@ export function groundMaterial(
             surface=mix(surface,streetFinish(groundXZ,align,border,grains.r,broad,footprint),road);
             surface=mix(surface,sidewalkFinish(align,groundXZ,border,grains.g,footprint),walk);
             float nearFade=1.-smoothstep(125.,340.,dist);
+            float hard=clamp(road+walk,0.,1.);
+            if(wetGround>.001){
+              // Water collects in shallow dips and along the gutter line.
+              float dip=textureLod(fineGround,groundXZ*.019,2.6).g*.64+textureLod(fineGround,groundXZ*.053+.37,2.).r*.36;
+              float gutter=road*(1.-smoothstep(.1,.9,abs(border-.45)));
+              float puddle=smoothstep(.500,.552,dip+gutter*.10);
+              standing=nearFade*wetGround*hard*mix(.30+.12*road,1.,puddle);
+              surface*=1.-hard*wetGround*(.16+.26*puddle);
+            }
+            // Traffic and footsteps wear snow off the paving first.
+            float worn=texture2D(fineGround,groundXZ*.037).r*.55+texture2D(fineGround,groundXZ*.31).g*.45;
+            snowHold=1.-nearFade*(road*smoothstep(.36,.60,worn)*.92+walk*smoothstep(.45,.66,worn)*.68);
             waterWeight=weight*nearFade*smoothstep(.55,.91,cover.b);
             shade=mix(shade,surface,nearFade);
           }
@@ -290,30 +214,50 @@ export function groundMaterial(
           `
         if(waterWeight>.001){
           vec3 eye=normalize(inverseTransformDirection(vViewPosition,viewMatrix));
-          float pixel=max(fwidth(groundXZ.x),fwidth(groundXZ.y));
-          vec2 p=groundXZ+vec2(sin(groundXZ.y*.255+waterTime*.10),cos(groundXZ.x*.218-waterTime*.08))*1.25;
-          vec2 waveA=vec2(1.36,.82),waveB=vec2(-1.1,2.35);
-          vec2 slope=waveA*.016*cos(dot(p,waveA)+waterTime*.90)
-                    +waveB*.014*cos(dot(p,waveB)-waterTime*1.12);
-          slope+=vec2(.025,.018)*cos(dot(p,vec2(3.9,6.7))+waterTime*2.2)*(1.-smoothstep(.12,.55,pixel));
+          // Two drifting layers of ripples. Their own mip levels calm the water
+          // with distance, and broad breezes leave patches of it smoother.
+          vec2 near=texture2D(fineGround,groundXZ*.083+vec2(.011,.007)*waterTime,1.6).rg
+                   +texture2D(fineGround,groundXZ.yx*.127-vec2(.009,.013)*waterTime,1.6).gr-1.;
+          vec2 broad=textureLod(fineGround,groundXZ*.0091+vec2(.0011,.0007)*waterTime,3.).rg-.5;
+          vec2 slope=near*(.085+.22*max(0.,broad.x))+broad*.035;
           vec3 n=normalize(vec3(slope.x,1.,slope.y));
           vec3 reflected=reflect(-eye,n);
+          reflected.y=abs(reflected.y);
           vec3 skyColor=mix(waterHorizon,waterSky,pow(clamp(reflected.y,0.,1.),.46));
-          float fresnel=.20+.43*pow(1.-clamp(dot(n,eye),0.,1.),3.);
+          float fresnel=.030+.90*pow(1.-clamp(dot(n,eye),0.,1.),4.4);
           float sunTrack=pow(max(dot(reflected,waterSun),0.),100.);
-          vec3 surroundings=skyColor*.47;
+          vec3 surroundings=skyColor*.86;
           if(pondReflection>.001 && all(greaterThanEqual(groundXZ,pondBounds.xy)) && all(lessThanEqual(groundXZ,pondBounds.zw))){
-            vec4 proj=pondProjection*vec4(groundXZ.x,pondLevel,groundXZ.y,1.);
+            // The surveyed surface sits slightly off the mirror's own level.
+            float surfaceY=cameraPosition.y-eye.y*length(vViewPosition);
+            vec4 proj=pondProjection*vec4(groundXZ.x,2.*pondLevel-surfaceY,groundXZ.y,1.);
             vec2 coord=proj.xy/max(.001,proj.w)+slope*vec2(.041,.062);
+            // Ripples can push a lookup just past the picture. Hold its edge there.
             float margin=min(min(coord.x,coord.y),min(1.-coord.x,1.-coord.y));
-            if(proj.w>0. && margin>0.)
-              surroundings=mix(surroundings,texture2D(pondImage,coord).rgb*.77,smoothstep(0.,.04,margin)*pondReflection);
+            if(proj.w>0. && margin>-.08)
+              surroundings=mix(surroundings,texture2D(pondImage,clamp(coord,.002,.998)).rgb*.92,smoothstep(-.08,-.03,margin)*pondReflection);
           }
-          vec3 lake=mix(vec3(.032,.106,.087)*(1.-.54*waterDusk),surroundings,fresnel);
-          lake+=vec3(1.35,.96,.52)*sunTrack*(1.-waterDusk*.84);
+          // Silty green in the shallows, darker where the bed drops away.
+          vec3 body=mix(vec3(.052,.060,.030),vec3(.016,.033,.026),smoothstep(.62,1.,waterWeight));
+          vec3 lake=mix(body*(1.-.72*waterDusk),surroundings,fresnel);
+          lake+=vec3(1.35,.96,.52)*sunTrack*(1.-waterDusk*.84)*1.6;
           outgoingLight=mix(outgoingLight,lake,waterWeight);
         }
+        standing*=1.-waterWeight;
+        #ifdef TONE_MAPPING
+          if(standing>.004){
+            // Without the screen-space pass, wet paving mirrors only the sky.
+            vec3 eye=normalize(inverseTransformDirection(vViewPosition,viewMatrix));
+            float glance=.035+.965*pow(1.-clamp(eye.y,0.,1.),4.2);
+            vec3 seen=mix(waterHorizon,waterSky,1.-exp(-max(eye.y,0.)*2.4));
+            outgoingLight=mix(outgoingLight,seen*.72,standing*clamp(glance*1.1,0.,.8));
+          }
+        #endif
         #include <opaque_fragment>
+        #ifndef TONE_MAPPING
+          // The finishing pass reads low alpha as standing water.
+          gl_FragColor.a=1.-.30*standing;
+        #endif
       `,
         );
   };

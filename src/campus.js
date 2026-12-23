@@ -39,6 +39,7 @@ import { addWallMonument, wallMonumentBlocked, wallMonumentSite } from "./landma
 import { prepareDixieChicken, addDixieChicken } from "./landmarks/dixie-chicken.js";
 import { addPlazaDetails } from "./plaza.js";
 import { surveyedStructures } from "./structures.js";
+import { detailedBuildings, markDetailedBuildings } from "./detailed-buildings.js";
 import { campusExteriors } from "./exteriors.js";
 import { campusPhotography } from "./photography.js";
 import { groundTiles } from "./ground-tiles.js";
@@ -73,13 +74,29 @@ async function compressed(name) {
   }
   return fetchAsset(name + ".json", "json");
 }
+// The photo-based models are an enhancement: without them the surveyed shells
+// and map outlines still draw every building.
+async function detailedMesh() {
+  if (typeof DecompressionStream === "undefined") return null;
+  try {
+    const res = await fetch(asset(base + "detailed-buildings.bin.gz"));
+    if (!res.ok) return null;
+    const bytes = await res.arrayBuffer(), head = new Uint8Array(bytes, 0, 2);
+    if (head[0] !== 0x1f || head[1] !== 0x8b) return bytes;
+    return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  } catch {
+    return null;
+  }
+}
 export async function fetchMap() {
-  const [data, area, routes, detail, structureIndex] = await Promise.all([
+  const [data, area, routes, detail, structureIndex, detailedIndex, detailedPoints] = await Promise.all([
     compressed("campus"),
     compressed("area"),
     fetchAsset("transit.json", "json"),
     compressed("campus-detail"),
     fetchAsset("structure-mesh.json", "json"),
+    fetchAsset("detailed-buildings.json", "json").catch(() => null),
+    detailedMesh(),
   ]);
   const detailedExteriors = new Set([
     "Taco Bell",
@@ -153,6 +170,11 @@ export async function fetchMap() {
     building.frontage = frontage;
   }
   prepareDixieChicken(data.buildings);
+  if (detailedIndex && detailedPoints?.byteLength === detailedIndex.vertices * 10) {
+    data.detailedIndex = detailedIndex;
+    data.detailedPoints = detailedPoints;
+    markDetailedBuildings(data.buildings, detailedIndex);
+  }
   data.land.push(...area.land);
   const nodes = area.nodes.map(([x, z, control]) => [
     x * 0.1,
@@ -364,6 +386,7 @@ function architecture(scene, data, ground) {
     if (
       b.surveyModel ||
       b.customExterior ||
+      b.detailed ||
       b.water ||
       b.outer ||
       b.n === "Kyle Field" ||
@@ -813,6 +836,7 @@ export async function createCampus(
     regionAtlas,
     structureMesh,
     landscape,
+    treeShape,
   ] = await Promise.all([
     fetchAsset("elevation.bin", "arrayBuffer"),
     fetchAsset("roof-vertices.bin", "arrayBuffer"),
@@ -836,7 +860,9 @@ export async function createCampus(
     loadTexture(loader, "area-aerial.webp", initialSamples),
     fetchAsset("structure-mesh.bin", "arrayBuffer"),
     loadTexture(loader, "campus-landscape.webp", initialSamples),
+    loadTexture(loader, "tree-atlas-shape.webp", initialSamples),
   ]);
+  treeShape.colorSpace = T.NoColorSpace;
   const ground = terrainHeight(
     regionalGround(
       new Int16Array(regionHeight),
@@ -846,11 +872,12 @@ export async function createCampus(
   const lighting = sceneLighting(scene, ground, data.buildings, data.cars);
   const water = campusWater(world, renderer, ground, data.land);
   const photography = campusPhotography(invalidate, aniso);
+  const grain = groundGrain();
   const tiles = groundTiles(
     loader,
     atlas,
     regionAtlas,
-    groundGrain(),
+    grain,
     aniso,
     invalidate,
     photography,
@@ -861,6 +888,7 @@ export async function createCampus(
   );
   const horizonMaterial = new T.MeshLambertMaterial({
     map: horizon,
+    color: new T.Color(0.90, 0.78, 0.66),
     side: T.DoubleSide,
   });
   const updateTerrain = terrain(
@@ -885,6 +913,8 @@ export async function createCampus(
     tiles.roofs,
     ground,
   );
+  detailedBuildings(scene, data, data.detailedPoints, tiles.roofs, ground);
+  delete data.detailedPoints;
   const {
     blocked: buildingBlocked,
     buildingAt,
@@ -899,7 +929,7 @@ export async function createCampus(
   );
   const updateAreaBuildings = districtBuildings(
     scene,
-    data.extraBuildings.filter((b) => !b.surveyModel && !b.customExterior),
+    data.extraBuildings.filter((b) => !b.surveyModel && !b.customExterior && !b.detailed),
     ground,
     tiles.roofs,
   );
@@ -909,6 +939,7 @@ export async function createCampus(
     data.trees,
     ground,
     treeTex,
+    treeShape,
     () => fetchAsset("area-trees.bin", "arrayBuffer"),
     invalidate,
     lighting,
@@ -944,7 +975,7 @@ export async function createCampus(
         });
     }
   }
-  const grass = lawn(scene, photography, ground, lighting, landscape, multisampled);
+  const grass = lawn(scene, photography, ground, lighting, landscape, multisampled, grain);
   const reeds = pondPlantings(scene, data.land, ground, lighting);
   const landmarks = new T.Group();
   scene.add(landmarks);
@@ -1052,9 +1083,9 @@ export async function createCampus(
     onField,
     sidewalk: photography.sidewalk,
     updateWater: water.update,
-    setLighting(dir, night) {
+    setLighting(dir, night, veil = 0) {
       water.invalidate();
-      lighting.setLight(dir, night);
+      lighting.setLight(dir, night, veil);
       setWindowLight(night);
     },
   };

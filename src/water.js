@@ -64,6 +64,12 @@ export function campusWater(scene, renderer, ground, land) {
       });
       mirror.rotation.x = -Math.PI / 2;
     }
+    const width = quality === "ultra" ? 1280 : 768;
+    if (mirror.getRenderTarget().width !== width) {
+      uniforms.pondImage.value = null;
+      mirror.getRenderTarget().setSize(width, width * 0.625);
+      refresh = 0;
+    }
     if (pond !== last || time >= refresh) {
       mirror.position.copy(pond.point);
       mirror.updateMatrixWorld();

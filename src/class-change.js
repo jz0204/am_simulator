@@ -73,7 +73,7 @@ export function classTrip(
   distance,
   walkDistance = 0,
   stops = 0,
-  level = "madness",
+  level = "normal",
 ) {
   // Pace for a brisk run on footpaths and a moving scooter in the street.
   const limit = Math.ceil(
@@ -374,7 +374,7 @@ export function setupClassChange(sim, updateMode, chooseLevel) {
     sim.spawn(x, z, x + 5.44, z + 6.59);
     beat.textContent = "Ready";
     countdown.showModal();
-    prepare("madness", course, finish);
+    prepare("normal", course, finish);
     sim.trip.raceToken = token;
   };
   sim.releaseRace = () => {

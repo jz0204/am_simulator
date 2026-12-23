@@ -46,7 +46,7 @@ Representation
 The scene models outdoor spaces. Landmark details, people, vehicles and street furniture use original models. Facades, window patterns and undocumented entrances are reconstructions. Roofs use lidar measurements, map heights or fallback dimensions. Tree locations and crown sizes approximate survey observations. Individual buildings and site features may have changed since the surveys.
 
 Surface material credits
-Self-hosted material maps use CC0 scans from Poly Haven. Building bays combine brick and sandstone with reconstructed glazing. The leaf spray uses individual photographed leaves. Fine ground grain combines asphalt, concrete and grass. These materials illustrate surface finishes across the campus.
+Self-hosted material maps use CC0 scans from Poly Haven. Building bays combine brick and sandstone with reconstructed glazing. The leaf sprays are original drawings of live oak foliage. Fine ground grain combines asphalt, concrete and grass. These materials illustrate surface finishes across the campus.
 
 Rob Tuytel — Red Bricks 04, White Sandstone Bricks 03, Asphalt 02 and Concrete Floor 02
 https://polyhaven.com/a/red_bricks_04
@@ -63,10 +63,12 @@ https://polyhaven.com/a/island_tree_01
 https://polyhaven.com/license
 
 Student animation
-The distance-driven walking poses use retargeted samples of Walk_Loop from the Universal Animation Library by Quaternius, released under CC0 1.0.
-https://quaternius.com/packs/universalanimationlibrary.html
-https://github.com/J-Ponzo/gltf-universal-animation-library
-https://creativecommons.org/publicdomain/zero/1.0/
+Walking, running and waiting poses are original and computed at run time.
+
+Detailed campus buildings
+102 campus buildings are modeled from OpenStreetMap footprints, university GIS and lidar heights, with facades read from street photographs by Mapillary contributors (CC BY-SA 4.0) and from university photographs. The photographs themselves are not included.
+https://www.mapillary.com/
+https://creativecommons.org/licenses/by-sa/4.0/
 
 Architectural references for the original campus models
 John R. Blocker Building, Texas A&M Department of Mathematics
@@ -80,7 +82,7 @@ https://www.flickr.com/photos/cushinglibrary/3228478939
 https://www.flickr.com/photos/cushinglibrary/3228479397
 
 Campus audio
-Music recordings: “Mountain Sun” (exploration) and “Travel Light” (class runs) by Jason Shaw / Audionautix, from Audionautix Acoustic. Original recordings used in full. Playback level adjusted and transitions faded in the game. Creative Commons Attribution 3.0 United States.
+Music recordings: “Mountain Sun” (exploration) and “Travel Light” (class runs) by Jason Shaw / Audionautix, from Audionautix Acoustic. Original recordings used in full. Playback level adjusted and transitions faded in the game. The project film shortens “Mountain Sun”. Creative Commons Attribution 3.0 United States.
 https://freemusicarchive.org/music/Jason_Shaw/Audionautix_Acoustic/MOUNTAIN_SUN_____________________2-33/
 https://freemusicarchive.org/music/Jason_Shaw/Audionautix_Acoustic/TRAVEL_LIGHT______________________1-53/
 https://creativecommons.org/licenses/by/3.0/us/

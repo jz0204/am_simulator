@@ -1,4 +1,5 @@
 import * as T from "three";
+import { solveLeg, strideRate } from "./gait.js";
 import { grip, studentPose } from "./students.js";
 
 const { clamp, lerp, smoothstep } = T.MathUtils;
@@ -8,7 +9,8 @@ const ankle = new T.Vector3(),
   flat = new T.Quaternion();
 const footRotation = new T.Euler(),
   supportRotation = new T.Quaternion();
-const tau = Math.PI * 2;
+const tau = Math.PI * 2,
+  leg = {};
 
 // The ankle solves in pelvis space. Flatten the shoe in deck/ground space,
 // including during lateral weight shifts and when the rear foot turns out.
@@ -19,24 +21,9 @@ function plant(bones, i, x, y, z, toeAngle) {
   ankle.set(x, y, z).applyMatrix4(pelvisInverse).sub(hip.position);
   const down = Math.hypot(ankle.x, ankle.y),
     forward = ankle.z;
-  const thigh = 0.443,
-    calf = 0.356;
-  const bend = Math.acos(
-    clamp(
-      (down * down + forward * forward - thigh * thigh - calf * calf) /
-        (2 * thigh * calf),
-      -1,
-      1,
-    ),
-  );
-  knee.rotation.set(bend, 0, 0);
-  hip.rotation.set(
-    -Math.atan2(forward, down) -
-      Math.atan2(calf * Math.sin(bend), thigh + calf * Math.cos(bend)),
-    0,
-    Math.atan2(ankle.x, -ankle.y),
-    "ZXY",
-  );
+  solveLeg(down, forward, leg);
+  knee.rotation.set(leg.knee, 0, 0);
+  hip.rotation.set(leg.thigh, 0, Math.atan2(ankle.x, -ankle.y), "ZXY");
   flat.setFromEuler(footRotation.set(0, toeAngle, 0));
   shoe.quaternion
     .copy(bones.torso[0].quaternion)
@@ -54,6 +41,7 @@ export class PlayerMotion {
     this.rig = rig;
     this.phase = this.speed = this.run = this.weight = 0;
     this.bank = this.steer = this.load = this.wheel = 0;
+    this.life = { time: 0, seed: 0 };
     this.previousRide = undefined;
     this.previousSpeed = 0;
     this.transition = 1;
@@ -75,6 +63,7 @@ export class PlayerMotion {
       step = snap ? 0 : Math.min(Math.max(dt, 0), 0.3);
     const ease = (rate) => (snap ? 1 : -Math.expm1(-rate * step));
     const speed = step > 0 ? travel / step : 0;
+    this.life.time += step;
     if (
       !snap &&
       !fall &&
@@ -109,13 +98,9 @@ export class PlayerMotion {
         smoothstep(this.speed, 0.06, 1.8),
         weightBlend,
       );
-      this.run = lerp(this.run, smoothstep(this.speed, 4.5, 9), runBlend);
+      this.run = lerp(this.run, smoothstep(this.speed, 2.1, 4.4), runBlend);
       this.phase =
-        (this.phase +
-          tau *
-            h *
-            this.weight *
-            (0.75 + 0.72 * smoothstep(this.speed, 0, 5) + 0.56 * this.run)) %
+        (this.phase + tau * h * strideRate(this.speed, this.weight, this.run)) %
         tau;
     }
     this.steer = lerp(
@@ -198,21 +183,17 @@ export class PlayerMotion {
         0,
         0,
         fall?.tuck || 0,
-        this.run,
+        this.run * (1 - balance),
+        this.life,
       );
       if (!fall) {
-        const swing = Math.sin(this.phase) * this.weight * (1 - balance);
-        chest.rotation.set(
-          0.04 * this.weight + 0.15 * this.run - 0.18 * strike,
-          -0.13 * swing - 0.28 * gather + 0.39 * strike,
-          0.035 * swing + 0.1 * balance,
-        );
-        head.rotation.set(
-          -0.72 * chest.rotation.x,
-          -0.7 * chest.rotation.y,
-          -0.68 * chest.rotation.z,
-        );
         if (balance > 0) {
+          chest.rotation.x -= 0.18 * strike;
+          chest.rotation.y += 0.39 * strike - 0.28 * gather;
+          chest.rotation.z += 0.1 * balance;
+          head.rotation.x += 0.13 * strike;
+          head.rotation.y -= 0.27 * strike - 0.2 * gather;
+          head.rotation.z -= 0.07 * balance;
           t.position.x -= 0.065 * balance;
           t.position.y -= 0.053 * gather;
           t.position.z -= 0.042 * gather;

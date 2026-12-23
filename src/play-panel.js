@@ -1,4 +1,4 @@
-import { trafficLevels } from "./traffic-levels.js";
+import { trafficLevels, trafficSettings } from "./traffic-levels.js";
 import { CampusRoom } from "./rooms.js";
 const $ = (id) => document.getElementById(id);
 function saved(key, value) {
@@ -22,7 +22,7 @@ export function setupPlay(sim, openDialog, updateMode) {
     local = { ...sim.activity.settings, enabled: sim.activityEnabled };
   const renderSettings = () => {
     const s = sim.activity.settings,
-      key = [s.speed, s.density, s.madness, sim.activityEnabled, sim.trip?.status].join(
+      key = [s.speed, s.density, s.scooters, s.madness, sim.activityEnabled, sim.trip?.status].join(
         ",",
       );
     if (key === signature) return;
@@ -35,15 +35,20 @@ export function setupPlay(sim, openDialog, updateMode) {
         (s.madness ? "madness" : "normal") +
         '"]',
     ).checked = true;
+    $("scooter-riders").checked = s.scooters;
+    $("scooter-riders").disabled = s.madness;
     $("campus-activity").checked = sim.activityEnabled;
     $("traffic-description").textContent = s.madness
       ? "Scooter riders rush to class, squeeze past walkers and pile up at crossings."
-      : "Cars, buses, pedestrians and scooter riders follow campus routes.";
+      : s.scooters
+        ? "Cars, buses, pedestrians and scooter riders follow campus routes."
+        : "Cars, buses and pedestrians follow campus routes.";
   };
   $("traffic-settings").onchange = () => {
     const s = {
       speed: Number($("traffic-speed").value),
       density: Number($("traffic-density").value),
+      scooters: $("scooter-riders").checked || $("scooter-madness").checked,
       madness: $("scooter-madness").checked,
     };
     local = { ...s, enabled: $("campus-activity").checked };
@@ -51,14 +56,13 @@ export function setupPlay(sim, openDialog, updateMode) {
   };
   sim.refreshTraffic = () => {
     const preset = sim.trip?.status === "active" ? trafficLevels[sim.trip.level] : null;
-    const { density, speed, madness } = preset || local;
-    sim.activity.configure({ density, speed, madness });
+    const { density, speed, scooters, madness } = preset || local;
+    sim.activity.configure({ density, speed, scooters, madness });
     sim.setActivity(preset ? true : local.enabled);
     renderSettings();
   };
   const applyExploreTraffic = (level) => {
-    const { density, speed, madness } = trafficLevels[level];
-    local = { density, speed, madness, enabled: true };
+    local = { ...trafficSettings(level), enabled: true };
     sim.refreshTraffic();
   };
   const nameField = $("player-name");
@@ -137,7 +141,8 @@ export function setupPlay(sim, openDialog, updateMode) {
       const active = sim.activity.settings;
       const preset = trafficLevels[key];
       const selected = !run && sim.activityEnabled && active.density === preset.density &&
-        active.speed === preset.speed && active.madness === preset.madness;
+        active.speed === preset.speed && active.scooters === preset.scooters &&
+        active.madness === preset.madness;
       button.classList.toggle("current", selected);
       if (selected) button.setAttribute("aria-current", "true");
       else button.removeAttribute("aria-current");
