@@ -8,9 +8,9 @@ const dist = fileURLToPath(new URL("../dist/", import.meta.url)),
   app = express(),
   server = createServer(app);
 attachRooms(server);
-app.get(["/", "/index.html"], async (_req, res, next) => {
+app.get("/play.html", async (_req, res, next) => {
   try {
-    const html = await readFile(dist + "index.html", "utf8");
+    const html = await readFile(dist + "play.html", "utf8");
     res
       .type("html")
       .send(

@@ -13,7 +13,7 @@ const types = {
   ".svg": "image/svg+xml",
   ".txt": "text/plain",
 };
-let html = await readFile(new URL("index.html", dist), "utf8");
+let html = await readFile(new URL("play.html", dist), "utf8");
 const files = {};
 const notices = [];
 async function collect(dir) {
@@ -22,7 +22,7 @@ async function collect(dir) {
   })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (path !== "assets" && path !== "data/photography/compact") await collect(path);
+      if (!["assets", "intro", "data/photography/compact"].includes(path)) await collect(path);
     } else if (types[extname(path)]) {
       const bytes = await readFile(new URL(path, dist));
       if (path.endsWith("-license.txt") || path.endsWith("sources.txt"))
@@ -40,7 +40,7 @@ const styleTag = html.match(
   /<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/,
 );
 if (!scriptTag || !styleTag)
-  throw Error("Expected a compiled JS and CSS entry in dist/index.html");
+  throw Error("Expected a compiled JS and CSS entry in dist/play.html");
 const [js, css, license] = await Promise.all([
   readFile(new URL(scriptTag[1].replace(/^\.?\//, ""), dist), "utf8"),
   readFile(new URL(styleTag[1].replace(/^\.?\//, ""), dist), "utf8"),

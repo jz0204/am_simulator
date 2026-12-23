@@ -2,819 +2,145 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#241e1e" />
-    <meta
-      name="description"
-      content="Explore Texas A&amp;M’s College Station campus in 3D. Orbit Kyle Field, walk Academic Plaza, and discover Aggieland’s landmarks."
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#34121f" />
     <title>Aggieland — Campus Simulator</title>
+    <meta name="description" content="Walk, ride or fly across Texas A&amp;M’s College Station campus in 3D. Watch the film, then enter the simulator in your browser." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Aggieland Campus Simulator" />
     <meta property="og:title" content="Aggieland — Campus Simulator" />
-    <meta property="og:description" content="Walk through Academic Plaza, ring your scooter bell, and race to class together on Texas A&amp;M’s 3D campus." />
+    <meta property="og:description" content="Walk, ride or fly across Texas A&amp;M’s College Station campus in 3D, in your browser." />
     <meta property="og:url" content="https://am-simulator.vercel.app/" />
     <meta property="og:image" content="https://am-simulator.vercel.app/share/academic-plaza.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Aggieland Campus Simulator, looking across the lawns and brick-lined walks of Academic Plaza toward the Academic Building." />
-    <meta name="twitter:image:alt" content="In-game view of the domed Academic Building from Academic Plaza." />
+    <meta property="og:image:alt" content="The domed Academic Building at golden hour, seen across Academic Plaza in the simulator." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Aggieland — Campus Simulator" />
-    <meta name="twitter:description" content="Explore Texas A&amp;M’s 3D campus together, on foot or by scooter." />
+    <meta name="twitter:description" content="Walk, ride or fly across Texas A&amp;M’s College Station campus in 3D, in your browser." />
     <meta name="twitter:image" content="https://am-simulator.vercel.app/share/academic-plaza.jpg" />
+    <meta name="twitter:image:alt" content="The domed Academic Building at golden hour, seen across Academic Plaza in the simulator." />
+    <script>
+      // Landmark links shared before this page existed still open the simulator.
+      // The simulator added #academic-building to every plain visit, so that one stays here.
+      if (/^#[a-z][a-z-]+$/.test(location.hash) && location.hash !== "#academic-building")
+        location.replace("play.html" + location.hash);
+    </script>
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
-    <link
-      rel="preload"
-      href="/fonts/editorial.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link
-      rel="preload"
-      href="/fonts/sans.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <style>
-      body.booting { margin:0; background:#401825 }
-      body.booting > :not(#campus-boot) { visibility:hidden }
-      #campus-boot { position:fixed; inset:0; z-index:10000; display:grid; place-content:center; justify-items:center; gap:15px; color:#f7efe1; background:radial-gradient(ellipse at 50% 38%,#713246,#381620 80%); text-align:center }
-      #campus-boot[hidden] { display:none }
-      #campus-boot strong { font:normal clamp(42px,7vw,68px)/1 Georgia,serif }
-      #boot-message { margin:0; font:15px system-ui,sans-serif }
-      #campus-boot progress { width:154px; height:4px; accent-color:#eac68a }
-    </style>
+    <link rel="preload" href="/fonts/editorial.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/intro.css" />
   </head>
-  <body class="booting">
-    <section id="campus-boot" aria-label="Campus loading">
-      <img src="/mark.svg" alt="" width="52" height="52">
-      <strong>Aggieland</strong>
-      <p id="boot-message" role="status">Loading campus…</p>
-      <progress aria-label="Loading campus"></progress>
-      <button id="boot-retry" type="button" hidden>Retry</button>
-    </section>
-    <dialog id="welcome" aria-labelledby="welcome-title">
-      <div class="welcome-content">
-        <img src="/mark.svg" alt="" width="42" height="42" />
-        <h1 id="welcome-title">Howdy, Aggie.</h1>
-        <p>Build your Aggie and choose a starting landmark.</p>
-        <label id="welcome-name-row" hidden>Character name (optional)
-          <input id="welcome-name" maxlength="24" autocomplete="nickname" type="text">
-        </label>
-        <div class="aggie-builder">
-          <canvas
-            width="240"
-            height="240"
-            aria-label="Preview of your Aggie"
-          ></canvas>
-          <div class="wardrobe-fields">
-            <label>Hair &amp; headwear<select id="aggie-look"></select></label>
-            <label>Hair color<select id="aggie-hair"></select></label>
-            <label>Skin tone<select id="aggie-skin"></select></label>
-            <label>Silhouette<select id="aggie-fit"></select></label>
-            <label>Top<select id="aggie-top"></select></label>
-            <label>Top color<select id="aggie-shirt"></select></label>
-            <label>Bottoms<select id="aggie-bottom"></select></label>
-            <label>Backpack<select id="aggie-pack"></select></label>
-          </div>
-        </div>
-        <label>Start exploring at<select id="landing"></select></label>
-        <button id="enter-campus" disabled>Loading campus…</button>
+  <body>
+    <header class="stage">
+      <div class="top">
+        <p class="brand"><img src="/mark.svg" width="36" height="36" alt="" />Aggieland</p>
+        <a href="https://github.com/jz0204/am_simulator">Source on GitHub</a>
       </div>
-    </dialog>
-    <header class="masthead">
-      <a class="brand" href="#kyle-field" aria-label="Aggieland home"
-        ><img src="/mark.svg" width="42" height="42" alt="" /><span
-          class="wordmark"
-          >Aggieland<span class="brand-caption">CAMPUS SIMULATOR</span></span
-        ></a
-      >
-      <nav class="primary-nav" aria-label="Main navigation">
-        <button id="nav-explore" class="nav-item active">
-          <i data-icon="orbit"></i><span>Explore</span>
+      <div class="film">
+        <video id="film" controls muted playsinline preload="metadata" width="1920" height="1080" poster="/intro/film-poster-1920.webp" aria-label="One-minute film of the simulator: the campus at golden hour, walking, riding and flying, five kinds of weather, and blue hour.">
+          <source src="/intro/film-1080.mp4" type="video/mp4" media="(min-width: 900px)" />
+          <source src="/intro/film-720.mp4" type="video/mp4" />
+        </video>
+        <button id="film-sound" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" /></svg>
+          Play with sound
         </button>
-        <button id="nav-guide" class="nav-item">
-          <i data-icon="book"></i><span>Landmark guide</span>
-        </button>
-      </nav>
-      <div class="mast-actions">
-        <button
-          id="simulation-open"
-          class="help-button"
-          aria-label="Simulation settings"
-          title="Simulation settings (T)"
-        >
-          <i data-icon="sliders"></i><span>Simulation</span>
-        </button>
-        <button
-          id="room-open"
-          class="help-button"
-          aria-label="Campus online"
-          title="Campus online (P)"
-        >
-          <i data-icon="people"></i
-          ><span id="room-nav-label">Campus online</span>
-        </button>
-        <button class="help-button" id="help">
-          <i data-icon="keyboard"></i><span>Controls</span>
-        </button>
-        <span class="rule"></span>
-        <button
-          class="icon-button"
-          id="fullscreen"
-          aria-label="Enter fullscreen"
-          title="Fullscreen (F)"
-        >
-          <i data-icon="expand"></i>
-        </button>
+      </div>
+      <div class="welcome">
+        <div>
+          <h1>Walk, ride or fly across Texas A&amp;M.</h1>
+          <p>A 3D simulator of the College Station campus. It runs in your browser, with nothing to install.</p>
+        </div>
+        <a class="enter" href="play.html">Enter the simulator</a>
       </div>
     </header>
-    <main id="scene" aria-label="Texas A&amp;M interactive campus">
-      <div id="viewport">
-        <canvas
-          id="world"
-          tabindex="0"
-          aria-label="Interactive 3D campus. Click to capture the mouse, press Escape to release it, use WASD to move, or open Controls for more options."
-        ></canvas>
-      </div>
-      <div class="shade" aria-hidden="true"></div>
-      <div id="pins"></div>
-      <aside id="class-record" hidden aria-label="Traffic violations">
-        Violations <strong id="class-violations">0</strong
-        ><span id="class-session"></span>
-      </aside>
-      <section id="class-result" hidden aria-labelledby="result-heading">
-        <header class="arrival-banner">
-          <div class="arrival-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <h2 id="result-heading" tabindex="-1">You made it to class!</h2>
-          <p id="result-route"></p>
-        </header>
-        <div class="arrival-recap">
-          <div class="arrival-score">Run score <strong id="result-score"></strong></div>
-          <dl>
-            <div><dt>Travel time</dt><dd id="result-time"></dd></div>
-            <div><dt>Arrival</dt><dd id="result-early"></dd></div>
-            <div><dt>People knocked over</dt><dd id="result-people"></dd></div>
-            <div><dt>Times knocked down</dt><dd id="result-falls"></dd></div>
-            <div><dt>Sidewalk bonuses</dt><dd id="result-sidewalks"></dd></div>
-            <div><dt>Traffic violations</dt><dd id="result-violations"></dd></div>
-          </dl>
-          <p class="upcoming-class">Next class · <strong id="upcoming-room"></strong></p>
-          <div class="arrival-actions">
-            <button id="result-next">Run to next class</button>
-            <button id="result-done">Free roam</button>
-          </div>
-        </div>
-      </section>
-      <button
-        id="class-quick"
-        aria-label="Run to class. Choose difficulty"
-        aria-keyshortcuts="C"
-        title="Run to class (C)"
-        hidden
-      >
-        <i data-icon="class-run"></i
-        ><span
-          ><strong>Run to class</strong
-          ><small>Can you beat the bell?</small></span
-        ><span aria-hidden="true">→</span>
-      </button>
-      <button id="traffic-quick" aria-label="Adjust campus traffic" title="Adjust campus traffic (Y)" hidden><i data-icon="sliders"></i> Traffic</button>
-      <aside id="race-hud" hidden aria-label="Scooter race">
-        <span id="race-status" role="status"></span>
-        <button id="race-action" hidden>Challenge</button>
-        <button id="race-dismiss" hidden>Decline</button>
-      </aside>
-      <div class="run-overlay">
-        <aside id="class-hud" hidden aria-label="Run to class">
-          <button id="run-summary" aria-expanded="false" aria-controls="run-info run-actions" aria-label="Class details and run controls">
-            <strong id="run-destination"></strong><i data-icon="chevron-down"></i>
-          </button>
-          <div id="run-info"><small id="run-level"></small><strong id="class-title"></strong></div>
-          <span id="class-clock"></span>
-          <div class="run-guidance">
-            <b id="class-arrow" aria-hidden="true">↑</b>
-            <span id="class-hint"></span>
-          </div>
-          <div id="run-actions">
-            <button id="class-again" hidden>New run</button>
-            <button id="class-end">End run</button>
-          </div>
-        </aside>
-        <div id="citation-flash" role="status" aria-live="polite" aria-atomic="true"></div>
-      </div>
-      <div class="scene-location">
-        <span class="location-glyph"><i data-icon="pin"></i></span>
+
+    <main>
+      <section class="about" aria-labelledby="about-title">
+        <h2 id="about-title">A campus built from its own surveys</h2>
         <div>
-          <div class="micro">TEXAS A&amp;M UNIVERSITY</div>
-          <strong>College Station, Texas</strong>
+          <p class="lede">Aggieland covers 56 square kilometers, from Kyle Field and Academic Plaza to West Campus and the storefronts along University Drive.</p>
+          <p>Lidar heights, aerial photographs and street maps set the ground, the trees and more than 4,500 buildings. Kyle Field, the Academic Building and other landmarks are modeled by hand, and 102 more buildings have their own windows, cornices and entrances. Buses follow 18 AggieSpirit routes, and students cross between classes.</p>
         </div>
-      </div>
-      <div class="time-control">
-        <div class="sky-choice">
-          <button id="weather-button" aria-haspopup="menu" aria-expanded="false">
-            <i data-icon="sun"></i><span>Clear</span
-            ><i data-icon="chevron-down"></i>
-          </button>
-          <div
-            id="weather-menu"
-            class="popover"
-            role="menu"
-            aria-label="Weather"
-            hidden
-          ></div>
+      </section>
+
+      <section class="skies" aria-labelledby="skies-title">
+        <div class="sky-view" id="sky-view">
+          <img data-sky="Clear" src="/intro/sky-clear-1920.webp" srcset="/intro/sky-clear-960.webp 960w, /intro/sky-clear-1920.webp 1920w" sizes="100vw" width="1920" height="1080" loading="lazy" alt="Academic Building on a clear afternoon, with crisp tree shadows on the plaza." />
+          <img data-sky="Rain" src="/intro/sky-rain-1920.webp" srcset="/intro/sky-rain-960.webp 960w, /intro/sky-rain-1920.webp 1920w" sizes="100vw" width="1920" height="1080" loading="lazy" alt="Academic Building in the rain, reflected in puddles on the plaza." hidden />
+          <img data-sky="Thunderstorm" src="/intro/sky-thunderstorm-1920.webp" srcset="/intro/sky-thunderstorm-960.webp 960w, /intro/sky-thunderstorm-1920.webp 1920w" sizes="100vw" width="1920" height="1080" loading="lazy" alt="Academic Building under dark storm clouds with its lights on." hidden />
+          <img data-sky="Fog" src="/intro/sky-fog-1920.webp" srcset="/intro/sky-fog-960.webp 960w, /intro/sky-fog-1920.webp 1920w" sizes="100vw" width="1920" height="1080" loading="lazy" alt="Academic Building fading into fog." hidden />
+          <img data-sky="Snow" src="/intro/sky-snow-1920.webp" srcset="/intro/sky-snow-960.webp 960w, /intro/sky-snow-1920.webp 1920w" sizes="100vw" width="1920" height="1080" loading="lazy" alt="Academic Building with snow on the lawns, trees and statue." hidden />
+          <img data-sky="Golden hour" src="/intro/sky-golden-hour-1920.webp" srcset="/intro/sky-golden-hour-960.webp 960w, /intro/sky-golden-hour-1920.webp 1920w" sizes="100vw" width="1920" height="1080" loading="lazy" alt="Academic Building in low golden light with long shadows." hidden />
+          <img data-sky="Blue hour" src="/intro/sky-blue-hour-1920.webp" srcset="/intro/sky-blue-hour-960.webp 960w, /intro/sky-blue-hour-1920.webp 1920w" sizes="100vw" width="1920" height="1080" loading="lazy" alt="Academic Building floodlit under a violet evening sky." hidden />
         </div>
-        <div class="sky-choice">
-          <button id="time-button" aria-haspopup="menu" aria-expanded="false">
-            <i data-icon="sun"></i><span>Afternoon</span
-            ><i data-icon="chevron-down"></i>
-          </button>
-          <div
-            id="time-menu"
-            class="popover"
-            role="menu"
-            aria-label="Scene lighting"
-            hidden
-          ></div>
-        </div>
-      </div>
-      <div class="camera-tools" aria-label="Camera controls">
-        <button
-          id="north"
-          class="compass"
-          title="Face north"
-          aria-label="Face north"
-        >
-          <span>N</span
-          ><svg id="needle" viewBox="0 0 24 24">
-            <path d="m12 2 4.4 13.5L12 13l-4.4 2.5Z" fill="#fff0d8" />
-            <path
-              d="M12 22 7.6 8.5 12 11l4.4-2.5Z"
-              fill="#fff0d8"
-              opacity=".42"
-            />
-          </svg>
-        </button>
-        <button id="fly-mode" class="fly-mode" title="Fly over campus (U)" aria-pressed="false" hidden>Fly</button>
-        <div class="tool-stack">
-          <button id="zoom-in" aria-label="Zoom in" title="Zoom in">
-            <i data-icon="plus"></i><span class="height-label" aria-hidden="true">↑ Up</span></button
-          ><button id="zoom-out" aria-label="Zoom out" title="Zoom out">
-            <i data-icon="minus"></i><span class="height-label" aria-hidden="true">↓ Down</span></button
-          ><button
-            id="recenter"
-            aria-label="Recenter on landmark"
-            title="Recenter on landmark"
-          >
-            <i data-icon="focus"></i>
-          </button>
-        </div>
-      </div>
-      <section class="place-card" aria-labelledby="place-title">
-        <div class="place-kicker">
-          <span class="gold-line"></span
-          ><span class="micro" id="place-kicker">LANDMARK 01 / 14</span
-          ><span class="kicker-dot"></span
-          ><span id="place-area">ATHLETICS</span>
-        </div>
-        <h1 id="place-title">Kyle Field</h1>
-        <p id="place-description">
-          Home of the 12th Man. Step onto the field or circle the grandstands
-          above Aggie Park.
-        </p>
-        <div class="place-actions">
-          <button class="walk-button" id="mode-switch">
-            <i data-icon="walk"></i><span>Explore on foot</span
-            ><i data-icon="arrow-up-right"></i>
-          </button>
-          <button
-            class="walk-button scooter-button"
-            id="scooter-mode"
-            title="Ride a scooter (E)"
-          >
-            <i data-icon="scooter"></i><span>Ride a scooter</span>
-          </button>
-          <button class="walk-button" id="player-kick" title="Kick (K)" hidden>Kick</button>
-          <button class="walk-button" id="scooter-bell" title="Ring bell (J)" hidden>Bell</button>
-          <div id="flight-height" role="group" aria-label="Flight altitude" hidden></div>
-          <div class="place-pager">
-            <button
-              id="previous"
-              aria-label="Previous landmark"
-              title="Previous landmark"
-            >
-              <i data-icon="left"></i></button
-            ><span></span
-            ><button id="next" aria-label="Next landmark" title="Next landmark">
-              <i data-icon="right"></i>
-            </button>
+        <div class="sky-bar">
+          <h2 id="skies-title">Pick the weather and the hour</h2>
+          <div class="sky-choices" id="sky-choices" role="group" aria-labelledby="skies-title">
+            <button type="button" data-sky="Clear" aria-pressed="true">Clear</button>
+            <button type="button" data-sky="Rain" aria-pressed="false">Rain</button>
+            <button type="button" data-sky="Thunderstorm" aria-pressed="false">Thunderstorm</button>
+            <button type="button" data-sky="Fog" aria-pressed="false">Fog</button>
+            <button type="button" data-sky="Snow" aria-pressed="false">Snow</button>
+            <button type="button" data-sky="Golden hour" aria-pressed="false">Golden hour</button>
+            <button type="button" data-sky="Blue hour" aria-pressed="false">Blue hour</button>
           </div>
         </div>
       </section>
-      <button
-        class="minimap"
-        id="open-map"
-        aria-label="Open campus map"
-        title="Open campus map (M)"
-      >
-        <canvas id="mini" width="450" height="226"></canvas
-        ><span class="mini-north">N ↑</span>
-        <span class="map-caption"
-          ><span><i data-icon="map"></i><b id="map-name">Campus map</b></span
-          ><i data-icon="expand-small"></i
-        ></span>
-      </button>
-      <button id="scooter-brake" class="ride-brake" hidden>Brake</button>
-      <div id="joystick" aria-label="Touch movement control" hidden>
-        <span></span>
-      </div>
-      <div id="loading" role="status">
-        <span class="spinner"></span><span>Loading campus</span>
-      </div>
-      <div id="run-go" class="run-beat" role="status" hidden>Go!</div>
-      <div id="comic-layer" aria-hidden="true"></div>
-      <div id="toast" role="status"></div>
+
+      <section class="ways" aria-labelledby="ways-title">
+        <h2 id="ways-title">Get around your own way</h2>
+        <figure class="fly">
+          <img src="/intro/fly-1920.webp" srcset="/intro/fly-960.webp 960w, /intro/fly-1920.webp 1920w" sizes="(min-width: 820px) 62vw, 100vw" width="1920" height="1080" loading="lazy" alt="Looking down into Kyle Field from the air." />
+          <figcaption><h3>Fly</h3><p>Lift off from any path and drop into Kyle Field, or orbit a landmark from above.</p></figcaption>
+        </figure>
+        <figure class="walk">
+          <img src="/intro/walk-1920.webp" srcset="/intro/walk-960.webp 960w, /intro/walk-1920.webp 1920w" sizes="(min-width: 820px) 34vw, 100vw" width="1920" height="1080" loading="lazy" alt="A student with a backpack walking toward the Academic Building." />
+          <figcaption><h3>Walk</h3><p>Dress your Aggie, choose a landmark and set out on foot.</p></figcaption>
+        </figure>
+        <figure class="ride">
+          <img src="/intro/ride-1920.webp" srcset="/intro/ride-960.webp 960w, /intro/ride-1920.webp 1920w" sizes="(min-width: 820px) 34vw, 100vw" width="1920" height="1080" loading="lazy" alt="A student riding a scooter along a brick-edged walk." />
+          <figcaption><h3>Ride</h3><p>Take a scooter, ring the bell and mind the curbs.</p></figcaption>
+        </figure>
+        <div class="games">
+          <div><h3>Run to class</h3><p>Reach your classroom before the bell. Choose normal traffic, a busy day or Scooter Madness.</p></div>
+          <div><h3>Bring a friend</h3><p>See who else is on campus, find them on the map and challenge them to a race.</p></div>
+        </div>
+      </section>
+
+      <section class="places" aria-labelledby="places-title">
+        <h2 id="places-title">Start from a landmark</h2>
+        <ul>
+          <li><a href="play.html#academic-building">Academic Building</a></li>
+          <li><a href="play.html#kyle-field">Kyle Field</a></li>
+          <li><a href="play.html#century-tree">Century Tree</a></li>
+          <li><a href="play.html#albritton-tower">Albritton Bell Tower</a></li>
+          <li><a href="play.html#aggie-park">Aggie Park</a></li>
+          <li><a href="play.html#memorial-student-center">Memorial Student Center</a></li>
+          <li><a href="play.html#zachry">Zachry Engineering Complex</a></li>
+          <li><a href="play.html#bonfire-memorial">Bonfire Memorial</a></li>
+          <li><a href="play.html#om-building">Oceanography &amp; Meteorology Building</a></li>
+          <li><a href="play.html#bush-library">Bush Library</a></li>
+          <li><a href="play.html#bottle-cap-alley">Bottle Cap Alley</a></li>
+        </ul>
+      </section>
     </main>
-    <footer class="statusbar">
-      <div class="mode-indicator">
-        <b></b><span id="mode-text">Orbit view</span>
+
+    <footer>
+      <div class="last">
+        <img src="/intro/dusk-1920.webp" srcset="/intro/dusk-960.webp 960w, /intro/dusk-1920.webp 1920w" sizes="100vw" width="1920" height="1080" loading="lazy" alt="" />
+        <div>
+          <p>See you on campus.</p>
+          <a class="enter" href="play.html">Enter the simulator</a>
+        </div>
       </div>
-      <div class="status-hints" id="status-hints">
-        <span><i data-icon="mouse"></i>Drag to orbit</span
-        ><span>Scroll to zoom</span
-        ><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Pan</span>
+      <div class="credits">
+        <p>An independent campus project. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, with surveys from Texas A&amp;M GIS, Texas StratMap, the City of College Station, USDA and USGS. <a id="sources" href="data/sources.txt">All sources and credits</a></p>
+        <p>Film music: “Mountain Sun” by Jason Shaw (Audionautix), <a href="https://creativecommons.org/licenses/by/3.0/us/">CC BY 3.0 US</a>, shortened.</p>
       </div>
-      <div class="telemetry">
-        <span><span>AGL</span> <b id="altitude">—</b> m</span
-        ><span><span>HDG</span> <b id="heading">—</b>°</span>
-      </div>
-      <button id="credits" class="credit-link" title="Map credits">
-        © OpenStreetMap
-      </button>
     </footer>
-    <dialog
-      id="guide-dialog"
-      class="panel guide-panel"
-      aria-labelledby="guide-title"
-    >
-      <div class="panel-head">
-        <div>
-          <div class="eyebrow">TEXAS A&amp;M UNIVERSITY</div>
-          <h2 id="guide-title">Landmark guide</h2>
-        </div>
-        <button class="close" aria-label="Close landmark guide">
-          <i data-icon="x"></i>
-        </button>
-      </div>
-      <label class="search"
-        ><i data-icon="search"></i
-        ><input
-          id="place-search"
-          placeholder="Find a landmark…"
-          type="search"
-          autocomplete="off"
-          aria-label="Find a landmark"
-      /></label>
-      <div id="guide-list" class="guide-list"></div>
-      <p id="no-results" hidden>No matching landmarks.</p>
-    </dialog>
-    <dialog id="map-dialog" class="panel map-panel" aria-labelledby="map-title">
-      <div class="panel-head">
-        <div>
-          <div class="eyebrow">COLLEGE STATION, TEXAS</div>
-          <h2 id="map-title">Campus map</h2>
-        </div>
-        <button class="close" aria-label="Close campus map">
-          <i data-icon="x"></i>
-        </button>
-      </div>
-      <div class="atlas-filters">
-        <label
-          >Map extent<select id="atlas-scope">
-            <option value="landmarks">Campus &amp; city landmarks</option>
-            <option value="central">Central campus</option>
-            <option value="all">Entire mapped area</option>
-            <option value="near">My location</option>
-          </select></label
-        >
-        <label
-          >AggieSpirit route<select id="atlas-route">
-            <option value="">Landmarks</option>
-          </select></label
-        >
-      </div>
-      <div id="atlas-wrap">
-        <canvas id="atlas"></canvas>
-        <div id="atlas-pins"></div>
-        <div id="atlas-players" role="group" aria-label="Other players"></div>
-        <span class="atlas-north">N ↑</span><span class="scale-bar">500 m</span>
-      </div>
-      <div class="atlas-trip">
-        <label id="stop-row" hidden
-          >Bus stop<select id="atlas-stop"></select
-        ></label>
-        <p id="map-status">
-          Select a landmark or tap the map to start anywhere.
-        </p>
-        <div class="atlas-actions">
-          <button id="atlas-walk" disabled>Walk here</button
-          ><button id="atlas-ride" disabled>Ride here</button
-          ><button id="atlas-bus" hidden>Watch bus</button>
-        </div>
-      </div>
-    </dialog>
-    <dialog
-      id="controls-dialog"
-      class="panel small-panel"
-      aria-labelledby="controls-title"
-    >
-      <div class="panel-head">
-        <div>
-          <div class="eyebrow">SIMULATOR</div>
-          <h2 id="controls-title">Controls</h2>
-        </div>
-        <button class="close" aria-label="Close controls">
-          <i data-icon="x"></i>
-        </button>
-      </div>
-      <div class="controls-body">
-        <h3>Orbit</h3>
-        <dl>
-          <div>
-            <dt>Rotate camera</dt>
-            <dd>Drag</dd>
-          </div>
-          <div>
-            <dt>Zoom</dt>
-            <dd>Scroll / + −</dd>
-          </div>
-          <div>
-            <dt>Pan</dt>
-            <dd>W A S D / right-drag</dd>
-          </div>
-          <div>
-            <dt>Rotate with keyboard</dt>
-            <dd>Arrow keys</dd>
-          </div>
-        </dl>
-        <h3>On foot · Third person</h3>
-        <dl>
-          <div>
-            <dt>Move</dt>
-            <dd>W A S D / touch pad</dd>
-          </div>
-          <div>
-            <dt>Look around</dt>
-            <dd>Move mouse / swipe / arrow keys</dd>
-          </div>
-          <div>
-            <dt>Release / capture mouse</dt>
-            <dd>Esc / Enter or click the scene</dd>
-          </div>
-          <div>
-            <dt>Kick</dt><dd>K or Kick button</dd>
-          </div>
-          <div>
-            <dt>Sprint</dt>
-            <dd>Shift / full touch pad</dd>
-          </div>
-        </dl>
-        <h3>Campus flyover</h3>
-        <dl>
-          <div><dt>Take off / return</dt><dd>U or Fly · free exploration only</dd></div>
-          <div><dt>Move and look</dt><dd>W A S D and mouse, or touch pad and swipe</dd></div>
-          <div><dt>Rise / descend</dt><dd>Hold Space / Shift, or hold Up / Down on touchscreens</dd></div>
-        </dl>
-        <h3>On a scooter</h3>
-        <dl>
-          <div>
-            <dt>Mount / dismount</dt>
-            <dd>E or scooter button</dd>
-          </div>
-          <div>
-            <dt>Accelerate / slow down</dt>
-            <dd>W / S or touch pad</dd>
-          </div>
-          <div>
-            <dt>Steer</dt>
-            <dd>A / D or touch pad</dd>
-          </div>
-          <div>
-            <dt>Brake</dt>
-            <dd>Space or brake button</dd>
-            <dt>Scooter bell</dt><dd>J or Bell button</dd>
-          </div>
-        </dl>
-        <h3>Shortcuts</h3>
-        <dl>
-          <div>
-            <dt>Start or end a class run</dt>
-            <dd>C, then 1–3 / X</dd>
-          </div>
-          <div>
-            <dt>Adjust exploration traffic</dt>
-            <dd>Y</dd>
-          </div>
-          <div>
-            <dt>Use the stadium gate</dt>
-            <dd>B</dd>
-          </div>
-          <div>
-            <dt>Choose time of day</dt>
-            <dd>L, then ↑ ↓ and Enter</dd>
-          </div>
-          <div>
-            <dt>Previous / next landmark</dt>
-            <dd>[ / ]</dd>
-          </div>
-          <div>
-            <dt>Simulation / play together</dt>
-            <dd>T / P</dd>
-          </div>
-          <div>
-            <dt>Switch camera mode</dt>
-            <dd>V</dd>
-          </div>
-          <div>
-            <dt>Map / landmark guide</dt>
-            <dd>M / G</dd>
-          </div>
-          <div>
-            <dt>Fullscreen / controls</dt>
-            <dd>F / H</dd>
-          </div>
-        </dl>
-        <button type="button" class="settings-link" id="controls-simulation">
-          Simulation and graphics settings
-        </button>
-        <div class="switch-row">
-          <label for="show-pins">Landmark labels</label
-          ><input id="show-pins" type="checkbox" role="switch" checked />
-        </div>
-      </div>
-    </dialog>
-    <dialog id="run-countdown" aria-label="Run to class countdown">
-      <span class="countdown-course">Run to class</span>
-      <strong class="run-beat" id="run-beat" role="status" aria-live="polite" aria-atomic="true">3</strong>
-    </dialog>
-    <dialog id="level-dialog" class="panel small-panel" aria-labelledby="level-title" aria-describedby="level-intro">
-      <div class="panel-head">
-        <h2 id="level-title">Choose your run</h2>
-        <button class="close" aria-label="Close"><i data-icon="x"></i></button>
-      </div>
-      <p id="level-intro"></p>
-      <div class="level-options">
-        <button data-level="normal" data-shortcut="1" aria-keyshortcuts="1"><span><strong>Normal</strong><small>Everyday campus traffic<span class="run-copy"> · relaxed target time</span></small></span><kbd>1</kbd></button>
-        <button data-level="busy" data-shortcut="2" aria-keyshortcuts="2"><span><strong>Busy</strong><small>Crowded crossings<span class="run-copy"> · brisk target time</span></small></span><kbd>2</kbd></button>
-        <button data-level="madness" data-shortcut="3" aria-keyshortcuts="3"><span><strong>Scooter Madness</strong><small>Fast, weaving riders<span class="run-copy"> · fastest target time</span></small></span><kbd>3</kbd></button>
-        <button data-level="quiet" data-shortcut="4" aria-keyshortcuts="4"><span><strong>Quiet</strong><small>Light traffic, no scooter riders</small></span><kbd>4</kbd></button>
-      </div>
-    </dialog>
-    <dialog
-      id="simulation-dialog"
-      class="panel small-panel"
-      aria-labelledby="simulation-title"
-    >
-      <div class="panel-head">
-        <h2 id="simulation-title">Simulation</h2>
-        <button class="close" aria-label="Close simulation settings">
-          <i data-icon="x"></i>
-        </button>
-      </div>
-      <div class="controls-body sim-body">
-        <fieldset><legend>Sound</legend>
-          <label><input id="crash-sound" type="checkbox" checked> Traffic, weather, voices and scooter bell</label>
-          <label><input id="campus-music" type="checkbox" checked> Acoustic guitar music</label>
-        </fieldset>
-        <fieldset>
-          <legend>Run to class</legend>
-          <p>
-            Start here and take any route to class. The gold line updates as you
-            move. Reach the glowing entrance ring to complete the run at any score, even after the bell. Crashes
-            cost time. Get up and walk back to your fallen scooter to remount.
-            Run score starts at 100. A kick knockdown earns 10 points, a collision knockdown earns 5. Each NPC counts once per run. A sidewalk shortcut earns 5 points. Rolling a stop costs 15.
-          </p>
-          <button id="class-start" class="settings-link">Run to class</button>
-          <details>
-            <summary>Timetable and riding rules</summary>
-            <p>
-              Three lessons use archived classroom times. Other runs use
-              practice timetables, including a seminar in the Academic Building
-              and a research workshop at Evans Library. Reach the entrance
-              marker to arrive in the classroom.
-            </p>
-            <p>
-              <a
-                href="https://people.tamu.edu/~yvorobets/MATH311-2024C/MATH311-504.html"
-                target="_blank"
-                rel="noopener"
-                >MATH 311</a
-              >
-              ·
-              <a
-                href="https://people.tamu.edu/~yvorobets/MATH304/MATH304-508.html"
-                target="_blank"
-                rel="noopener"
-                >MATH 304</a
-              >
-              ·
-              <a
-                href="https://people.engr.tamu.edu/djimenez/classes/312-Spring22/syllabus.html"
-                target="_blank"
-                rel="noopener"
-                >CSCE 312 lecture</a
-              >
-              ·
-              <a
-                href="https://people.engr.tamu.edu/djimenez/classes/312/syllabus.html"
-                target="_blank"
-                rel="noopener"
-                >CSCE 312 lab</a
-              >
-            </p>
-            <p>
-              TAMU requires stopping at stop signs. Its sidewalk restriction
-              takes effect January 1, 2027 and permits campus streets, marked
-              lanes and designated micromobility paths. The gold line can
-              include footpaths. Sidewalk bonuses are part of the arcade game.
-            </p>
-            <a
-              href="https://transport.tamu.edu/Alternative/bicycles/regulations.aspx"
-              target="_blank"
-              rel="noopener"
-              >TAMU micromobility regulations</a
-            >
-          </details>
-        </fieldset>
-        <fieldset id="traffic-settings">
-          <legend>Campus traffic</legend>
-          <div class="traffic-mode">
-            <label
-              ><input
-                type="radio"
-                name="traffic-mode"
-                value="normal"
-                checked
-              /><span>Everyday</span></label
-            >
-            <label
-              ><input
-                type="radio"
-                name="traffic-mode"
-                value="madness"
-                id="scooter-madness"
-              /><span>Scooter Madness</span></label
-            >
-          </div>
-          <p class="setting-note" id="traffic-description">
-            Cars, buses and pedestrians follow campus routes.
-          </p>
-          <div class="switch-row">
-            <label for="traffic-density">Traffic amount</label
-            ><select id="traffic-density">
-              <option value="0.5" selected>Quiet</option>
-              <option value="1">Normal</option>
-              <option value="1.5">Busy</option>
-            </select>
-          </div>
-          <div class="switch-row">
-            <label for="traffic-speed">Simulation speed</label
-            ><select id="traffic-speed">
-              <option value="0.5">½×</option>
-              <option value="1" selected>1×</option>
-              <option value="1.5">1.5×</option>
-              <option value="2">2×</option>
-            </select>
-          </div>
-          <div class="switch-row">
-            <label for="scooter-riders">Scooter riders</label
-            ><input id="scooter-riders" type="checkbox" />
-          </div>
-          <div class="switch-row" id="activity-row">
-            <label for="campus-activity">Animate campus traffic</label
-            ><input id="campus-activity" type="checkbox" checked />
-          </div>
-        </fieldset>
-        <div id="weather-row" class="switch-row">
-          <label for="weather-setting">Weather</label>
-          <select id="weather-setting"></select>
-        </div>
-        <div id="quality-row" class="switch-row">
-          <label for="render-quality"
-            >Render quality <small id="render-size"></small
-          ></label>
-          <select id="render-quality">
-            <option value="auto" selected>Automatic</option>
-            <option value="mobile">Low</option>
-            <option value="balanced">Medium</option>
-            <option value="high">High</option>
-            <option value="ultra">Ultra</option>
-          </select>
-        </div>
-      </div>
-    </dialog>
-    <dialog
-      id="room-dialog"
-      class="panel small-panel"
-      aria-labelledby="room-title"
-    >
-      <div class="panel-head">
-        <h2 id="room-title">Campus online</h2>
-        <button class="close" aria-label="Close multiplayer">
-          <i data-icon="x"></i>
-        </button>
-      </div>
-      <div class="controls-body room-body">
-        <label for="player-name">Display name</label>
-        <input id="player-name" maxlength="24" autocomplete="off" placeholder="Aggie">
-        <p id="room-status" class="setting-note" role="status"></p>
-        <ul id="room-roster" aria-label="Players on campus"></ul>
-        <div id="pages-multiplayer" hidden>
-          <a href="https://am-simulator.vercel.app/" target="_blank" rel="noopener noreferrer">Open the Vercel edition for multiplayer ↗</a>
-          <p class="setting-note">If you can’t see your friends here, try the Vercel edition together. TAMU Wi-Fi may block it.</p>
-        </div>
-      </div>
-    </dialog>
-    <dialog
-      id="credits-dialog"
-      class="panel small-panel"
-      aria-labelledby="credits-title"
-    >
-      <div class="panel-head">
-        <div>
-          <div class="eyebrow">AGGIELAND</div>
-          <h2 id="credits-title">Map credits</h2>
-        </div>
-        <button class="close" aria-label="Close map credits">
-          <i data-icon="x"></i>
-        </button>
-      </div>
-      <div class="credits-body">
-        <p>
-          Street-level imagery comes from Texas StratMap and the City of College
-          Station, at up to 19.5 cm per pixel. The overview uses USDA NAIP
-          photography. Terrain, rooftops and tree crowns draw on USGS 3DEP
-          lidar.
-        </p>
-        <p>
-          Texas A&amp;M GIS supplies the site plans and 190 building exteriors
-          from the
-          <a
-            href="https://www.arcgis.com/home/item.html?id=61f7014786c445b58da97eb5f5bfb002"
-            target="_blank"
-            rel="noreferrer"
-            >archived campus SketchUp scene</a
-          >. Windows, signs and other street-level details are reconstructed
-          where surveys lack detail.
-        </p>
-        <p>
-          Building footprints, streets, paths and transit geometry ©
-          <a
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noreferrer"
-            >OpenStreetMap contributors</a
-          >. The derived map data is available under the Open Database License.
-        </p>
-        <p>
-          AggieSpirit route names and stop records draw on a
-          <a
-            href="https://services1.arcgis.com/qr14biwnHA6Vis6l/arcgis/rest/services/TAMU_Bus_Routes_with_STC_Visualization_of_Stop_Times_WFL1/FeatureServer"
-            target="_blank"
-            rel="noreferrer"
-            >Texas A&amp;M GIS project</a
-          >
-          and mapped transit routes. Bus positions and service intervals are
-          simulated.
-        </p>
-        <p>
-          Acoustic music by Jason Shaw of Audionautix. “Mountain Sun” plays on
-          walks and “Travel Light” during class runs. Both are licensed under
-          <a href="https://creativecommons.org/licenses/by/3.0/us/">CC BY 3.0 US</a>.
-          Voice recording credits and licenses are in the source notes below.
-        </p>
-        <p>
-          Download the
-          <a data-file="campus.json" download="campus.json"
-            >central campus data</a
-          >, <a data-file="area.json" download="area.json">regional map</a>,
-          <a data-file="transit.json" download="transit.json">bus routes</a> or
-          <a data-file="sources.txt" download="sources.txt">source notes</a>.
-        </p>
-        <p>
-          Surveys span multiple years. This independent simulator models campus
-          exteriors.
-        </p>
-      </div>
-    </dialog>
-    <noscript>Enable JavaScript to explore the interactive campus.</noscript>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/intro.js"></script>
   </body>
 </html>
